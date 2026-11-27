@@ -962,12 +962,14 @@ going"): Android logs, iPhones view only; groups = QR + 6-char code, no accounts
   TIMING LAP n + thin course-progress bar / BACK TO PIT / RUN DONE …; 31-drive-status.js). Owner rule:
   static status stays small; the space goes to what changes. HOLD TO END 76 px.
 - Firmware v3 gains Adafruit BLEDfu (buttonless legacy DFU) + build id `fb`. Release = `release.sh`
-  → dashboard/firmware/. USB path: `update.html` picture guide (UF2 drag-and-drop). In-app path:
+  → dashboard/firmware/. USB path: `update.html` one-click updater (Chrome/Edge on a computer, Web Serial 1200-baud touch
+  + nrfutil serial DFU, 33-usbdfu.js, byte-identical to nrfutil's trace) — the cases are glued shut,
+  so nothing may need the reset button; UF2 double-tap is only a "case open" footnote. In-app path:
   Connection centre → UPDATE LOGGER (32-dfu.js). FIRST-BOARD TEST before telling friends: USB-flash
   v3; bump FW_BUILD to 2, release, deploy; Forget + reconnect; UPDATE LOGGER; watch reboot →
   (auto-reconnect or "pick AdaDFU") → 100 % → "Updated" → reconnects with no update offered; repeat
   from a phone paired before this version ("allow and continue"); power off mid-update → error
-  screen, USB recovery works. Unproven: erase timing (30 s wait), .dat checks, Android pacing.
+  screen; unplug/replug and the one-click USB page (update.html) recovers it — no button. Unproven: erase timing (30 s wait), .dat checks, Android pacing.
 - `guide.html`: field guide for friends (setup, mounting, a day at the track, reading the screens
   with annotated screenshots in dashboard/guide/, troubleshooting, updating, privacy); linked from
   Settings and the getting-started card; cached by the service worker.

@@ -1,7 +1,10 @@
 <!DOCTYPE html>
 <!-- RaceLogger — © 2026 Josh "Yoshi" Retief. All rights reserved. See LICENSE. -->
-<!-- Logger firmware update guide (USB / UF2). Standalone: no app code, works on phone + desktop.
-     The download link and version come from firmware/latest.json (firmware-xiao/release.sh). -->
+<!-- Logger firmware update over USB, one click: Web Serial does what the Arduino IDE's upload
+     does (1200-baud touch -> bootloader serial DFU -> adafruit-nrfutil's packets). No reset
+     button needed — the loggers' cases are glued shut. Standalone: the updater code
+     (src/js/33-usbdfu.js) is inlined below by dashboard/build.mjs; the firmware and version
+     come from firmware/latest.json (firmware-xiao/release.sh). -->
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Update your RaceLogger</title>
@@ -25,155 +28,494 @@
  p{margin:8px 0 12px}
  .sub{font-size:20px;font-weight:700;margin:0 0 16px}
  .muted{color:var(--muted)}
- .btn{display:block;text-align:center;text-decoration:none;background:var(--ink);color:var(--bg);border:2px solid var(--ink);
-   min-height:84px;padding:16px;font-family:var(--f-lab);font-stretch:condensed;font-weight:900;font-size:26px;letter-spacing:.05em;
-   text-transform:uppercase;line-height:1.2}
+ .btn{display:block;width:100%;text-align:center;text-decoration:none;background:var(--ink);color:var(--bg);border:2px solid var(--ink);
+   min-height:96px;padding:16px;font-family:var(--f-lab);font-stretch:condensed;font-weight:900;font-size:30px;letter-spacing:.05em;
+   text-transform:uppercase;line-height:1.2;cursor:pointer;margin:14px 0}
  .btn small{display:block;font-size:15px;font-weight:700;letter-spacing:.04em;opacity:.9;margin-top:4px}
  .btn:active{background:var(--bg);color:var(--fg)}
  .btn.alt{background:var(--bg);color:var(--fg);min-height:60px;font-size:20px}
+ .btn[disabled]{opacity:.5;cursor:default}
  .need{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 18px}
  .need span{border:2px solid var(--ink);padding:6px 10px;font-weight:800}
- ol.steps{list-style:none;margin:0;padding:0;counter-reset:s}
- ol.steps>li{counter-increment:s;border:2px solid var(--ink);margin:0 0 14px;display:grid;grid-template-columns:1fr;}
- ol.steps>li .hd{display:flex;align-items:center;gap:12px;padding:10px 12px;border-bottom:2px solid var(--ink)}
- ol.steps>li .hd::before{content:counter(s);flex:none;width:48px;height:48px;background:var(--ink);color:var(--bg);
-   display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:900}
- ol.steps>li .hd b{font-size:22px;line-height:1.2}
- ol.steps>li .bd{display:grid;grid-template-columns:1fr;gap:4px;padding:12px}
- ol.steps svg{width:100%;max-width:420px;height:auto;display:block;margin:0 auto 6px}
- @media(min-width:700px){ ol.steps>li .bd{grid-template-columns:300px 1fr;align-items:center;gap:16px} ol.steps svg{margin:0} }
+ ol.mini{margin:0 0 6px;padding-left:24px}
+ ol.mini li{margin:0 0 8px}
+ #flow{border:3px solid var(--ink);padding:14px 16px;margin:8px 0 0}
+ .state{font-family:var(--f-lab);font-stretch:condensed;text-transform:uppercase;letter-spacing:.06em;font-weight:900;font-size:24px;
+   display:flex;align-items:center;gap:10px;margin:0 0 8px}
+ .state .dot{width:16px;height:16px;flex:none;background:var(--slower);border:2px solid var(--ink)}
+ .state.ok .dot{background:var(--faster)} .state.bad .dot{background:var(--bad)}
+ .bar{background:var(--card2);border:2px solid var(--ink);height:34px;margin:12px 0 6px;padding:3px}
+ .bar>div{height:100%;background:var(--ink);transition:width .1s linear}
  .note{border:2px solid var(--ink);border-left-width:10px;padding:10px 12px;margin:10px 0;font-weight:600}
  .note.warn{border-color:var(--slower)}
+ .note.ok{border-color:var(--faster)}
  .tbl{border:2px solid var(--ink);margin:0 0 12px}
  .tbl>div{padding:12px;border-top:2px solid var(--ink)}
  .tbl>div:first-child{border-top:0}
  .tbl>div>b:first-child{display:block;font-size:19px;margin-bottom:2px}
  code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.92em;background:var(--card2);padding:1px 5px}
+ details{border:2px solid var(--ink);margin:34px 0 0;padding:0 12px}
+ details>summary{cursor:pointer;font-weight:800;padding:12px 0;font-size:17px}
+ details ol{padding-left:22px}
  footer{margin-top:36px;border-top:3px solid var(--ink);padding-top:12px;font-size:15px}
 </style></head>
 <body>
 <header><span class="lab">RaceLogger</span><span style="flex:1"></span><a class="lab" href="./">Open the app</a></header>
 <main>
 <h1>Update your RaceLogger</h1>
-<p class="sub">About 2 minutes · needs a computer and a USB-C cable</p>
-<div class="need"><span>Computer (Windows, Mac, Linux, Chromebook)</span><span>USB-C data cable</span><span>Your logger</span></div>
+<p class="sub">About 1 minute · one click · no buttons on the logger</p>
+<div class="need"><span>Computer with Chrome or Edge</span><span>USB-C <u>data</u> cable</span><span>Your logger</span></div>
 
-<a class="btn" id="dl" href="firmware/racelogger-v3.uf2" download>Download the update<small id="dlinfo">racelogger-v3.uf2 · firmware v3</small></a>
-<p class="muted" style="font-size:16px">Save it somewhere easy to find, like the Desktop or Downloads. Nothing on the logger is lost — your logs stay on it.</p>
-
-<h2>Step by step</h2>
-<ol class="steps">
- <li><div class="hd"><b>Plug the logger into the computer</b></div><div class="bd">
-  <svg viewBox="0 0 300 150" role="img" aria-label="Laptop connected by a USB-C cable to the logger">
-   <rect x="20" y="20" width="150" height="92" fill="#fff" stroke="#000" stroke-width="4"/>
-   <rect x="32" y="32" width="126" height="68" fill="#EBEBEB"/>
-   <path d="M6 112h178l-10 16H16z" fill="#fff" stroke="#000" stroke-width="4" stroke-linejoin="round"/>
-   <path d="M184 104c40 0 40 22 64 22" fill="none" stroke="#000" stroke-width="5"/>
-   <rect x="178" y="98" width="10" height="12" fill="#000"/>
-   <rect x="246" y="100" width="44" height="40" fill="#fff" stroke="#000" stroke-width="4"/>
-   <rect x="240" y="114" width="10" height="12" fill="#000"/>
-  </svg>
-  <div>Use a cable that carries data (some charge-only cables don't). The logger can stay in the car's case if you can reach the board.</div></div></li>
-
- <li><div class="hd"><b>Double-tap the reset button</b></div><div class="bd">
-  <svg viewBox="0 0 300 200" role="img" aria-label="Top of the XIAO board: the tiny reset button is right beside the USB-C socket">
-   <rect x="70" y="40" width="160" height="140" rx="10" fill="#fff" stroke="#000" stroke-width="4"/>
-   <rect x="120" y="26" width="60" height="30" rx="8" fill="#BDBDBD" stroke="#000" stroke-width="4"/>
-   <text x="150" y="20" text-anchor="middle" font-family="system-ui,Arial" font-weight="800" font-size="15">USB-C</text>
-   <rect x="96" y="62" width="18" height="14" fill="#000"/>
-   <circle cx="105" cy="69" r="20" fill="none" stroke="#A8150F" stroke-width="4"/>
-   <path d="M48 52 L86 62" stroke="#A8150F" stroke-width="4"/>
-   <text x="32" y="36" text-anchor="middle" font-family="system-ui,Arial" font-weight="900" font-size="16" fill="#A8150F">RESET</text>
-   <text x="32" y="54" text-anchor="middle" font-family="system-ui,Arial" font-weight="700" font-size="13" fill="#A8150F">tap-tap</text>
-   <rect x="188" y="64" width="10" height="10" fill="#19C266" stroke="#000" stroke-width="2"/>
-   <text x="236" y="72" font-family="system-ui,Arial" font-weight="700" font-size="13">light</text>
-   <rect x="110" y="100" width="80" height="56" fill="#EBEBEB" stroke="#000" stroke-width="3"/>
-   <text x="150" y="133" text-anchor="middle" font-family="system-ui,Arial" font-weight="800" font-size="14">XIAO</text>
-   <g fill="#000"><circle cx="78" cy="70" r="4"/><circle cx="78" cy="96" r="4"/><circle cx="78" cy="122" r="4"/><circle cx="78" cy="148" r="4"/>
-   <circle cx="222" cy="70" r="4"/><circle cx="222" cy="96" r="4"/><circle cx="222" cy="122" r="4"/><circle cx="222" cy="148" r="4"/></g>
-  </svg>
-  <div>It's the <b>tiny button right beside the USB-C socket</b> on the small XIAO board. Press it <b>twice, quickly</b> — like a double-click, about half a second apart. Use a fingernail or a pen tip.</div></div></li>
-
- <li><div class="hd"><b>A drive called XIAO-SENSE appears</b></div><div class="bd">
-  <svg viewBox="0 0 300 160" role="img" aria-label="A drive window named XIAO-SENSE with three small files">
-   <rect x="20" y="16" width="260" height="128" fill="#fff" stroke="#000" stroke-width="4"/>
-   <rect x="20" y="16" width="260" height="30" fill="#000"/>
-   <text x="34" y="37" font-family="system-ui,Arial" font-weight="900" font-size="17" fill="#fff">XIAO-SENSE</text>
-   <g font-family="system-ui,Arial" font-size="12" font-weight="700">
-    <rect x="44" y="64" width="34" height="42" fill="#EBEBEB" stroke="#000" stroke-width="3"/><text x="61" y="126" text-anchor="middle">CURRENT.UF2</text>
-    <rect x="133" y="64" width="34" height="42" fill="#EBEBEB" stroke="#000" stroke-width="3"/><text x="150" y="126" text-anchor="middle">INDEX.HTM</text>
-    <rect x="222" y="64" width="34" height="42" fill="#EBEBEB" stroke="#000" stroke-width="3"/><text x="239" y="126" text-anchor="middle">INFO_UF2.TXT</text>
-   </g>
-  </svg>
-  <div>The light on the logger pulses slowly — that's update mode.
-   <div class="note warn">Not <b>RACELOG</b>. RACELOG is the drive with your log files that appears every time you plug in. If you see RACELOG, the double-tap didn't take — try again, a little faster.</div></div></div></li>
-
- <li><div class="hd"><b>Drag the file onto XIAO-SENSE</b></div><div class="bd">
-  <svg viewBox="0 0 300 150" role="img" aria-label="Dragging racelogger-v3.uf2 onto the XIAO-SENSE drive">
-   <rect x="16" y="40" width="64" height="78" fill="#fff" stroke="#000" stroke-width="4"/>
-   <path d="M56 40v18h24" fill="none" stroke="#000" stroke-width="4"/>
-   <text x="48" y="100" text-anchor="middle" font-family="system-ui,Arial" font-weight="900" font-size="17">.uf2</text>
-   <path d="M92 80h96" stroke="#000" stroke-width="6"/><path d="M178 62l26 18-26 18z" fill="#000"/>
-   <rect x="212" y="34" width="76" height="92" fill="#fff" stroke="#000" stroke-width="4"/>
-   <rect x="212" y="34" width="76" height="22" fill="#000"/>
-   <text x="250" y="50" text-anchor="middle" font-family="system-ui,Arial" font-weight="900" font-size="11" fill="#fff">XIAO-SENSE</text>
-   <rect x="232" y="68" width="36" height="44" fill="#EBEBEB" stroke="#000" stroke-width="3" stroke-dasharray="6 4"/>
-  </svg>
-  <div>Drag <code id="fname">racelogger-v3.uf2</code> from where you saved it and drop it on the XIAO-SENSE drive (or copy and paste it there). It copies in a few seconds.</div></div></li>
-
- <li><div class="hd"><b>The light blinks, the drive disappears — done</b></div><div class="bd">
-  <svg viewBox="0 0 300 140" role="img" aria-label="The logger restarts: the drive vanishes and the light blinks">
-   <rect x="96" y="30" width="108" height="90" rx="8" fill="#fff" stroke="#000" stroke-width="4"/>
-   <rect x="130" y="18" width="40" height="22" rx="6" fill="#BDBDBD" stroke="#000" stroke-width="4"/>
-   <rect x="168" y="50" width="14" height="14" fill="#19C266" stroke="#000" stroke-width="2"/>
-   <g stroke="#000" stroke-width="4"><path d="M196 46l18-10"/><path d="M198 58h22"/><path d="M196 70l18 10"/></g>
-   <text x="150" y="104" text-anchor="middle" font-family="system-ui,Arial" font-weight="900" font-size="18">✓ v3</text>
-   <g stroke="#A8150F" stroke-width="5"><path d="M20 40l48 48M68 40l-48 48"/></g>
-   <text x="44" y="112" text-anchor="middle" font-family="system-ui,Arial" font-weight="800" font-size="12">XIAO-SENSE</text>
-  </svg>
-  <div>The logger installs the update and restarts by itself; the drive goes away. Your computer may complain that the drive was removed — that's expected (see below). Unplug the logger.</div></div></li>
-
- <li><div class="hd"><b>Open the app — it reconnects</b></div><div class="bd">
-  <svg viewBox="0 0 300 160" role="img" aria-label="Phone showing the app connected: LIVE">
-   <rect x="100" y="8" width="100" height="146" rx="12" fill="#fff" stroke="#000" stroke-width="4"/>
-   <rect x="112" y="26" width="76" height="26" fill="#19C266" stroke="#000" stroke-width="2"/>
-   <text x="150" y="44" text-anchor="middle" font-family="system-ui,Arial" font-weight="900" font-size="14">LIVE</text>
-   <text x="150" y="92" text-anchor="middle" font-family="system-ui,Arial" font-weight="900" font-size="26">1:02.4</text>
-   <rect x="112" y="108" width="76" height="30" fill="#000"/>
-   <text x="150" y="128" text-anchor="middle" font-family="system-ui,Arial" font-weight="800" font-size="12" fill="#fff">BEST LAP</text>
-  </svg>
-  <div>Power the logger as usual and open the RaceLogger app. It finds the logger by itself (if not, tap the connection word at the top left, then <b>TRY AGAIN NOW</b>). The Connection centre shows <b>firmware v3</b>.</div></div></li>
-</ol>
+<div id="flow" aria-live="polite">
+ <div class="state"><span class="dot"></span>Loading…</div>
+ <p>If nothing happens, this browser can't update the logger: use <b>Chrome</b> or <b>Edge</b> on a computer.</p>
+</div>
 
 <h2>If something's off</h2>
 <div class="tbl">
- <div><b>No XIAO-SENSE drive appeared</b>Double-tap faster — two quick presses, like a double-click. A single press just restarts the logger (and RACELOG comes back). Still nothing? Try a different cable or USB port: charge-only cables have no data wires.</div>
- <div><b>I see RACELOG, not XIAO-SENSE</b>That's the normal log drive — the logger isn't in update mode yet. Double-tap reset again. Don't copy the update onto RACELOG (it's read-only and nothing happens).</div>
- <div><b>Mac: "Disk Not Ejected Properly"</b>Normal. The logger restarts the moment the copy finishes, so the drive vanishes without being ejected. Click Close.</div>
- <div><b>Windows: "the device is no longer available" / copy error at the very end</b>Also normal for the same reason — the update is in. If the logger's light isn't blinking normally afterwards, just do the double-tap and copy again.</div>
- <div><b>The light keeps pulsing slowly and nothing happens</b>It's waiting in update mode. Copy the file onto XIAO-SENSE again — or unplug it: it goes back to the old firmware, nothing is lost.</div>
- <div><b>Only a phone, no computer?</b>It can work: plug the logger into an Android phone with a USB-C cable, double-tap reset, and look for <b>XIAO-SENSE</b> in the Files app (or iPhone with USB-C: Files → Browse). If it shows, copy the downloaded file onto it. Many phones don't show this kind of drive — then borrow a computer for two minutes.</div>
- <div><b>Is this safe?</b>Yes. Update mode lives in a part of the logger that an update never touches, so whatever happens — a pulled cable, the wrong file — double-tap reset and copy the file again. Your log files are not erased.</div>
+ <div><b>The list is empty / my logger isn't in it</b>Use a USB-C cable that carries data — many charging cables don't, and then the computer never sees the logger. Plug it straight into the computer (not a hub or a monitor), or try another USB port. Windows, Mac and ChromeOS need no drivers.</div>
+ <div><b>Which one do I pick?</b>Usually it's called <b>XIAO nRF52840 Sense</b>, or <b>USB Serial Device (COM…)</b> on Windows, or <b>cu.usbmodem…</b> on a Mac. If you're not sure, unplug the logger and see which one disappears.</div>
+ <div><b>"Couldn't open the logger's USB port"</b>Another program has it open — close the Arduino IDE, any serial monitor, or another tab with this page, then try again.</div>
+ <div><b>A drive called XIAO-SENSE popped up</b>That's normal: it means the logger is in update mode. Close that window and carry on here — don't copy anything onto it.</div>
+ <div><b>It stopped halfway / I unplugged it</b>Nothing is broken. Unplug the logger, plug it back in and press <b>UPDATE MY LOGGER</b> again. The logger waits in update mode until it gets a complete update, and this page notices that and goes straight on (just one pick).</div>
+ <div><b>Mac: "Allow accessory to connect?"</b>Click <b>Allow</b> — newer Macs ask before talking to a USB device.</div>
+ <div><b>Linux: the logger is in the list but won't open</b>Your user needs serial-port access: <code>sudo usermod -aG dialout $USER</code>, then log out and back in.</div>
+ <div><b>Only a phone, no computer?</b>This needs a computer with Chrome or Edge (Windows, Mac, Linux or a Chromebook). Borrow one for a minute — nothing gets installed on it.</div>
+ <div><b>Is this safe? Are my logs kept?</b>Yes and yes. Update mode lives in a part of the logger that an update never touches, so whatever happens — a pulled cable, a closed tab — plug in and run it again. Your log files are stored separately and are not erased.</div>
 </div>
 
 <h2>From now on, updates come through the app</h2>
-<p>This update adds <b>Bluetooth updates</b>. Next time there's new logger firmware, the app tells you in the <b>Connection centre</b> (tap the connection word at the top left): tap <b>UPDATE LOGGER</b>, keep the phone next to the logger for about 3 minutes, done. No computer, no cable.</p>
-<p>If Chrome asks you to pick a device during an app update, choose <b>AdaDFU</b> — that's your logger in update mode. And if an app update ever stops halfway, nothing is broken: this USB update always works.</p>
+<p>Firmware v3 and later update over <b>Bluetooth</b>. When there's new logger firmware, the app tells you in the <b>Connection centre</b> (tap the connection word at the top left): tap <b>UPDATE LOGGER</b>, keep the phone next to the logger for about 3 minutes, done. No computer, no cable.</p>
+<p>If Chrome asks you to pick a device during an app update, choose <b>AdaDFU</b> — that's your logger in update mode. And if an app update ever stops halfway, nothing is broken: plug the logger into a computer and use this page — the USB update always works.</p>
 <a class="btn alt" href="./">Open the app</a>
+
+<details id="manual"><summary>Case open? Manual method (reset button)</summary>
+ <p>Only if you can reach the board — the one-click update above does the same thing without touching it.</p>
+ <ol>
+  <li><a id="dl" href="firmware/racelogger-v3.uf2" download>Download the update file</a> (<span id="dlinfo">racelogger-v3.uf2</span>).</li>
+  <li>Plug the logger into the computer with a USB-C data cable.</li>
+  <li>Double-tap the tiny reset button beside the USB-C socket on the XIAO board — two quick presses, like a double-click. A drive called <b>XIAO-SENSE</b> appears (not RACELOG — that's the log drive) and the light pulses slowly.</li>
+  <li>Drag the downloaded <code id="fname">.uf2</code> file onto XIAO-SENSE. It copies in a few seconds, the logger restarts and the drive disappears (a "not ejected properly" / "device no longer available" message is normal).</li>
+ </ol>
+</details>
 
 <footer class="muted"><span id="verline">Latest logger firmware: v3</span> · <a href="firmware/latest.json" style="color:inherit">release details</a></footer>
 </main>
 <script>
-// show the real file name / version / size from the release manifest (falls back to the static link)
-fetch("firmware/latest.json",{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(L){
- if(!L||!L.uf2) return;
- var a=document.getElementById("dl");
- a.href="firmware/"+L.uf2+(L.build?"?b="+L.build:"");
- a.setAttribute("download",L.uf2);
- var kb=L.sizes&&L.sizes.uf2?" · "+Math.round(L.sizes.uf2/1024)+" KB":"";
- document.getElementById("dlinfo").textContent=L.uf2+" · firmware v"+L.version+(L.build?" (build "+L.build+")":"")+kb;
- document.getElementById("fname").textContent=L.uf2;
+/*@USBDFU*/
+// ================= LOGGER FIRMWARE UPDATE OVER USB (Web Serial) =================
+// The Arduino IDE's upload, done by the browser — for loggers whose case is glued shut
+// (no reset button, so the UF2 double-tap is out). Chrome/Edge on a computer.
+// This file is built into the app AND inlined verbatim into update.html by build.mjs
+// (between the @USBDFU markers) so the update page stays one self-contained file.
+//
+// What the IDE does (Seeed nRF52 core 1.1.13, boards.txt + platform.txt):
+//   xiaonRF52840Sense.upload.use_1200bps_touch=true, wait_for_upload_port=true
+//   tools.nrfutil.upload.pattern = adafruit-nrfutil dfu serial -pkg <sketch>.zip -p <port> -b 115200 --singlebank
+//   USB ids: app 0x2886:0x8045 (build.vid/pid), bootloader 0x2886:0x0045 (vid/pid.1)
+// 1. 1200-baud touch. Adafruit_TinyUSB_Arduino src/arduino/Adafruit_USBD_CDC.cpp
+//    tud_cdc_line_state_cb(): DTR dropped on CDC 0 while the line coding is 1200 baud ->
+//    TinyUSB_Port_EnterDFU() -> ports/nrf: enterSerialDfu() (cores/nRF5/wiring.c):
+//    GPREGRET = DFU_MAGIC_SERIAL_ONLY_RESET (0x4e); NVIC_SystemReset(). arduino-cli's
+//    touch (serialutils.TouchSerialPortAt1200bps) = open at 1200, SetDTR(false), close.
+// 2. The bootloader (Adafruit_nRF52_Bootloader 0.6.x; the XIAO's reports "UF2 Bootloader
+//    0.6.1 ... Board-ID: Seeed_XIAO_nRF52840_Sense"): src/main.c sees GPREGRET 0x4e ->
+//    usb_init(serial_only) = CDC only, PID USB_DESC_CDC_ONLY_PID (0x0045 for
+//    xiao_nrf52840_ble_sense/board.h, same as USB_DESC_UF2_PID) and
+//    bootloader_dfu_start(false, 3000, true): leaves after 3 s ONLY if USB never
+//    enumerated — once a PC has it, it waits for the update indefinitely.
+// 3. adafruit-nrfutil (github.com/adafruit/Adafruit_nRF52_nrfutil, nordicsemi/dfu/
+//    dfu_transport_serial.py + dfu.py + util.py + crc16.py), mirrored here byte for byte:
+//    open(): port at 115200, sleep 0.1 s; no --touch given so it toggles DTR
+//      (False, 0.05 s, True) and sleeps DTR_RESET_WAIT_TIME 0.1 s
+//    every packet = SLIP [0xC0, esc(hdr4 + payload + crc16 LE), 0xC0];
+//      hdr: b0 = seq | ((seq+1)%8)<<3 | 1<<6 (data integrity) | 1<<7 (reliable),
+//      b1 = 14 (vendor specific) | (len & 0xF)<<4, b2 = (len>>4) & 0xFF,
+//      b3 = two's-complement checksum of b0..b2; seq starts at 1 (HciPacket increments
+//      before use) and wraps mod 8; CRC-16/CCITT (0xFFFF) over hdr+payload
+//    START  = u32 3, u32 mode 4 (application), u32 sd 0, u32 bl 0, u32 app size;
+//             then sleep the erase: max(0.5, (size//4096 + 1) * 0.0897) s
+//    INIT   = u32 1 + the .dat init packet + u16 0 padding
+//    DATA   = u32 4 + up to 512 bytes of the .bin; sleep FLASH_PAGE_WRITE_TIME
+//             (1024 * 0.0001 s) after frames 0, 8, 16 ... and once after the last
+//    STOP   = u32 5; close; sleep the single-bank activate wait (0.0897 + 0.1024 s)
+//    after each write it waits up to 1 s for one ACK frame (C0 hdr4 C0; ack number =
+//    (b0 >> 3) & 7). nrfutil effectively ignores the ack value; the bootloader
+//    (lib/sdk/components/libraries/hci/hci_transport.c) acks a good packet with the NEXT
+//    expected seq, re-acks the current expectation for a wrong seq, and stays silent for a
+//    corrupt one. So here: wrong/missing ack -> resend the same packet (same seq), 3 tries.
+//    In the happy path the bytes on the wire and the sleeps are exactly nrfutil's.
+// The .bin/.dat in firmware/ are the application bin + init packet of the IDE build's
+// adafruit-nrfutil package (firmware-xiao/release.sh) — one package for serial and BLE.
+// Recovery: the bootloader marks the app invalid as soon as it has erased it
+// (dfu_single_bank.c dfu_cleared_func_app -> bootloader.c DFU_BANK_0_ERASED ->
+// bank_0 = BANK_INVALID_APP) and bootloader_app_is_valid() also CRC-checks the app, so
+// an interrupted update leaves a logger that boots straight into update mode (no
+// timeout) every time it is powered — plug it in and run this again.
+const UD_VID=0x2886, UD_PID_APP=0x8045, UD_PID_BOOT=0x0045;
+const UD_FILTERS=[{usbVendorId:UD_VID,usbProductId:UD_PID_APP},{usbVendorId:UD_VID,usbProductId:UD_PID_BOOT}];
+const UD_BOOT_FILTERS=[{usbVendorId:UD_VID,usbProductId:UD_PID_BOOT}];
+const UD_BAUD=115200, UD_TOUCH_BAUD=1200, UD_CHUNK=512, UD_TRIES=3;
+const UD_PKT={INIT:1, START:3, DATA:4, STOP:5}, UD_MODE_APP=4;
+
+// ---------- pure protocol ----------
+// nrfutil's timing for an application image of `size` bytes, in ms (scale < 1 only in tests)
+function usbdfuTiming(size, scale){
+ const k=scale==null?1:scale, PAGE=4096, ERASE=89.7, WRITE=(PAGE/4)*0.1;
+ return {
+  portOpenWait:100*k,               // SERIAL_PORT_OPEN_WAIT_TIME
+  touchResetWait:1500*k,            // TOUCH_RESET_WAIT_TIME (nrfutil's own touch; the IDE polls for the port)
+  dtrLow:50*k, dtrResetWait:100*k,  // DTR toggle in open()
+  ackTimeout:1000*Math.max(k,0.05), // ACK_PACKET_TIMEOUT
+  eraseWait:Math.max(500,(Math.floor(size/PAGE)+1)*ERASE)*k,
+  pageWrite:WRITE*k,                // FLASH_PAGE_WRITE_TIME = 102.4 ms
+  activateWait:(ERASE+WRITE)*k,     // single bank, app only
+  restartWait:5000*Math.max(k,0.1)  // ours: how long to watch for the reboot after STOP
+ };
+}
+function usbdfuCrc16(bytes, crc){
+ crc=crc==null?0xFFFF:crc;
+ for(let i=0;i<bytes.length;i++){
+  crc=((crc>>8)&0xFF)|((crc<<8)&0xFF00);
+  crc^=bytes[i];
+  crc^=(crc&0xFF)>>4;
+  crc^=(crc<<12)&0xFFFF;
+  crc^=((crc&0xFF)<<5)&0xFFFF;
+ }
+ return crc&0xFFFF;
+}
+function usbdfuU32(v){ return [v&0xFF,(v>>>8)&0xFF,(v>>>16)&0xFF,(v>>>24)&0xFF]; }
+// util.slip_parts_to_four_bytes(seq, dip=1, rp=1, type=14, len)
+function usbdfuHeader(seq, len){
+ const h=[(seq|(((seq+1)%8)<<3)|(1<<6)|(1<<7))&0xFF, (14|((len&0x0F)<<4))&0xFF, ((len&0xFF0)>>4)&0xFF];
+ h.push((~(h[0]+h[1]+h[2])+1)&0xFF);
+ return h;
+}
+function usbdfuSlipEncode(bytes){
+ const out=[];
+ for(const b of bytes){ if(b===0xC0) out.push(0xDB,0xDC); else if(b===0xDB) out.push(0xDB,0xDD); else out.push(b); }
+ return out;
+}
+// HciPacket(data) for a given sequence number -> the exact bytes nrfutil writes
+function usbdfuHciPacket(seq, payload){
+ const body=usbdfuHeader(seq, payload.length).concat(Array.from(payload));
+ const crc=usbdfuCrc16(body);
+ body.push(crc&0xFF, (crc>>8)&0xFF);
+ return Uint8Array.from([0xC0].concat(usbdfuSlipEncode(body), [0xC0]));
+}
+function usbdfuStartPayload(appSize){ return Uint8Array.from([...usbdfuU32(UD_PKT.START),...usbdfuU32(UD_MODE_APP),...usbdfuU32(0),...usbdfuU32(0),...usbdfuU32(appSize)]); }
+function usbdfuInitPayload(dat){ return Uint8Array.from([...usbdfuU32(UD_PKT.INIT),...dat,0,0]); }
+function usbdfuDataPayloads(bin){
+ const out=[];
+ for(let i=0;i<bin.length;i+=UD_CHUNK){ const p=new Uint8Array(4+Math.min(UD_CHUNK,bin.length-i)); p.set(usbdfuU32(UD_PKT.DATA)); p.set(bin.subarray(i,i+UD_CHUNK),4); out.push(p); }
+ return out;
+}
+function usbdfuStopPayload(){ return Uint8Array.from(usbdfuU32(UD_PKT.STOP)); }
+// streaming SLIP decoder: feed(bytes) -> complete frames (unescaped, without the 0xC0s)
+function usbdfuSlipDecoder(){
+ let cur=null, esc=false;
+ return { feed(bytes){
+  const done=[];
+  for(const b of bytes){
+   if(b===0xC0){ if(cur&&cur.length) done.push(Uint8Array.from(cur)); cur=[]; esc=false; continue; }
+   if(cur===null) continue;          // noise before the first frame start
+   if(esc){ cur.push(b===0xDC?0xC0:b===0xDD?0xDB:b); esc=false; }
+   else if(b===0xDB) esc=true; else cur.push(b);
+  }
+  return done;
+ }};
+}
+// ack number carried by a frame from the bootloader
+function usbdfuAckNr(frame){ return (frame[0]>>3)&0x07; }
+
+let udCrcTab=null;
+function usbdfuCrc32(u8){
+ if(!udCrcTab){ udCrcTab=new Uint32Array(256); for(let n=0;n<256;n++){ let c=n; for(let k=0;k<8;k++) c=c&1?0xEDB88320^(c>>>1):c>>>1; udCrcTab[n]=c>>>0; } }
+ let c=0xFFFFFFFF; for(let i=0;i<u8.length;i++) c=udCrcTab[(c^u8[i])&0xFF]^(c>>>8);
+ return ((c^0xFFFFFFFF)>>>0).toString(16).padStart(8,"0");
+}
+
+// ---------- serial plumbing ----------
+const udSleep=ms=>new Promise(r=>setTimeout(r,ms));
+function udErr(code, msg, extra){ const e=new Error(msg||code); e.ud=code; if(extra) Object.assign(e,extra); return e; }
+function udWithin(p, ms){ let t; return Promise.race([p, new Promise(r=>{ t=setTimeout(r,ms); })]).finally(()=>clearTimeout(t)); }
+function usbdfuSupported(){ return typeof navigator!=="undefined" && !!navigator.serial && typeof navigator.serial.requestPort==="function"; }
+function usbdfuPid(port){ try{ return (port.getInfo()||{}).usbProductId; }catch(_){ return undefined; } }
+async function usbdfuOpen(port, baud){
+ try{ await port.open({baudRate:baud}); }
+ catch(e){
+  if(/already open/i.test(e.message||"")){ try{ await port.close(); await port.open({baudRate:baud}); return; }catch(_){} }
+  throw udErr("busy", "the computer couldn't open the logger's USB port ("+(e.message||e.name)+")");
+ }
+}
+// reader pump + frame queue on an OPEN port
+function usbdfuLink(port){
+ const dec=usbdfuSlipDecoder(), frames=[];
+ let wake=null, lost=null;
+ const reader=port.readable.getReader(), writer=port.writable.getWriter();
+ const kick=()=>{ if(wake){ const w=wake; wake=null; w(); } };
+ const pump=(async()=>{
+  try{ for(;;){ const {value,done}=await reader.read(); if(done) break; if(value) for(const f of dec.feed(value)) frames.push(f); kick(); } }
+  catch(e){ lost=e; kick(); }
+ })();
+ return {
+  async write(u8){
+   if(lost) throw udErr("lost","the logger disconnected");
+   try{ await writer.write(u8); }catch(e){ throw udErr("lost","the logger disconnected ("+(e.message||e.name)+")"); }
+  },
+  drain(){ frames.length=0; },
+  async next(ms){
+   const t0=Date.now();
+   while(!frames.length){
+    if(lost) throw udErr("lost","the logger disconnected");
+    const left=ms-(Date.now()-t0); if(left<=0) return null;
+    await new Promise(r=>{ const t=setTimeout(()=>{ wake=null; r(); },left); wake=()=>{ clearTimeout(t); r(); }; });
+   }
+   return frames.shift();
+  },
+  isLost(){ return !!lost; },
+  async close(){
+   try{ await udWithin(reader.cancel(),500); }catch(_){}
+   try{ reader.releaseLock(); }catch(_){}
+   try{ writer.releaseLock(); }catch(_){}
+   await udWithin(pump,500);
+   try{ await udWithin(port.close(),1000); }catch(_){}
+  }
+ };
+}
+// one reliable HCI packet: write, wait for the ack; resend (same seq) on a missing/wrong ack
+async function usbdfuSend(link, S, payload, T){
+ const seq=(S.seq+1)%8, pkt=usbdfuHciPacket(seq,payload), want=(seq+1)%8;
+ let why="";
+ for(let a=1;a<=UD_TRIES;a++){
+  link.drain();
+  await link.write(pkt);
+  S.writes++; if(S.onWrite) S.onWrite(pkt);
+  const f=await link.next(T.ackTimeout);
+  if(!f){ why="no answer"; S.retries+=a<UD_TRIES?1:0; continue; }
+  const ack=usbdfuAckNr(f);
+  if(ack===want){ S.seq=seq; return; }
+  why="out of step (ack "+ack+", expected "+want+")"; S.retries+=a<UD_TRIES?1:0;
+ }
+ throw udErr("noack","the logger stopped answering — "+why);
+}
+
+// ---------- the IDE's two steps ----------
+// 1200-baud touch on the running logger's port: it reboots into serial update mode
+async function usbdfuTouch(port, T){
+ await usbdfuOpen(port, UD_TOUCH_BAUD);
+ try{ await port.setSignals({dataTerminalReady:true}); }catch(_){}
+ await udSleep(T.portOpenWait);
+ try{ await port.setSignals({dataTerminalReady:false}); }catch(_){}   // <- this is the reboot trigger
+ try{ await udWithin(port.close(),1000); }catch(_){}                  // the device may already be gone
+}
+// adafruit-nrfutil dfu serial --singlebank, on a port that is in the bootloader
+async function usbdfuFlash(port, bin, dat, onProgress, opts){
+ opts=opts||{};
+ const T=opts.timing||usbdfuTiming(bin.length, opts.scale);
+ if(!bin || !bin.length || bin.length%4) throw udErr("image","the firmware file isn't a valid image (size "+(bin&&bin.length)+")");
+ let gone=false;
+ const onGone=()=>{ gone=true; };
+ try{ port.addEventListener("disconnect",onGone); }catch(_){}
+ await usbdfuOpen(port, UD_BAUD);
+ await udSleep(T.portOpenWait);
+ try{ await port.setSignals({dataTerminalReady:false}); await udSleep(T.dtrLow); await port.setSignals({dataTerminalReady:true}); }catch(_){}
+ await udSleep(T.dtrResetWait);
+ const link=usbdfuLink(port);
+ const S={seq:0, writes:0, retries:0, onWrite:opts.onWrite};
+ const data=usbdfuDataPayloads(bin);
+ try{
+  if(onProgress) onProgress(0, bin.length, "erase");
+  await usbdfuSend(link, S, usbdfuStartPayload(bin.length), T);
+  await udSleep(T.eraseWait);
+  await usbdfuSend(link, S, usbdfuInitPayload(dat), T);
+  let sent=0;
+  for(let i=0;i<data.length;i++){
+   await usbdfuSend(link, S, data[i], T);
+   sent+=data[i].length-4;
+   if(onProgress) onProgress(sent, bin.length, "data");
+   if(i%8===0) await udSleep(T.pageWrite);
+  }
+  await udSleep(T.pageWrite);
+  await usbdfuSend(link, S, usbdfuStopPayload(), T);
+ }catch(e){
+  const wasLost=gone||link.isLost();
+  await link.close();
+  try{ port.removeEventListener("disconnect",onGone); }catch(_){}
+  if(e.ud==="noack" && wasLost) throw udErr("lost","the logger disconnected (cable pulled, or the USB port dropped it)");
+  throw e;
+ }
+ await link.close();
+ await udSleep(T.activateWait);
+ // the bootloader checks the image against the init packet's CRC and reboots into it;
+ // the USB port vanishing is our confirmation
+ const t0=Date.now();
+ while(!gone && Date.now()-t0<T.restartWait) await udSleep(50);
+ try{ port.removeEventListener("disconnect",onGone); }catch(_){}
+ return {bytes:bin.length, packets:data.length+3, writes:S.writes, retries:S.retries, restarted:gone};
+}
+// after a touch: a bootloader port this page may already use (granted on an earlier update)
+async function usbdfuFindBoot(ms, exclude){
+ const t0=Date.now();
+ for(;;){
+  try{ const ps=await navigator.serial.getPorts(); const p=ps.find(x=>x!==exclude && usbdfuPid(x)===UD_PID_BOOT); if(p) return p; }catch(_){}
+  if(Date.now()-t0>=ms) return null;
+  await udSleep(200);
+ }
+}
+async function usbdfuLoadFiles(base){
+ base=base||"firmware/";
+ const r=await fetch(base+"latest.json",{cache:"no-store"});
+ if(!r.ok) throw udErr("download","couldn't load the update (HTTP "+r.status+")");
+ const L=await r.json();
+ const get=async(f,size)=>{
+  const q=await fetch(base+f+"?b="+(L.build||0),{cache:"no-store"});
+  if(!q.ok) throw udErr("download","couldn't download "+f+" (HTTP "+q.status+")");
+  const u8=new Uint8Array(await q.arrayBuffer());
+  if(size!=null && u8.length!==size) throw udErr("download",f+" downloaded incompletely");
+  return u8;
+ };
+ const bin=await get(L.bin, L.sizes&&L.sizes.bin), dat=await get(L.dat, L.sizes&&L.sizes.dat);
+ if(L.crc && L.crc.bin_crc32 && usbdfuCrc32(bin)!==L.crc.bin_crc32) throw udErr("download","the downloaded update is damaged — reload the page and try again");
+ if(L.crc && L.crc.bin_crc16!=null && usbdfuCrc16(bin)!==L.crc.bin_crc16) throw udErr("download","the downloaded update is damaged — reload the page and try again");
+ return {L, bin, dat};
+}
+// plain-language "what happened" for an error
+function usbdfuWhy(e){
+ const c=e&&e.ud, m=(e&&e.message)||String(e||"");
+ if(c==="busy") return "The computer couldn't open the logger's USB port. Close any other program or browser tab that might be using it (Arduino IDE, a serial monitor, Cura…).";
+ if(c==="lost") return "The logger disconnected partway (cable bumped or unplugged, or the computer's USB port dropped it).";
+ if(c==="noack") return "The logger stopped answering partway through.";
+ if(c==="download") return "The update file didn't download properly: "+m+".";
+ if(c==="image") return "The update file is damaged.";
+ return "Something went wrong: "+m+".";
+}
+
+// ---------- UI glue: the page flow as a small state machine ----------
+// render(state, C) is called on every change. States:
+//   unsupported · ready · touching · waiting · pick2 · sending · done · error
+// C: {state, note, sent, total, phase, files, result, why}
+function usbdfuController(render, opts){
+ opts=opts||{};
+ const C={state:usbdfuSupported()?"ready":"unsupported", note:"", sent:0, total:0, phase:"", files:null, busy:false};
+ const set=(s,extra)=>{ C.state=s; C.note=""; if(extra) Object.assign(C,extra); render(s,C); };
+ C.filesP=(opts.files?Promise.resolve(opts.files):usbdfuLoadFiles(opts.base)).then(f=>{ C.files=f; render(C.state,C); return f; });
+ C.filesP.catch(()=>{});
+ const fail=e=>{ C.busy=false; set("error",{why:usbdfuWhy(e), err:e}); };
+ async function flash(port){
+  const f=await C.filesP;
+  set("sending",{sent:0,total:f.bin.length,phase:"erase"});
+  let last=0;
+  const res=await usbdfuFlash(port, f.bin, f.dat, (sent,total,phase)=>{
+   const now=Date.now(); if(phase===C.phase && now-last<100 && sent<total) return; last=now;
+   C.sent=sent; C.total=total; C.phase=phase; render("sending",C);
+  }, {scale:opts.scale});
+  C.busy=false;
+  set("done",{result:res});
+ }
+ async function fromPort(port){
+  try{
+   await C.filesP;
+   if(usbdfuPid(port)===UD_PID_BOOT){ C.already=true; await flash(port); return; }   // still in update mode from an earlier try
+   C.already=false;
+   const T=usbdfuTiming(0, opts.scale);
+   let left=false; const onGone=()=>{ left=true; };
+   try{ port.addEventListener("disconnect",onGone); }catch(_){}
+   set("touching");
+   await usbdfuTouch(port, T);
+   set("waiting");
+   await udSleep(T.touchResetWait);
+   const boot=await usbdfuFindBoot(Math.max(T.touchResetWait*2,1000), port);
+   try{ port.removeEventListener("disconnect",onGone); }catch(_){}
+   C.touchLeft=left;
+   if(boot){ await flash(boot); return; }
+   C.busy=false;
+   set("pick2");
+  }catch(e){ fail(e); }
+ }
+ // button 1 (user gesture): pick the logger
+ C.start=async()=>{
+  if(C.busy) return;
+  if(!usbdfuSupported()) return set("unsupported");
+  let port;
+  try{ port=await navigator.serial.requestPort({filters:UD_FILTERS}); }
+  catch(e){ return set("ready",{note:"No logger picked. If Chrome's list was empty: check the cable is a data cable (charge-only cables don't work) and that the logger is plugged straight into the computer."}); }
+  C.busy=true;
+  try{ await C.filesP; }catch(e){ return fail(e); }
+  await fromPort(port);
+ };
+ // button 2 (user gesture): pick the logger again, now in update mode
+ C.pick2=async()=>{
+  if(C.busy) return;
+  let port;
+  try{ port=await navigator.serial.requestPort({filters:UD_BOOT_FILTERS}); }
+  catch(e){ return set("pick2",{note:"Nothing picked. If the list was empty, unplug the logger, plug it back in and press START OVER."}); }
+  C.busy=true;
+  try{ await flash(port); }catch(e){ fail(e); }
+ };
+ C.restart=()=>{ C.busy=false; set(usbdfuSupported()?"ready":"unsupported"); };
+ render(C.state,C);
+ return C;
+}
+/*@USBDFU-END*/
+</script>
+<script>
+// ---------------- the page ----------------
+var UD=null;
+function udEsc(s){ return String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c];}); }
+function udVer(C){ return C&&C.files&&C.files.L? "v"+C.files.L.version : "v3"; }
+var UD_SAFE='<div class="note warn"><b>Nothing is broken</b> — unplug the logger, plug it back in and try again. The logger waits in update mode until it gets a complete update.</div>';
+function udRender(s, C){
+ var el=document.getElementById("flow"); if(!el) return;
+ var v=udVer(C), h="";
+ if(s==="unsupported"){
+  h='<div class="state bad"><span class="dot"></span>Use Chrome or Edge on a computer</div>'
+   +'<p>This page updates the logger through the computer\'s USB port, which only <b>Chrome</b> or <b>Edge</b> on a computer (Windows, Mac, Linux, Chromebook) can do. Safari, Firefox and phones can\'t.</p>'
+   +(window.isSecureContext===false?'<p class="muted">Open this page from the RaceLogger website (https://…/update.html), not from a saved file.</p>':'');
+ } else if(s==="ready"){
+  var fileLine=C.files?'firmware '+v+' · about 1 minute':(C.loadErr?'update not loaded':'getting the update…');
+  h='<ol class="mini"><li>Plug the logger into this computer with a USB-C <b>data</b> cable — a charge-only cable won\'t work.</li>'
+   +'<li>Press the button. Chrome shows a list: pick your logger (usually <b>XIAO nRF52840 Sense</b> or <b>USB Serial Device</b>) and press <b>Connect</b>.</li></ol>'
+   +'<button class="btn" id="udGo" onclick="UD.start()"'+(C.loadErr?' disabled':'')+'>Update my logger<small>'+udEsc(fileLine)+'</small></button>'
+   +(C.note?'<div class="note warn">'+udEsc(C.note)+'</div>':'')
+   +(C.loadErr?'<div class="note warn">Couldn\'t get the update file: '+udEsc(C.loadErr)+' This needs internet the first time — check the connection and reload the page.</div>':'');
+ } else if(s==="touching"||s==="waiting"){
+  h='<div class="state"><span class="dot"></span>Switching the logger to update mode…</div>'
+   +'<p>Its light may change and a drive called XIAO-SENSE may pop up — that\'s fine, leave it. Don\'t unplug.</p>';
+ } else if(s==="pick2"){
+  h='<div class="state"><span class="dot"></span>One more pick</div>'
+   +'<p>The logger restarted into update mode, so Chrome sees it as a new device and needs your OK once more. Press the button and pick the logger again (same name, maybe a different COM number), then <b>Connect</b>.</p>'
+   +'<button class="btn" id="udPick" onclick="UD.pick2()">Now pick the logger again<small>it\'s in update mode</small></button>'
+   +(C.note?'<div class="note warn">'+udEsc(C.note)+'</div>':'')
+   +(C.touchLeft===false?'<p class="muted">If the list is empty, the logger didn\'t switch: unplug it, plug it back in and start over.</p>':'')
+   +'<button class="btn alt" onclick="UD.restart()">Start over</button>';
+ } else if(s==="sending"){
+  var pct=C.total?Math.min(100,100*C.sent/C.total):0;
+  h='<div class="state"><span class="dot"></span>Updating — don\'t unplug</div>'
+   +'<div class="bar"><div id="udBar" style="width:'+pct.toFixed(1)+'%"></div></div>'
+   +'<div id="udPct">'+(C.phase==="erase"?'Clearing the old firmware…':Math.round(pct)+'% · '+Math.round(C.sent/1024)+' of '+Math.round(C.total/1024)+' KB')+'</div>'
+   +(C.already?'<p class="muted">The logger was already in update mode (from an earlier try) — carrying on from there.</p>':'');
+ } else if(s==="done"){
+  h='<div class="state ok"><span class="dot"></span>Done — firmware '+udEsc(v)+'</div>'
+   +'<p><b>Unplug the logger, power it in the car as usual and open the app</b> — the Connection centre should show <b>firmware '+udEsc(v)+'</b>.</p>'
+   +(C.result&&!C.result.restarted?'<div class="note warn">The logger didn\'t confirm that it restarted. If the app doesn\'t show firmware '+udEsc(v)+', plug it back in here and press UPDATE MY LOGGER again.</div>':'')
+   +'<a class="btn alt" href="./">Open the app</a>';
+ } else if(s==="error"){
+  h='<div class="state bad"><span class="dot"></span>The update didn\'t finish</div>'
+   +'<p>'+udEsc(C.why||"")+'</p>'+UD_SAFE
+   +'<button class="btn" onclick="UD.restart()">Try again<small>after unplugging and plugging back in</small></button>';
+ }
+ el.innerHTML=h;
+}
+UD=usbdfuController(udRender);
+UD.filesP.then(function(f){
+ var L=f.L;
  document.getElementById("verline").textContent="Latest logger firmware: v"+L.version+(L.build?" build "+L.build:"");
-}).catch(function(){});
+ if(L.uf2){
+  var a=document.getElementById("dl"); a.href="firmware/"+L.uf2+(L.build?"?b="+L.build:""); a.setAttribute("download",L.uf2);
+  document.getElementById("dlinfo").textContent=L.uf2+(L.sizes&&L.sizes.uf2?" · "+Math.round(L.sizes.uf2/1024)+" KB":"");
+  document.getElementById("fname").textContent=L.uf2;
+ }
+},function(e){ UD.loadErr=(e&&e.message)||"network error"; udRender(UD.state,UD); });
 </script>
 </body></html>

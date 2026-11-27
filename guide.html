@@ -558,6 +558,12 @@
   <li>The phone warns when it has room for only ~3 more days at full detail; lap times are always kept.</li>
  </ol></dd>
 
+ <dt>A logger update stopped halfway</dt>
+ <dd><ol>
+  <li>Nothing is broken. The logger waits in update mode until it gets a complete update (it won't record or connect until then).</li>
+  <li>Plug it into a computer, open the <a href="update.html">update page</a> in Chrome or Edge and click <span class="key">UPDATE MY LOGGER</span> — it carries on by itself.</li>
+ </ol></dd>
+
  <dt>The app looks broken after an update</dt>
  <dd><ol>
   <li>Hold END first if a day is running.</li>
@@ -568,7 +574,8 @@
 
 <!-- ============================================================ 7 -->
 <h2 id="update"><span class="n">7</span>Updating the logger</h2>
-<p>Newer logger firmware adds BLINK and NAME THIS LOGGER, and fixes. It takes about 2 minutes with a computer and a USB-C cable; after this one, updates come through the app.</p>
+<p>Newer logger firmware adds BLINK and NAME THIS LOGGER, and fixes. From firmware v3 on, updates come through the app over Bluetooth: Connection centre → <span class="key">UPDATE LOGGER</span>, phone next to the logger, about 3 minutes.</p>
+<p>Older loggers (and any update that stopped halfway) go by USB, in about a minute: plug the logger into a computer with a USB-C <b>data</b> cable (charge-only cables won't work), open the update page in <b>Chrome</b> or <b>Edge</b> and click <span class="key">UPDATE MY LOGGER</span>. Pick the logger in Chrome's list, then once more when it asks again (it has switched to update mode). No buttons on the logger, nothing to install.</p>
 <p><a class="btn inv" href="update.html">UPDATE THE LOGGER →</a></p>
 <p class="muted">The Connection centre shows which firmware your logger has (e.g. “firmware v3”).</p>
 

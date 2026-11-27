@@ -6658,7 +6658,7 @@ function openSettings(){
   <button class="b" style="margin-top:6px" onclick="resetColors()">RESET COLOURS</button>
   ${typeof runSelfTest==="function"?`<button class="b" id="selfTestBtn" style="margin-top:6px" onclick="runSelfTest()">RUN SELF-TEST</button>
   ${note("about 20 s: demo days, imports, exports and the board through a sealed copy of the app — your data isn't touched")}`:""}`;
- html+=`<div class="muted" style="text-align:center;margin:10px 0">app build 2026-11-27 04:39 · pit board${st&&st.fw?" · logger firmware v"+st.fw:""}</div>`;
+ html+=`<div class="muted" style="text-align:center;margin:10px 0">app build 2026-11-27 14:24 · pit board${st&&st.fw?" · logger firmware v"+st.fw:""}</div>`;
  document.getElementById("sheetbtns").innerHTML=html;
  // 27-data "Data & storage": into the regrouped sheet's #dataSettings if it has one,
  // else appended under ADVANCED (fallback until the settings regroup lands)
@@ -13174,7 +13174,7 @@ function stClose(){ const el=document.getElementById("stOverlay"); if(el) el.rem
 function stReportText(){
  const r=stLast; if(!r) return "";
  const lines=[`RaceLogger self-test — ${r.failed?r.failed+" of "+r.rows.length+" FAILED":"all "+r.rows.length+" passed"} in ${r.secs.toFixed(1)} s`,
-  `app build 2026-11-27 04:39`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
+  `app build 2026-11-27 14:24`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
   `browser: ${navigator.userAgent}`, `when: ${new Date(r.at).toISOString()}`, ""];
  for(const x of r.rows) lines.push(`${x.ok?"PASS":"FAIL"}  ${x.name}${x.ms?" ("+(x.ms/1000).toFixed(1)+" s)":""} — ${x.why}`);
  return lines.join("\n");
@@ -13585,8 +13585,10 @@ setTimeout(()=>{ try{ renderDriveStatus(); }catch(_){} },0);
 //      packets, [0x10,3,1] at the end; VALIDATE [0x04] -> [0x10,4,1];
 //      ACTIVATE_AND_RESET [0x05] (no reply: the logger reboots into the new app)
 // Mirrors adafruit-nrfutil's dfu_transport_ble.py (PRN 10, 20-byte packets, no sleeps,
-// 10 s per reply) and Nordic's LegacyDfuImpl. The bootloader's USB/UF2 path is never
-// touched, so a failed update can always be finished by USB (update.html).
+// 10 s per reply) and Nordic's LegacyDfuImpl. The bootloader is never touched, and it
+// marks the app invalid as soon as an update has erased it, so after a failed update the
+// logger powers up in USB update mode by itself: update.html (one click, Web Serial,
+// 33-usbdfu.js) finishes it — nobody has to press anything on the board.
 // Firmware files + version come from firmware/latest.json (written by
 // firmware-xiao/release.sh) and are fetched only when an update is started.
 const DFU_SVC="00001530-1212-efde-1523-785feabcd123",
@@ -13624,7 +13626,7 @@ function fwUpdateBlock(){
  const u=fwUpdateState();
  if(u.kind==="none") return "";
  if(u.kind==="usb") return `<div class="card"><div class="l">Logger update available</div>
-   <div style="margin-bottom:8px">Firmware ${esc(fwArrowTxt(u))}. This one goes by USB — about 2 minutes with a computer and a USB-C cable.
+   <div style="margin-bottom:8px">Firmware ${esc(fwArrowTxt(u))}. This one goes by USB — about a minute with a computer (Chrome or Edge) and a USB-C data cable, one click.
     After that, updates come through this app.</div>
    <button class="b big primary" onclick="openUpdateGuide()">OPEN THE UPDATE GUIDE</button></div>`;
  const busy=!!activeSession();
@@ -13818,8 +13820,8 @@ function dfuRender(){
  const bar=`<div style="background:var(--card2);border:2px solid var(--ink);height:28px;margin:10px 0 6px;padding:3px">
    <div id="dfuBar" style="height:100%;width:${(D.pct*100).toFixed(1)}%;background:var(--ink)"></div></div>
    <div class="muted" id="dfuPct">${Math.round(D.pct*100)}%${D.kb?" · "+D.kb:""}</div>`;
- const safe=`<div class="card"><div class="l">Nothing is broken</div>
-   <div style="margin-bottom:8px">The logger's USB update always works, whatever happened here.</div>
+ const safe=`<div class="card"><div class="l">What now</div>
+   <div style="margin-bottom:8px">Nothing is broken — the USB update on the update page always works, whatever happened here: plug the logger into a computer with Chrome or Edge, open the update page, one click.</div>
    <button class="b big primary" onclick="openUpdateGuide()">OPEN THE UPDATE GUIDE</button></div>`;
  let h="";
  if(D.state==="confirm"){
@@ -13965,6 +13967,361 @@ setTimeout(()=>{ if(location.protocol!=="file:") fwFetchLatest(); }, 3000);
 function openGuide(){
  try{ const w=window.open("guide.html","_blank","noopener"); if(w) return; }catch(_){}
  location.href="guide.html";   // popup blocked: plain navigation (only reached with no day running in practice)
+}
+
+// ================= LOGGER FIRMWARE UPDATE OVER USB (Web Serial) =================
+// The Arduino IDE's upload, done by the browser — for loggers whose case is glued shut
+// (no reset button, so the UF2 double-tap is out). Chrome/Edge on a computer.
+// This file is built into the app AND inlined verbatim into update.html by build.mjs
+// (between the @USBDFU markers) so the update page stays one self-contained file.
+//
+// What the IDE does (Seeed nRF52 core 1.1.13, boards.txt + platform.txt):
+//   xiaonRF52840Sense.upload.use_1200bps_touch=true, wait_for_upload_port=true
+//   tools.nrfutil.upload.pattern = adafruit-nrfutil dfu serial -pkg <sketch>.zip -p <port> -b 115200 --singlebank
+//   USB ids: app 0x2886:0x8045 (build.vid/pid), bootloader 0x2886:0x0045 (vid/pid.1)
+// 1. 1200-baud touch. Adafruit_TinyUSB_Arduino src/arduino/Adafruit_USBD_CDC.cpp
+//    tud_cdc_line_state_cb(): DTR dropped on CDC 0 while the line coding is 1200 baud ->
+//    TinyUSB_Port_EnterDFU() -> ports/nrf: enterSerialDfu() (cores/nRF5/wiring.c):
+//    GPREGRET = DFU_MAGIC_SERIAL_ONLY_RESET (0x4e); NVIC_SystemReset(). arduino-cli's
+//    touch (serialutils.TouchSerialPortAt1200bps) = open at 1200, SetDTR(false), close.
+// 2. The bootloader (Adafruit_nRF52_Bootloader 0.6.x; the XIAO's reports "UF2 Bootloader
+//    0.6.1 ... Board-ID: Seeed_XIAO_nRF52840_Sense"): src/main.c sees GPREGRET 0x4e ->
+//    usb_init(serial_only) = CDC only, PID USB_DESC_CDC_ONLY_PID (0x0045 for
+//    xiao_nrf52840_ble_sense/board.h, same as USB_DESC_UF2_PID) and
+//    bootloader_dfu_start(false, 3000, true): leaves after 3 s ONLY if USB never
+//    enumerated — once a PC has it, it waits for the update indefinitely.
+// 3. adafruit-nrfutil (github.com/adafruit/Adafruit_nRF52_nrfutil, nordicsemi/dfu/
+//    dfu_transport_serial.py + dfu.py + util.py + crc16.py), mirrored here byte for byte:
+//    open(): port at 115200, sleep 0.1 s; no --touch given so it toggles DTR
+//      (False, 0.05 s, True) and sleeps DTR_RESET_WAIT_TIME 0.1 s
+//    every packet = SLIP [0xC0, esc(hdr4 + payload + crc16 LE), 0xC0];
+//      hdr: b0 = seq | ((seq+1)%8)<<3 | 1<<6 (data integrity) | 1<<7 (reliable),
+//      b1 = 14 (vendor specific) | (len & 0xF)<<4, b2 = (len>>4) & 0xFF,
+//      b3 = two's-complement checksum of b0..b2; seq starts at 1 (HciPacket increments
+//      before use) and wraps mod 8; CRC-16/CCITT (0xFFFF) over hdr+payload
+//    START  = u32 3, u32 mode 4 (application), u32 sd 0, u32 bl 0, u32 app size;
+//             then sleep the erase: max(0.5, (size//4096 + 1) * 0.0897) s
+//    INIT   = u32 1 + the .dat init packet + u16 0 padding
+//    DATA   = u32 4 + up to 512 bytes of the .bin; sleep FLASH_PAGE_WRITE_TIME
+//             (1024 * 0.0001 s) after frames 0, 8, 16 ... and once after the last
+//    STOP   = u32 5; close; sleep the single-bank activate wait (0.0897 + 0.1024 s)
+//    after each write it waits up to 1 s for one ACK frame (C0 hdr4 C0; ack number =
+//    (b0 >> 3) & 7). nrfutil effectively ignores the ack value; the bootloader
+//    (lib/sdk/components/libraries/hci/hci_transport.c) acks a good packet with the NEXT
+//    expected seq, re-acks the current expectation for a wrong seq, and stays silent for a
+//    corrupt one. So here: wrong/missing ack -> resend the same packet (same seq), 3 tries.
+//    In the happy path the bytes on the wire and the sleeps are exactly nrfutil's.
+// The .bin/.dat in firmware/ are the application bin + init packet of the IDE build's
+// adafruit-nrfutil package (firmware-xiao/release.sh) — one package for serial and BLE.
+// Recovery: the bootloader marks the app invalid as soon as it has erased it
+// (dfu_single_bank.c dfu_cleared_func_app -> bootloader.c DFU_BANK_0_ERASED ->
+// bank_0 = BANK_INVALID_APP) and bootloader_app_is_valid() also CRC-checks the app, so
+// an interrupted update leaves a logger that boots straight into update mode (no
+// timeout) every time it is powered — plug it in and run this again.
+const UD_VID=0x2886, UD_PID_APP=0x8045, UD_PID_BOOT=0x0045;
+const UD_FILTERS=[{usbVendorId:UD_VID,usbProductId:UD_PID_APP},{usbVendorId:UD_VID,usbProductId:UD_PID_BOOT}];
+const UD_BOOT_FILTERS=[{usbVendorId:UD_VID,usbProductId:UD_PID_BOOT}];
+const UD_BAUD=115200, UD_TOUCH_BAUD=1200, UD_CHUNK=512, UD_TRIES=3;
+const UD_PKT={INIT:1, START:3, DATA:4, STOP:5}, UD_MODE_APP=4;
+
+// ---------- pure protocol ----------
+// nrfutil's timing for an application image of `size` bytes, in ms (scale < 1 only in tests)
+function usbdfuTiming(size, scale){
+ const k=scale==null?1:scale, PAGE=4096, ERASE=89.7, WRITE=(PAGE/4)*0.1;
+ return {
+  portOpenWait:100*k,               // SERIAL_PORT_OPEN_WAIT_TIME
+  touchResetWait:1500*k,            // TOUCH_RESET_WAIT_TIME (nrfutil's own touch; the IDE polls for the port)
+  dtrLow:50*k, dtrResetWait:100*k,  // DTR toggle in open()
+  ackTimeout:1000*Math.max(k,0.05), // ACK_PACKET_TIMEOUT
+  eraseWait:Math.max(500,(Math.floor(size/PAGE)+1)*ERASE)*k,
+  pageWrite:WRITE*k,                // FLASH_PAGE_WRITE_TIME = 102.4 ms
+  activateWait:(ERASE+WRITE)*k,     // single bank, app only
+  restartWait:5000*Math.max(k,0.1)  // ours: how long to watch for the reboot after STOP
+ };
+}
+function usbdfuCrc16(bytes, crc){
+ crc=crc==null?0xFFFF:crc;
+ for(let i=0;i<bytes.length;i++){
+  crc=((crc>>8)&0xFF)|((crc<<8)&0xFF00);
+  crc^=bytes[i];
+  crc^=(crc&0xFF)>>4;
+  crc^=(crc<<12)&0xFFFF;
+  crc^=((crc&0xFF)<<5)&0xFFFF;
+ }
+ return crc&0xFFFF;
+}
+function usbdfuU32(v){ return [v&0xFF,(v>>>8)&0xFF,(v>>>16)&0xFF,(v>>>24)&0xFF]; }
+// util.slip_parts_to_four_bytes(seq, dip=1, rp=1, type=14, len)
+function usbdfuHeader(seq, len){
+ const h=[(seq|(((seq+1)%8)<<3)|(1<<6)|(1<<7))&0xFF, (14|((len&0x0F)<<4))&0xFF, ((len&0xFF0)>>4)&0xFF];
+ h.push((~(h[0]+h[1]+h[2])+1)&0xFF);
+ return h;
+}
+function usbdfuSlipEncode(bytes){
+ const out=[];
+ for(const b of bytes){ if(b===0xC0) out.push(0xDB,0xDC); else if(b===0xDB) out.push(0xDB,0xDD); else out.push(b); }
+ return out;
+}
+// HciPacket(data) for a given sequence number -> the exact bytes nrfutil writes
+function usbdfuHciPacket(seq, payload){
+ const body=usbdfuHeader(seq, payload.length).concat(Array.from(payload));
+ const crc=usbdfuCrc16(body);
+ body.push(crc&0xFF, (crc>>8)&0xFF);
+ return Uint8Array.from([0xC0].concat(usbdfuSlipEncode(body), [0xC0]));
+}
+function usbdfuStartPayload(appSize){ return Uint8Array.from([...usbdfuU32(UD_PKT.START),...usbdfuU32(UD_MODE_APP),...usbdfuU32(0),...usbdfuU32(0),...usbdfuU32(appSize)]); }
+function usbdfuInitPayload(dat){ return Uint8Array.from([...usbdfuU32(UD_PKT.INIT),...dat,0,0]); }
+function usbdfuDataPayloads(bin){
+ const out=[];
+ for(let i=0;i<bin.length;i+=UD_CHUNK){ const p=new Uint8Array(4+Math.min(UD_CHUNK,bin.length-i)); p.set(usbdfuU32(UD_PKT.DATA)); p.set(bin.subarray(i,i+UD_CHUNK),4); out.push(p); }
+ return out;
+}
+function usbdfuStopPayload(){ return Uint8Array.from(usbdfuU32(UD_PKT.STOP)); }
+// streaming SLIP decoder: feed(bytes) -> complete frames (unescaped, without the 0xC0s)
+function usbdfuSlipDecoder(){
+ let cur=null, esc=false;
+ return { feed(bytes){
+  const done=[];
+  for(const b of bytes){
+   if(b===0xC0){ if(cur&&cur.length) done.push(Uint8Array.from(cur)); cur=[]; esc=false; continue; }
+   if(cur===null) continue;          // noise before the first frame start
+   if(esc){ cur.push(b===0xDC?0xC0:b===0xDD?0xDB:b); esc=false; }
+   else if(b===0xDB) esc=true; else cur.push(b);
+  }
+  return done;
+ }};
+}
+// ack number carried by a frame from the bootloader
+function usbdfuAckNr(frame){ return (frame[0]>>3)&0x07; }
+
+let udCrcTab=null;
+function usbdfuCrc32(u8){
+ if(!udCrcTab){ udCrcTab=new Uint32Array(256); for(let n=0;n<256;n++){ let c=n; for(let k=0;k<8;k++) c=c&1?0xEDB88320^(c>>>1):c>>>1; udCrcTab[n]=c>>>0; } }
+ let c=0xFFFFFFFF; for(let i=0;i<u8.length;i++) c=udCrcTab[(c^u8[i])&0xFF]^(c>>>8);
+ return ((c^0xFFFFFFFF)>>>0).toString(16).padStart(8,"0");
+}
+
+// ---------- serial plumbing ----------
+const udSleep=ms=>new Promise(r=>setTimeout(r,ms));
+function udErr(code, msg, extra){ const e=new Error(msg||code); e.ud=code; if(extra) Object.assign(e,extra); return e; }
+function udWithin(p, ms){ let t; return Promise.race([p, new Promise(r=>{ t=setTimeout(r,ms); })]).finally(()=>clearTimeout(t)); }
+function usbdfuSupported(){ return typeof navigator!=="undefined" && !!navigator.serial && typeof navigator.serial.requestPort==="function"; }
+function usbdfuPid(port){ try{ return (port.getInfo()||{}).usbProductId; }catch(_){ return undefined; } }
+async function usbdfuOpen(port, baud){
+ try{ await port.open({baudRate:baud}); }
+ catch(e){
+  if(/already open/i.test(e.message||"")){ try{ await port.close(); await port.open({baudRate:baud}); return; }catch(_){} }
+  throw udErr("busy", "the computer couldn't open the logger's USB port ("+(e.message||e.name)+")");
+ }
+}
+// reader pump + frame queue on an OPEN port
+function usbdfuLink(port){
+ const dec=usbdfuSlipDecoder(), frames=[];
+ let wake=null, lost=null;
+ const reader=port.readable.getReader(), writer=port.writable.getWriter();
+ const kick=()=>{ if(wake){ const w=wake; wake=null; w(); } };
+ const pump=(async()=>{
+  try{ for(;;){ const {value,done}=await reader.read(); if(done) break; if(value) for(const f of dec.feed(value)) frames.push(f); kick(); } }
+  catch(e){ lost=e; kick(); }
+ })();
+ return {
+  async write(u8){
+   if(lost) throw udErr("lost","the logger disconnected");
+   try{ await writer.write(u8); }catch(e){ throw udErr("lost","the logger disconnected ("+(e.message||e.name)+")"); }
+  },
+  drain(){ frames.length=0; },
+  async next(ms){
+   const t0=Date.now();
+   while(!frames.length){
+    if(lost) throw udErr("lost","the logger disconnected");
+    const left=ms-(Date.now()-t0); if(left<=0) return null;
+    await new Promise(r=>{ const t=setTimeout(()=>{ wake=null; r(); },left); wake=()=>{ clearTimeout(t); r(); }; });
+   }
+   return frames.shift();
+  },
+  isLost(){ return !!lost; },
+  async close(){
+   try{ await udWithin(reader.cancel(),500); }catch(_){}
+   try{ reader.releaseLock(); }catch(_){}
+   try{ writer.releaseLock(); }catch(_){}
+   await udWithin(pump,500);
+   try{ await udWithin(port.close(),1000); }catch(_){}
+  }
+ };
+}
+// one reliable HCI packet: write, wait for the ack; resend (same seq) on a missing/wrong ack
+async function usbdfuSend(link, S, payload, T){
+ const seq=(S.seq+1)%8, pkt=usbdfuHciPacket(seq,payload), want=(seq+1)%8;
+ let why="";
+ for(let a=1;a<=UD_TRIES;a++){
+  link.drain();
+  await link.write(pkt);
+  S.writes++; if(S.onWrite) S.onWrite(pkt);
+  const f=await link.next(T.ackTimeout);
+  if(!f){ why="no answer"; S.retries+=a<UD_TRIES?1:0; continue; }
+  const ack=usbdfuAckNr(f);
+  if(ack===want){ S.seq=seq; return; }
+  why="out of step (ack "+ack+", expected "+want+")"; S.retries+=a<UD_TRIES?1:0;
+ }
+ throw udErr("noack","the logger stopped answering — "+why);
+}
+
+// ---------- the IDE's two steps ----------
+// 1200-baud touch on the running logger's port: it reboots into serial update mode
+async function usbdfuTouch(port, T){
+ await usbdfuOpen(port, UD_TOUCH_BAUD);
+ try{ await port.setSignals({dataTerminalReady:true}); }catch(_){}
+ await udSleep(T.portOpenWait);
+ try{ await port.setSignals({dataTerminalReady:false}); }catch(_){}   // <- this is the reboot trigger
+ try{ await udWithin(port.close(),1000); }catch(_){}                  // the device may already be gone
+}
+// adafruit-nrfutil dfu serial --singlebank, on a port that is in the bootloader
+async function usbdfuFlash(port, bin, dat, onProgress, opts){
+ opts=opts||{};
+ const T=opts.timing||usbdfuTiming(bin.length, opts.scale);
+ if(!bin || !bin.length || bin.length%4) throw udErr("image","the firmware file isn't a valid image (size "+(bin&&bin.length)+")");
+ let gone=false;
+ const onGone=()=>{ gone=true; };
+ try{ port.addEventListener("disconnect",onGone); }catch(_){}
+ await usbdfuOpen(port, UD_BAUD);
+ await udSleep(T.portOpenWait);
+ try{ await port.setSignals({dataTerminalReady:false}); await udSleep(T.dtrLow); await port.setSignals({dataTerminalReady:true}); }catch(_){}
+ await udSleep(T.dtrResetWait);
+ const link=usbdfuLink(port);
+ const S={seq:0, writes:0, retries:0, onWrite:opts.onWrite};
+ const data=usbdfuDataPayloads(bin);
+ try{
+  if(onProgress) onProgress(0, bin.length, "erase");
+  await usbdfuSend(link, S, usbdfuStartPayload(bin.length), T);
+  await udSleep(T.eraseWait);
+  await usbdfuSend(link, S, usbdfuInitPayload(dat), T);
+  let sent=0;
+  for(let i=0;i<data.length;i++){
+   await usbdfuSend(link, S, data[i], T);
+   sent+=data[i].length-4;
+   if(onProgress) onProgress(sent, bin.length, "data");
+   if(i%8===0) await udSleep(T.pageWrite);
+  }
+  await udSleep(T.pageWrite);
+  await usbdfuSend(link, S, usbdfuStopPayload(), T);
+ }catch(e){
+  const wasLost=gone||link.isLost();
+  await link.close();
+  try{ port.removeEventListener("disconnect",onGone); }catch(_){}
+  if(e.ud==="noack" && wasLost) throw udErr("lost","the logger disconnected (cable pulled, or the USB port dropped it)");
+  throw e;
+ }
+ await link.close();
+ await udSleep(T.activateWait);
+ // the bootloader checks the image against the init packet's CRC and reboots into it;
+ // the USB port vanishing is our confirmation
+ const t0=Date.now();
+ while(!gone && Date.now()-t0<T.restartWait) await udSleep(50);
+ try{ port.removeEventListener("disconnect",onGone); }catch(_){}
+ return {bytes:bin.length, packets:data.length+3, writes:S.writes, retries:S.retries, restarted:gone};
+}
+// after a touch: a bootloader port this page may already use (granted on an earlier update)
+async function usbdfuFindBoot(ms, exclude){
+ const t0=Date.now();
+ for(;;){
+  try{ const ps=await navigator.serial.getPorts(); const p=ps.find(x=>x!==exclude && usbdfuPid(x)===UD_PID_BOOT); if(p) return p; }catch(_){}
+  if(Date.now()-t0>=ms) return null;
+  await udSleep(200);
+ }
+}
+async function usbdfuLoadFiles(base){
+ base=base||"firmware/";
+ const r=await fetch(base+"latest.json",{cache:"no-store"});
+ if(!r.ok) throw udErr("download","couldn't load the update (HTTP "+r.status+")");
+ const L=await r.json();
+ const get=async(f,size)=>{
+  const q=await fetch(base+f+"?b="+(L.build||0),{cache:"no-store"});
+  if(!q.ok) throw udErr("download","couldn't download "+f+" (HTTP "+q.status+")");
+  const u8=new Uint8Array(await q.arrayBuffer());
+  if(size!=null && u8.length!==size) throw udErr("download",f+" downloaded incompletely");
+  return u8;
+ };
+ const bin=await get(L.bin, L.sizes&&L.sizes.bin), dat=await get(L.dat, L.sizes&&L.sizes.dat);
+ if(L.crc && L.crc.bin_crc32 && usbdfuCrc32(bin)!==L.crc.bin_crc32) throw udErr("download","the downloaded update is damaged — reload the page and try again");
+ if(L.crc && L.crc.bin_crc16!=null && usbdfuCrc16(bin)!==L.crc.bin_crc16) throw udErr("download","the downloaded update is damaged — reload the page and try again");
+ return {L, bin, dat};
+}
+// plain-language "what happened" for an error
+function usbdfuWhy(e){
+ const c=e&&e.ud, m=(e&&e.message)||String(e||"");
+ if(c==="busy") return "The computer couldn't open the logger's USB port. Close any other program or browser tab that might be using it (Arduino IDE, a serial monitor, Cura…).";
+ if(c==="lost") return "The logger disconnected partway (cable bumped or unplugged, or the computer's USB port dropped it).";
+ if(c==="noack") return "The logger stopped answering partway through.";
+ if(c==="download") return "The update file didn't download properly: "+m+".";
+ if(c==="image") return "The update file is damaged.";
+ return "Something went wrong: "+m+".";
+}
+
+// ---------- UI glue: the page flow as a small state machine ----------
+// render(state, C) is called on every change. States:
+//   unsupported · ready · touching · waiting · pick2 · sending · done · error
+// C: {state, note, sent, total, phase, files, result, why}
+function usbdfuController(render, opts){
+ opts=opts||{};
+ const C={state:usbdfuSupported()?"ready":"unsupported", note:"", sent:0, total:0, phase:"", files:null, busy:false};
+ const set=(s,extra)=>{ C.state=s; C.note=""; if(extra) Object.assign(C,extra); render(s,C); };
+ C.filesP=(opts.files?Promise.resolve(opts.files):usbdfuLoadFiles(opts.base)).then(f=>{ C.files=f; render(C.state,C); return f; });
+ C.filesP.catch(()=>{});
+ const fail=e=>{ C.busy=false; set("error",{why:usbdfuWhy(e), err:e}); };
+ async function flash(port){
+  const f=await C.filesP;
+  set("sending",{sent:0,total:f.bin.length,phase:"erase"});
+  let last=0;
+  const res=await usbdfuFlash(port, f.bin, f.dat, (sent,total,phase)=>{
+   const now=Date.now(); if(phase===C.phase && now-last<100 && sent<total) return; last=now;
+   C.sent=sent; C.total=total; C.phase=phase; render("sending",C);
+  }, {scale:opts.scale});
+  C.busy=false;
+  set("done",{result:res});
+ }
+ async function fromPort(port){
+  try{
+   await C.filesP;
+   if(usbdfuPid(port)===UD_PID_BOOT){ C.already=true; await flash(port); return; }   // still in update mode from an earlier try
+   C.already=false;
+   const T=usbdfuTiming(0, opts.scale);
+   let left=false; const onGone=()=>{ left=true; };
+   try{ port.addEventListener("disconnect",onGone); }catch(_){}
+   set("touching");
+   await usbdfuTouch(port, T);
+   set("waiting");
+   await udSleep(T.touchResetWait);
+   const boot=await usbdfuFindBoot(Math.max(T.touchResetWait*2,1000), port);
+   try{ port.removeEventListener("disconnect",onGone); }catch(_){}
+   C.touchLeft=left;
+   if(boot){ await flash(boot); return; }
+   C.busy=false;
+   set("pick2");
+  }catch(e){ fail(e); }
+ }
+ // button 1 (user gesture): pick the logger
+ C.start=async()=>{
+  if(C.busy) return;
+  if(!usbdfuSupported()) return set("unsupported");
+  let port;
+  try{ port=await navigator.serial.requestPort({filters:UD_FILTERS}); }
+  catch(e){ return set("ready",{note:"No logger picked. If Chrome's list was empty: check the cable is a data cable (charge-only cables don't work) and that the logger is plugged straight into the computer."}); }
+  C.busy=true;
+  try{ await C.filesP; }catch(e){ return fail(e); }
+  await fromPort(port);
+ };
+ // button 2 (user gesture): pick the logger again, now in update mode
+ C.pick2=async()=>{
+  if(C.busy) return;
+  let port;
+  try{ port=await navigator.serial.requestPort({filters:UD_BOOT_FILTERS}); }
+  catch(e){ return set("pick2",{note:"Nothing picked. If the list was empty, unplug the logger, plug it back in and press START OVER."}); }
+  C.busy=true;
+  try{ await flash(port); }catch(e){ fail(e); }
+ };
+ C.restart=()=>{ C.busy=false; set(usbdfuSupported()?"ready":"unsupported"); };
+ render(C.state,C);
+ return C;
 }
 
 </script></body></html>
