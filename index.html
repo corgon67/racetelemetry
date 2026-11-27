@@ -4895,13 +4895,28 @@ setInterval(()=>{
 
 // ---------------- BLE ----------------
 let bleDev=null;
+// Connection log: what the phone actually did around a drop / screen wake, so a
+// "doesn't reconnect" report can be diagnosed (Connection centre → Details → COPY LOG).
+// Kept in localStorage across Chrome reloading the tab while the screen is off.
+const CONN_LOG_KEY="rl_connlog";
+function connLog(evt){
+ try{ const l=JSON.parse(localStorage.getItem(CONN_LOG_KEY)||"[]");
+  l.push(new Date().toTimeString().slice(0,8)+" "+evt); while(l.length>80) l.shift();
+  localStorage.setItem(CONN_LOG_KEY,JSON.stringify(l)); }catch(_){}
+}
+function connLogText(){ try{ return JSON.parse(localStorage.getItem(CONN_LOG_KEY)||"[]").join("\n"); }catch(_){ return ""; } }
+connLog("page loaded"+(performance.getEntriesByType&&performance.getEntriesByType("navigation")[0]?" ("+performance.getEntriesByType("navigation")[0].type+")":"")
+ +" · getDevices "+(navigator.bluetooth&&navigator.bluetooth.getDevices?"yes":"no"));
+document.addEventListener("visibilitychange",()=>connLog("screen "+(document.hidden?"off/hidden":"on/visible")
+ +(document.hidden?"":" · link "+(rxChar?(bleDev&&bleDev.gatt&&bleDev.gatt.connected?"up":"STALE"):"down")+(bleDev?"":" · no device object (page was reloaded)"))));
 async function connect(){
  if(!navigator.bluetooth){ alert("This browser can't talk to the logger — open the app in Chrome on Android."); return; }
  try{
   const dev=await navigator.bluetooth.requestDevice(
-   {filters:[{namePrefix:"RaceLogger"}],optionalServices:[NUS,"00001530-1212-efde-1523-785feabcd123"]});   // + DFU (32-dfu: updates over Bluetooth)
+   {filters:settings.lastLogger?[{name:settings.lastLogger},{namePrefix:"RaceLogger"}]:[{namePrefix:"RaceLogger"}],optionalServices:[NUS,"00001530-1212-efde-1523-785feabcd123"]});   // + DFU (32-dfu: updates over Bluetooth)
   await wireUpDevice(dev);
- }catch(e){ if(!/cancel/i.test(e.message||"")) alert("Couldn't connect to the logger — is Bluetooth on and the logger switched on? Then tap CONNECT again."); }
+  connLog("connected by tap: "+(dev.name||"?"));
+ }catch(e){ connLog("tap connect failed: "+(e.message||e)); if(!/cancel/i.test(e.message||"")) alert("Couldn't connect to the logger — is Bluetooth on and the logger switched on? Then tap CONNECT again."); }
 }
 // Shared connect path for both the manual picker and auto-reconnect.
 async function wireUpDevice(dev){
@@ -4913,6 +4928,7 @@ async function wireUpDevice(dev){
   dev.addEventListener("gattserverdisconnected",()=>{
    if(bleDev && bleDev!==dev) return;   // a stale device object from an earlier pairing
    if(window.dfuBusy){ if(rxChar) linkLost(""); return; }   // 32-dfu: the reboot into update mode is expected
+   connLog("logger disconnected (gattserverdisconnected)"+(document.hidden?" while hidden":""));
    linkLost("");
    conStatus("Logger disconnected — reconnecting…");
    if(settings.autoConnect!==false){
@@ -5018,11 +5034,15 @@ async function autoConnect(){
 // a page reload. gatt.connect() on Android can hang FOREVER on a device that
 // isn't in range — the 8 s timeout + gatt.disconnect() unjams it so the next
 // tick gets a fresh attempt instead of queueing behind a corpse.
-let reconBusy=false, reconAttempt=0, reconTimer=null;
+let reconBusy=false, reconAttempt=0, reconTimer=null, reconStartedAt=0;
 async function reconnect(why){
+ // an attempt that was in flight when the screen went off froze with the page; on wake its
+ // 8 s timeout only resumes then — don't let that stale attempt block the fresh one
+ if(why==="wake"){ if(reconBusy && performance.now()-reconStartedAt>9000) reconBusy=false;
+  reconAttempt=0; if(reconTimer){ clearTimeout(reconTimer); reconTimer=null; } }
  if(rxChar||demo||document.hidden||reconBusy||window.dfuBusy) return;
  if(settings.autoConnect===false || pg.watch!=null) return;
- reconBusy=true;
+ reconBusy=true; reconStartedAt=performance.now();
  try{
   let dev=bleDev;
   if(!dev && navigator.bluetooth && navigator.bluetooth.getDevices){
@@ -5030,18 +5050,21 @@ async function reconnect(why){
    dev=ds.find(d=>d.name&&d.name===settings.lastLogger)
      ||ds.find(d=>d.name&&d.name.startsWith("RaceLogger"));
   }
+  if(!dev && why!=="tick"){ connLog("reconnect ("+why+"): no device object and "+(navigator.bluetooth&&navigator.bluetooth.getDevices?"getDevices found none":"this Chrome has no getDevices")+" — needs one tap"); }
   if(dev){
    reconAttempt++;
+   if(reconAttempt<=3||reconAttempt%10===0) connLog("reconnect ("+why+") try "+reconAttempt+" → "+(dev.name||"logger"));
    updateLinkPill();
    conStatus("Reconnecting to "+(dev.name||"logger")+(reconAttempt>1?" (try "+reconAttempt+")":"")+"…");
    // a dead-but-not-yet-reported GATT object refuses a new connect(); clear it first
    try{ if(dev.gatt && dev.gatt.connected===false && rxChar===null) dev.gatt.disconnect(); }catch(_){}
    await Promise.race([wireUpDevice(dev),
     new Promise((_,rej)=>setTimeout(()=>rej(new Error("timeout")),8000))]);
-   conStatus("");
+   conStatus(""); connLog("reconnected ("+why+") after "+reconAttempt+" tr"+(reconAttempt===1?"y":"ies"));
    if(activeSession()) conStatus("Reconnected — recovering anything missed…", true);
   }
  }catch(e){
+  if(reconAttempt<=3||reconAttempt%10===0) connLog("reconnect failed: "+(e&&e.message||e));
   if(bleDev) try{ bleDev.gatt.disconnect(); }catch(_){}
   // quiet backoff 0.5 → 1 → 2 → 4 → 8 s cap (research §5); the 6 s tick below
   // is only the safety net for when nothing else is scheduled
@@ -6767,7 +6790,7 @@ function openSettings(){
   <button class="b" style="margin-top:6px" onclick="resetColors()">RESET COLOURS</button>
   ${typeof runSelfTest==="function"?`<button class="b" id="selfTestBtn" style="margin-top:6px" onclick="runSelfTest()">RUN SELF-TEST</button>
   ${note("about 20 s: demo days, imports, exports and the board through a sealed copy of the app — your data isn't touched")}`:""}`;
- html+=`<div class="muted" style="text-align:center;margin:10px 0">app build 2026-11-27 19:37 · pit board${st&&st.fw?" · logger firmware v"+st.fw:""}</div>`;
+ html+=`<div class="muted" style="text-align:center;margin:10px 0">app build 2026-11-27 19:52 · pit board${st&&st.fw?" · logger firmware v"+st.fw:""}</div>`;
  document.getElementById("sheetbtns").innerHTML=html;
  // 27-data "Data & storage": into the regrouped sheet's #dataSettings if it has one,
  // else appended under ADVANCED (fallback until the settings regroup lands)
@@ -9042,8 +9065,11 @@ function openLinkSheet(){
   ${name?`<button class="b" onclick="forgetLogger(false)">FORGET THIS LOGGER</button>`:""}
   ${demo?`<button class="b" onclick="hideSheet();stopDemo();updateConnectUI();updateLinkPill()">STOP DEMO</button>`:""}
   ${connected?"":ccOtherWays(failing&&!!settings.lastLogger)}
-  ${diag?`<button class="foldhdr" onclick="ccDiagOpen=!ccDiagOpen;openLinkSheet()">${ccDiagOpen?"▾":"▸"} Details</button>
-   ${ccDiagOpen?`<div class="diag">${esc(diag)}</div>`:""}`:""}`;
+  <button class="foldhdr" onclick="ccDiagOpen=!ccDiagOpen;openLinkSheet()">${ccDiagOpen?"▾":"▸"} Details &amp; connection log</button>
+   ${ccDiagOpen?`${diag?`<div class="diag">${esc(diag)}</div>`:""}
+    <div class="l" style="margin-top:8px">Connection log</div>
+    <div class="diag" style="white-space:pre-wrap;max-height:240px;overflow:auto">${esc((typeof connLogText==="function"?connLogText():"").split(/\n/).slice(-30).join("\n"))||"(nothing yet)"}</div>
+    <button class="b" onclick="ccCopyLog(this)">COPY LOG</button>`:""}`;
  sheetUp();
  // a newer logger firmware? (32-dfu) — look it up once, then redraw if it changed the answer
  if(connected && typeof fwFetchLatest==="function" && !openLinkSheet._fw){
@@ -9076,10 +9102,18 @@ function onLoggerNamed(ok, err){
   :"Saved. Switch the logger off and on to start using the new name — then pick it once more from the list.";
  if(document.getElementById("sheet").classList.contains("up") && document.getElementById("sheettrack").textContent==="Connection") openLinkSheet();
 }
-function ccTryNow(){
+async function ccTryNow(){
  reconAttempt=0;
- if(bleDev || (navigator.bluetooth && navigator.bluetooth.getDevices)) reconnect("tap");
- else { hideSheet(); connect(); return; }
+ // no device object (Chrome reloaded the tab while the screen was off): reconnect() has
+ // nothing to reconnect to unless getDevices() still knows the logger — otherwise this
+ // tap IS the user gesture the picker needs (filtered to our logger's name)
+ let known=!!bleDev;
+ if(!known && navigator.bluetooth && navigator.bluetooth.getDevices){
+  const ds=await navigator.bluetooth.getDevices().catch(()=>[]);
+  known=ds.some(d=>d.name&&(d.name===settings.lastLogger||d.name.startsWith("RaceLogger")));
+ }
+ if(known) reconnect("tap");
+ else { connLog("TRY AGAIN: no remembered device — opening the picker"); hideSheet(); connect(); return; }
  setTimeout(()=>{ if(document.getElementById("sheet").classList.contains("up")) openLinkSheet(); },400);
 }
 // forget = stop auto-connecting to it; pick = straight into the chooser
@@ -9123,6 +9157,13 @@ function ccRepairReply(line){            // "#FORMATTING" / "#FORMATTED" / "#ERR
  else if(/^#ERR format/.test(line)) ccRepairMsg="Repair failed ("+line.slice(5)+"). Try once more; if it keeps failing, unplug and replug the logger.";
  else return;
  const sh=document.getElementById("sheet"); if(sh && sh.classList.contains("up") && /Connection/i.test((document.getElementById("sheettrack")||{}).textContent||"")) openLinkSheet();
+}
+
+// share the connection log with whoever is helping (clipboard, else the share sheet)
+async function ccCopyLog(btn){
+ const t="RaceLogger connection log · app "+(typeof APP_BUILD!=="undefined"?APP_BUILD:"")+" · "+navigator.userAgent+"\n"+connLogText();
+ try{ await navigator.clipboard.writeText(t); btn.textContent="LOG COPIED"; }
+ catch(_){ try{ await navigator.share({title:"RaceLogger connection log",text:t}); }catch(__){ prompt("Copy the log:",t); } }
 }
 
 // ================= Just Record: the day is recorded, runs are found =================
@@ -13311,7 +13352,7 @@ function stClose(){ const el=document.getElementById("stOverlay"); if(el) el.rem
 function stReportText(){
  const r=stLast; if(!r) return "";
  const lines=[`RaceLogger self-test — ${r.failed?r.failed+" of "+r.rows.length+" FAILED":"all "+r.rows.length+" passed"} in ${r.secs.toFixed(1)} s`,
-  `app build 2026-11-27 19:37`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
+  `app build 2026-11-27 19:52`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
   `browser: ${navigator.userAgent}`, `when: ${new Date(r.at).toISOString()}`, ""];
  for(const x of r.rows) lines.push(`${x.ok?"PASS":"FAIL"}  ${x.name}${x.ms?" ("+(x.ms/1000).toFixed(1)+" s)":""} — ${x.why}`);
  return lines.join("\n");
