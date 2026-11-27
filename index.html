@@ -2196,6 +2196,7 @@ const dbJson=()=>JSON.stringify(db,function(k,v){
  if(k==="track" && Array.isArray(v) && this && this.trailIdb && this.attempts) return undefined;
  return v; });
 function saveDbNow(){
+ if(typeof ensureLayoutUids==="function") try{ ensureLayoutUids(); }catch(_){}   // 25-layouts: every layout has its stable id
  if(lsSet("rl_tracks",dbJson())) return;
  const old=()=>[...db.sessions].sort((a,b)=>a.startedAt-b.startedAt);
  // 1) drop stored hi-res of oldest sessions — only copies that are IN localStorage (the
@@ -2506,6 +2507,7 @@ function endSession(){
   const d=updateVenueMemory(s);
   if(d && !d.err) showDebrief(s);
  }catch(_){}
+ if(s.layoutParts && typeof layoutPartMemory==="function") try{ layoutPartMemory(s); saveDb(); }catch(_){}   // the day's earlier layout(s): their PBs
  if(typeof groupOnSessionEnd==="function") try{ groupOnSessionEnd(s); }catch(_){}   // group board: final post + shared lap
 }
 function toggleSession(){ activeSession()?endSession():startSession(); }
@@ -2936,7 +2938,7 @@ function renderHistoryList(){
   const stage=s.mode==="stage", word=stage?"run":"lap", n=sessionLapCount(s);
   const best=sessionBest(s);   // same figure as the debrief, the PB and the session view
   const d=new Date(s.startedAt), live=s.id===db.activeSessionId, nm=sessionNames(s);
-  const held=(s.held||[]).length;
+  const no=s.layoutNo||[], held=(s.held||[]).filter(a=>!a.heldFrom && !(a.wl && no.includes(a.wl.id))).length;   // still waiting for an answer
   // venue, then the layout on its OWN line in sentence case (titles used to truncate "NOV 2…")
   return `<div class="sesscard g3-card" onclick="openSessionView('${s.id}')">
     <div class="meta">
@@ -2945,7 +2947,7 @@ function renderHistoryList(){
      <div class="sub">${d.toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'})}
       · ${fmtClock(s.startedAt)}
       ${(n||!held)?`· ${n} ${word}${n===1?'':'s'} `:''}· ${stage?'point-to-point':'loop'}</div>
-     <div class="g3-chips">${live?'<span class="badge live">LIVE</span>':''}${held?`<span class="g3-chip ask">WHICH LAYOUT? · ${held} ${stage?'run':'lap'}${held===1?'':'s'} waiting</span>`:''}${s.imported?'<span class="g3-chip">SHARED WITH YOU</span>':''}</div>
+     <div class="g3-chips">${live?'<span class="badge live">LIVE</span>':''}${held?`<span class="g3-chip ask">WHICH LAYOUT? · ${held} ${stage?'run':'lap'}${held===1?'':'s'} waiting</span>`:''}${(s.layoutParts&&typeof sessionLayoutsOf==="function"?sessionLayoutsOf(s):[]).map(p=>`<span class="g3-chip">${esc(p.name)} · ${p.n} ${p.mode==="stage"?'run':'lap'}${p.n===1?'':'s'} · best ${p.best!=null?fmt(p.best):'--'}</span>`).join("")}${s.imported?'<span class="g3-chip">SHARED WITH YOU</span>':''}</div>
      ${typeof dataPips==="function"?dataPips(s):vintageBadge(s)}
     </div>
     <div class="bestcol"><div class="k">Best</div><div class="t">${best!=null?fmt(best):'--'}</div>${best!=null&&sessionIsPb(s)?'<div class="g3-pb">PB</div>':''}</div>
@@ -3133,9 +3135,21 @@ function renderSvRuns(s, unified){
      +dayTimelineSvg(dayTimelineSegs(S, s.runs), s.clk||null, "tlTap");
   }
  }catch(_){}
- el.innerHTML=tlHtml+`
+ // a day timed on two layouts (the course changed): one table per layout, the earlier ones
+ // first — their laps are counted on THEIR layout (25-layouts: layoutParts)
+ const parts=(s.layoutParts && typeof sessionLayoutsOf==="function")?sessionLayoutsOf(s):[];
+ let partsHtml="";
+ for(const p of parts){
+  const W2=p.mode==="stage"?"Run":"Lap", pb=p.best;
+  partsHtml+=`<div class="muted sv-part" style="padding:8px 2px 4px;font-size:.78em;text-transform:uppercase;letter-spacing:.04em">${esc(p.name)} · ${p.n} ${W2.toLowerCase()}${p.n===1?"":"s"} · best ${pb!=null?fmt(pb):"--"}</div>
+   <table style="margin-bottom:6px"><thead><tr><th>${W2}</th><th>Time</th><th>Delta</th></tr></thead><tbody>`
+   +p.attempts.map((a,i)=>`<tr class="${pb!=null&&Math.abs(a.time-pb)<0.0005?"best":""}" style="${a.time<minLap?"opacity:.45":""}"><td>${i+1}</td><td>${fmt(a.time)}</td><td>${a.time<minLap?"SHORT":(pb!=null&&Math.abs(a.time-pb)<0.0005?"BEST":(pb!=null?fmtDelta(a.time-pb):""))}</td></tr>`).reverse().join("")
+   +`</tbody></table>`;
+ }
+ const curName=parts.length?(()=>{ const t=db.tracks.find(x=>x.id===s.trackId); return esc((t&&(typeof layoutLabel==="function"?layoutLabel(t):"")||(t&&t.name))||s.trackName||"")+" · "; })():"";
+ el.innerHTML=tlHtml+partsHtml+`
   <div class="muted" style="padding:8px 2px 4px;font-size:.78em;text-transform:uppercase;letter-spacing:.04em">
-   ${Word}s ${typeof dataPips==="function"?"":vintageBadge(s)} ${live?'<span class="badge live">LIVE</span>':''} · tap MAP to see one</div>
+   ${curName}${Word}s ${typeof dataPips==="function"?"":vintageBadge(s)} ${live?'<span class="badge live">LIVE</span>':''} · tap MAP to see one</div>
   <table style="margin-bottom:${(nSec||extra.length)?"2px":"10px"}"><thead>
    <tr><th>${Word}</th><th>Time</th><th>Delta</th>${Array.from({length:nSec},(_,j)=>`<th>S${j+1}</th>`).join("")}<th></th></tr></thead>
    <tbody>${rows}</tbody></table>`
@@ -3290,6 +3304,7 @@ function pairLaps(s, laps){
  const held=sessionHeldPending(s), heldMs=(s.held||[]).map(a=>a.ms).filter(x=>x!=null);
  const t=held?null:db.tracks.find(x=>x.id===s.trackId);
  const extra=held?[]:laps.filter((l,k)=>!used[k] && !l.out && !l.whole && !l.wl
+  && !(s.layoutParts && typeof isOtherPartLapTime==="function" && isOtherPartLapTime(s,l.time))
   && !heldMs.some(ms=>Math.abs(ms-l.b*1000)<3000)
   && !(t && t.mode==="stage" && l.rows && l.rows.length && l.rows[0].d!=null && typeof layoutFarEnough==="function" && !layoutFarEnough(l.rows,t,l.a,l.b)));
  return {byAttempt, extra};
@@ -3730,6 +3745,7 @@ function sessionBundle(s){
    driver:settings.driverName||undefined,
    track:s.trackName, mode:s.mode, startedAt:s.startedAt, endedAt:s.endedAt||null,
    gates:srcTrack?srcTrack.gates:[], outline:srcTrack?srcTrack.outline:null,
+   layoutUid:(srcTrack&&!isShareCopy(srcTrack)&&srcTrack.layoutUid)||undefined,
    // one source: every number and point below came from the logger. attempts[].src says how
    // each time was measured — "rec" its full-rate recording, "dev" its own lap timer,
    // "live" provisional (re-measured on arrival, replaced once the recording is pulled)
@@ -3770,8 +3786,7 @@ function bundleJsonFit(s){
 async function shareTrack(trackId){
  const t=db.tracks.find(x=>x.id===trackId)||tr();
  if(!(t.gates||[]).length){ alert("Set at least a start line on this track first."); return; }
- const bundle={app:"RaceLogger", version:1, kind:"track", attempts:[],
-   track:t.name, mode:t.mode, gates:t.gates, outline:t.outline||undefined};
+ const bundle=trackBundle(t);
  try{
   const r=await fetch("/api/session",{method:"POST",
    headers:{"content-type":"application/json"}, body:JSON.stringify(bundle)});
@@ -3786,25 +3801,38 @@ async function shareTrack(trackId){
   catch(_){ prompt("Copy this link:", link); }
  }catch(e){ alert("Couldn't upload the track: "+(e.message||e)); }
 }
+// a layout as a SHARE TRACK / group course bundle: its lines, outline and its stable identity
+function trackBundle(t){
+ if(typeof ensureLayoutUids==="function") ensureLayoutUids();
+ return {app:"RaceLogger", version:1, kind:"track", attempts:[],
+  track:t.name, mode:t.mode, gates:t.gates, outline:t.outline||undefined, layoutUid:t.layoutUid||undefined};
+}
 // opts.silent: no alert (a group course arriving in the background). Returns the track id.
 function importTrackBundle(b, opts){
  if(!b || b.kind!=="track" || !b.gates){ if(!(opts&&opts.silent)) alert("That link isn't a RaceLogger track."); return null; }
  b=sanitizeBundle(b);
  let nt=migrateTrack({id:Date.now(), name:b.track||"Shared track",
    mode:b.mode||"loop", gates:b.gates, outline:b.outline||undefined});
- // Merge ONLY the same layout (same lines within 10 m — re-sharing an updated
- // track updates it). Merging by NAME overwrote a different layout's gates
- // (audit): two clubs both call their course "Autocross". A different layout
- // is added beside it — same venue if it's nearby — under a distinct name.
- const same=(typeof findSameLayout==="function")?findSameLayout(nt.gates, nt.mode)
-  :db.tracks.find(x=>x.name===nt.name);
+ // Merge ONLY the same layout. 1) the bundle names its layout (layoutUid): that
+ // layout, and only it, is updated. 2) no uid (an older phone's link): the same
+ // lines AND the same driven line (outline vs the layout's reference line) — two
+ // autocross courses sharing the start and finish boxes, or two circuit configs
+ // sharing one S/F line, are DIFFERENT layouts (architecture §5.2.1). Merging by
+ // NAME overwrote a different layout's gates (audit). Anything else is added
+ // beside it — same venue if it's nearby — under a distinct name. PBs and venue
+ // memory are keyed by the local layout and never move.
+ const uid=b.layoutUid||null;
+ let same=(uid && typeof layoutByUid==="function")?layoutByUid(uid):null;
+ if(!same) same=(typeof matchImportLayout==="function")?matchImportLayout(nt):null;
  let merged=false;
  if(same){
-  same.mode=nt.mode; same.gates=nt.gates; if(nt.outline) same.outline=nt.outline;
-  delete same.refLine; delete same._refTried;      // re-learn its shape from the new outline
+  same.mode=nt.mode; same.gates=nt.gates;
+  if(nt.outline){ same.outline=nt.outline; delete same.refLine; delete same._refTried; }   // re-learn its shape from the new outline
+  if(uid && same.layoutUid!==uid) (same.layoutAliases=same.layoutAliases||[]).includes(uid)||same.layoutAliases.push(uid);
   nt=same; merged=true;
  } else {
   if(typeof distinctLayoutName==="function") nt.name=distinctLayoutName(nt.name);
+  nt.layoutUid=(uid && !(typeof layoutByUid==="function" && layoutByUid(uid,{all:true})))?uid:(typeof newLayoutUid==="function"?newLayoutUid():undefined);
   db.tracks.push(nt);
  }
  db.active=nt.id; nt.lastUsed=Date.now();
@@ -3925,6 +3953,7 @@ function sanitizeBundle(b){
  if(!b||typeof b!=="object") return null;
  const out={app:"RaceLogger", kind:b.kind==="track"?"track":"session",
   track:str(b.track||"Shared",40), mode:b.mode==="stage"?"stage":"loop",
+  layoutUid:(typeof b.layoutUid==="string" && /^[a-z0-9]{8,24}$/.test(b.layoutUid))?b.layoutUid:undefined,
   driver:b.driver!=null?str(b.driver,24):undefined,
   startedAt:num(b.startedAt,Date.now()), endedAt:b.endedAt!=null?num(b.endedAt,null):null,
   gates:(Array.isArray(b.gates)?b.gates:[]).map(sanitizeGate).filter(Boolean).slice(0,40),
@@ -4876,6 +4905,8 @@ document.addEventListener("pointerup",()=>{ if(settings.keepAlive) keepAliveSync
 let lastPktAt=0;
 function linkLost(why){
  if(rxChar && typeof noteLinkDrop==="function") noteLinkDrop(why);   // Connection centre: drops today
+ // queued commands die with the link; the ones the driver asked for say so (10-ble)
+ if(typeof linkCmdFailed==="function") for(const c of sendQ.splice(0)) if(CMD_USER.test(c)) linkCmdFailed(c, "link lost");
  rxChar=null; sendQ.length=0;
  document.getElementById("dot-ble").classList.remove("on");
  liveDelta=null; deltaIdx=0;   // stale until fresh data arrives
@@ -4919,8 +4950,28 @@ async function connect(){
   connLog("connected by tap: "+(dev.name||"?"));
  }catch(e){ connLog("tap connect failed: "+(e.message||e)); if(!/cancel/i.test(e.message||"")) alert("Couldn't connect to the logger — is Bluetooth on and the logger switched on? Then tap CONNECT again."); }
 }
-// Shared connect path for both the manual picker and auto-reconnect.
-async function wireUpDevice(dev){
+// Shared connect path for the manual picker, autoConnect, reconnect() and the
+// advertisement watcher. They can all fire at once (a tap on CONNECT while the
+// reconnect loop is mid-attempt): ONE attempt per device is in flight and every
+// caller joins it, a newer attempt supersedes an older one (linkGen: the old one
+// never commits rxChar/bleDev), and the TX characteristic only ever carries ONE
+// notification listener (two made every line from the logger count twice).
+let linkGen=0, notifyChar=null;
+function onNotify(e){
+ const dv=e.target.value;
+ onBleChunk(new Uint8Array(dv.buffer,dv.byteOffset,dv.byteLength));
+}
+function wireUpDevice(dev){
+ if(rxChar && bleDev===dev && dev.gatt && dev.gatt.connected) return Promise.resolve();   // already up: nothing to do
+ if(dev._rlConn){ connLog("connect already in progress — joined it"); return dev._rlConn; }
+ const p=wireUpNow(dev).finally(()=>{ if(dev._rlConn===p) dev._rlConn=null; });
+ dev._rlConn=p;
+ return p;
+}
+// an attempt that lost (8 s timeout) must never commit later on a link we closed
+function cancelConnect(dev){ linkGen++; if(dev) dev._rlConn=null; }
+async function wireUpNow(dev){
+ const gen=++linkGen, stale=()=>{ if(gen!==linkGen) throw new Error("superseded by a newer connect attempt"); };
  // ONE disconnect listener per device object. Every reconnect used to add
  // another, so after a bad afternoon each drop fired a dozen handlers (and a
  // dozen overlapping reconnect attempts fighting over the radio).
@@ -4938,16 +4989,18 @@ async function wireUpDevice(dev){
    }
   });
  }
- const server=await dev.gatt.connect();
- const svc=await server.getPrimaryService(NUS);
- rxChar=await svc.getCharacteristic(NUS_RX);
- const tx=await svc.getCharacteristic(NUS_TX);
- await tx.startNotifications();
- tx.addEventListener("characteristicvaluechanged",e=>{
-  const dv=e.target.value;
-  onBleChunk(new Uint8Array(dv.buffer,dv.byteOffset,dv.byteLength));
- });
- bleDev=dev; lastPktAt=performance.now(); reconAttempt=0;
+ const server=await dev.gatt.connect(); stale();
+ const svc=await server.getPrimaryService(NUS); stale();
+ const rx=await svc.getCharacteristic(NUS_RX); stale();
+ const tx=await svc.getCharacteristic(NUS_TX); stale();
+ await tx.startNotifications(); stale();
+ // exactly one listener: off the previous connection's characteristic, and never twice on
+ // this one (Chrome can hand back the same object on a reconnect)
+ if(notifyChar && notifyChar!==tx) try{ notifyChar.removeEventListener("characteristicvaluechanged",onNotify); }catch(_){}
+ tx.removeEventListener("characteristicvaluechanged",onNotify);
+ tx.addEventListener("characteristicvaluechanged",onNotify);
+ notifyChar=tx;
+ rxChar=rx; bleDev=dev; lastPktAt=performance.now(); reconAttempt=0;
  // several units exist now — remember which one is OURS so auto-connect never
  // grabs a friend's logger at a shared event, and show which unit we're on
  if(dev.name){ settings.lastLogger=dev.name; saveSettings(); }
@@ -5059,14 +5112,17 @@ async function reconnect(why){
    conStatus("Reconnecting to "+(dev.name||"logger")+(reconAttempt>1?" (try "+reconAttempt+")":"")+"…");
    // a dead-but-not-yet-reported GATT object refuses a new connect(); clear it first
    try{ if(dev.gatt && dev.gatt.connected===false && rxChar===null) dev.gatt.disconnect(); }catch(_){}
+   const tries=reconAttempt;   // wireUpDevice resets the counter on success
    await Promise.race([wireUpDevice(dev),
     new Promise((_,rej)=>setTimeout(()=>rej(new Error("timeout")),8000))]);
-   conStatus(""); connLog("reconnected ("+why+") after "+reconAttempt+" tr"+(reconAttempt===1?"y":"ies"));
+   if(!rxChar) throw new Error("not connected");
+   conStatus(""); connLog("reconnected ("+why+") after "+tries+" tr"+(tries===1?"y":"ies"));
    if(activeSession()) conStatus("Reconnected — recovering anything missed…", true);
   }
  }catch(e){
   if(reconAttempt<=3||reconAttempt%10===0) connLog("reconnect failed: "+(e&&e.message||e));
-  if(bleDev) try{ bleDev.gatt.disconnect(); }catch(_){}
+  if(e && e.message==="timeout") cancelConnect(bleDev);   // the hung attempt never commits later
+  if(bleDev && !rxChar) try{ bleDev.gatt.disconnect(); }catch(_){}
   // quiet backoff 0.5 → 1 → 2 → 4 → 8 s cap (research §5); the 6 s tick below
   // is only the safety net for when nothing else is scheduled
   const wait=Math.min(8000, 500*Math.pow(2, Math.max(0,reconAttempt-1)));
@@ -5081,8 +5137,8 @@ async function watchForDevice(dev){
  try{
   const onAd=async()=>{
    dev.removeEventListener("advertisementreceived",onAd);
-   if(window.dfuBusy) return;
-   try{ await wireUpDevice(dev); }catch(_){}
+   if(window.dfuBusy || rxChar) return;
+   try{ await wireUpDevice(dev); connLog("connected on advertisement: "+(dev.name||"?")); }catch(e){ connLog("advertisement connect failed: "+(e&&e.message||e)); }
   };
   dev.addEventListener("advertisementreceived",onAd);
   await dev.watchAdvertisements();
@@ -5098,21 +5154,56 @@ function showLive(modeTxt){
 // back-to-back; on Android the second writeValue used to fail with "GATT
 // operation already in progress" and was silently dropped — the banner said
 // ARMED while the device had no gate.
-const sendQ=[]; let sendBusy=false;
+// A write that fails is retried with backoff while the link is up (5 tries, ~2 s).
+// If it still can't go, nothing is dropped silently (architecture §6.2.3):
+//  - start / hires 1: re-sent 3 s later while connected (and on every new connection)
+//  - line / fin / gate / cooldown: the gate-sync path re-arms the line (syncGate)
+//  - bf / sum: the backfill is asked for again
+//  - blink / name / format / get / ls (the driver asked for them): the Connection
+//    centre says it didn't reach the logger
+// Every failure goes in the connection log.
+const sendQ=[]; let sendBusy=false, linkCmdError=null;
+const CMD_USER=/^(blink|name|format|get|ls)\b/, CMD_RESEND=/^(start|hires 1)$/, CMD_LINE=/^(line|fin|gate|cooldown)\b/, CMD_BF=/^(bf|sum)\b/;
+const CMD_WORDS={blink:"blink the light", name:"name the logger", format:"repair the memory", get:"send a file", ls:"list its files"};
+function linkCmdFailed(c, why){
+ connLog("write failed: "+c+" — "+why+(CMD_USER.test(c)?" (not sent; shown in the Connection centre)":CMD_RESEND.test(c)?" (re-sent)":CMD_LINE.test(c)?" (line re-synced)":CMD_BF.test(c)?" (asked again)":""));
+ if(CMD_USER.test(c)){
+  const w=c.split(" ")[0];
+  linkCmdError={cmd:c, at:Date.now(), msg:`Couldn't send "${w}" (${CMD_WORDS[w]||w}) to the logger: ${rxChar?"the Bluetooth write kept failing":"not connected"}. Try again${rxChar?"":" once it's connected"}.`};
+  if(w==="blink") ccBlinkAsk=false;
+  if(w==="name") ccNameMsg=linkCmdError.msg;
+  if(w==="format") ccRepairMsg=linkCmdError.msg;
+  if(w==="get"){ pendingGetName=null; xferHide(); resumeRecIfNeeded(); if(typeof anaMsg==="function") try{ anaMsg(linkCmdError.msg); }catch(_){} }
+  const sh=document.getElementById("sheet");
+  if(sh && sh.classList.contains("up") && (document.getElementById("sheettrack")||{}).textContent==="Connection") openLinkSheet();
+ } else if(CMD_RESEND.test(c)){
+  setTimeout(()=>{ if(rxChar) send(c); }, 3000);
+ } else if(CMD_LINE.test(c)){
+  lastLineSig=null;
+  setTimeout(()=>{ if(rxChar && activeSession()) try{ syncGate(true); }catch(_){} }, 2000);
+ } else if(CMD_BF.test(c)){
+  setTimeout(()=>{ if(rxChar) try{ requestBackfill(); }catch(_){} }, 3000);
+ }
+}
 async function send(cmd){
  if(demo){ demoCommand(cmd); return; }
- if(!rxChar) return;
+ if(!rxChar){ if(CMD_USER.test(cmd)) linkCmdFailed(cmd, "not connected"); return; }
+ if(CMD_USER.test(cmd)) linkCmdError=null;   // a fresh try clears the last complaint
  sendQ.push(cmd);
  if(sendBusy) return;
  sendBusy=true;
  try{
   while(sendQ.length){
-   const c=sendQ.shift();
-   for(let attempt=0;attempt<3;attempt++){
-    if(!rxChar) break;
-    try{ await rxChar.writeValue(new TextEncoder().encode(c+"\n")); break; }
-    catch(_){ await new Promise(r=>setTimeout(r,120)); }
+   const c=sendQ.shift(), ch=rxChar;
+   let ok=false, why="link lost";
+   for(let attempt=0;attempt<5;attempt++){
+    if(!rxChar || rxChar!==ch){ why="link lost"; break; }
+    // a write that never settles (a dead GATT link) must not wedge the queue for the next connection
+    try{ await Promise.race([ch.writeValue(new TextEncoder().encode(c+"\n")), new Promise((_,rej)=>setTimeout(()=>rej(new Error("write timed out")),4000))]); ok=true; break; }
+    catch(e){ why=(e&&e.message)||String(e); if(attempt===0) connLog("write retry: "+c+" ("+why+")");
+     await new Promise(r=>setTimeout(r,[120,250,500,1000,0][attempt])); }
    }
+   if(!ok) linkCmdFailed(c, why);
   }
  } finally { sendBusy=false; }
 }
@@ -6791,7 +6882,7 @@ function openSettings(){
   <button class="b" style="margin-top:6px" onclick="resetColors()">RESET COLOURS</button>
   ${typeof runSelfTest==="function"?`<button class="b" id="selfTestBtn" style="margin-top:6px" onclick="runSelfTest()">RUN SELF-TEST</button>
   ${note("about 20 s: demo days, imports, exports and the board through a sealed copy of the app — your data isn't touched")}`:""}`;
- html+=`<div class="muted" style="text-align:center;margin:10px 0">app build 2026-11-27 19:57 · pit board${st&&st.fw?" · logger firmware v"+st.fw:""}</div>`;
+ html+=`<div class="muted" style="text-align:center;margin:10px 0">app build 2026-11-27 20:58 · pit board${st&&st.fw?" · logger firmware v"+st.fw:""}</div>`;
  document.getElementById("sheetbtns").innerHTML=html;
  // 27-data "Data & storage": into the regrouped sheet's #dataSettings if it has one,
  // else appended under ADVANCED (fallback until the settings regroup lands)
@@ -9040,6 +9131,7 @@ function openLinkSheet(){
   ${failing&&!settings.lastLogger?`<button class="b big primary cc-go" onclick="hideSheet();connect()">CONNECT TO LOGGER</button>`:""}
   ${demo||pg.watch!=null?`<button class="b big cc-go" onclick="hideSheet();connect()">CONNECT TO LOGGER</button>`:""}
   ${conMsg?`<div class="muted" style="margin-bottom:10px">${esc(conMsg)}</div>`:""}
+  ${typeof linkCmdError!=="undefined" && linkCmdError && Date.now()-linkCmdError.at<180000?`<div class="sh-note cc-err" id="ccCmdErr"><b>${esc(linkCmdError.msg)}</b></div>`:""}
   ${fixes.length?`<div class="l" style="margin-bottom:4px">What to check</div><ol class="fixlist">${fixes.map(f=>`<li>${esc(f)}</li>`).join("")}</ol>`:""}
   ${kv.length?`<div class="kv">${kv.map(([k,v])=>`<span class="k">${k}</span><span>${v}</span>`).join("")}</div>`:""}
   ${(connected||demo)&&typeof gpsAidNote==="function"?gpsAidNote():""}
@@ -9540,8 +9632,12 @@ function reconcileFromRecording(s){
  const dl=detectLaps(pts,t);
  // laps the recording shows were driven on ANOTHER layout here: whatever was
  // timed for them on this layout's lines is parked, not counted (25-layouts)
- const held=(dl.wrong&&dl.wrong.length&&typeof holdWrongLayout==="function")?holdWrongLayout(s,dl.wrong):false;
- const det=dl.laps.filter(l=>!l.out && !l.gap && !l.pit);
+ // a day timed on two layouts: the other layout's part keeps ITS laps; they are never
+ // re-timed, parked or added here (25-layouts: layoutParts)
+ const mine=l=>!(s.layoutParts && typeof inOtherLayoutPart==="function" && inOtherLayoutPart(s, l.b*1000));
+ const wrong=(dl.wrong||[]).filter(mine);
+ const held=(wrong.length&&typeof holdWrongLayout==="function")?holdWrongLayout(s,wrong):false;
+ const det=dl.laps.filter(l=>!l.out && !l.gap && !l.pit && mine(l));
  if(!det.length) return held;
  // does the full-rate stream cover this lap (≥ 8 points a second, no hole > 1 s)?
  const fullRate=l=>{ const r=l.rows||[]; if(r.length<2) return false; let n=0, gap=0;
@@ -10703,19 +10799,117 @@ function renderLayoutAsk(){
   <div class="segrow"><button class="b h1-keep" style="flex:2" onclick="layoutAskKeep(${r.key})">NO — IT WAS ${esc(cur.name).toUpperCase()}</button>
    <button class="b h1-keep" style="flex:1" onclick="rejectRun(${r.key});renderLayoutAsk()">NOT A RUN</button></div>`;
 }
-// accept: the session moves to the other layout and the day is re-timed on it
-// from the recording (one lap truth). Times measured on the old lines are kept
-// in s.held — they belong to the other layout's lines, not this one's.
+// ---------- one day, several layouts (architecture §5.2.3) ----------
+// The course changes at lunch: what was timed on the morning's layout STAYS that
+// layout's (counted, its PB) and what follows is timed on the new one. The day
+// keeps one CURRENT layout (s.trackId / s.attempts: every existing number reads
+// those unchanged) plus the parts it was timed on before:
+//   s.layoutParts=[{trackId, layoutUid, name, mode, from, until, attempts[], at}]
+// from/until: the part's window on the attempts' clock (a.ms; null = open). A day
+// switched afterwards in the session view has no window (its attempts say it).
+// Every number of a part goes through the same functions (sessionBest /
+// sessionLapCount on the part's own attempts).
+function sessionLayoutParts(s){ return (s && s.layoutParts) || []; }
+function layoutPartView(s, trackId){
+ const ps=sessionLayoutParts(s).filter(p=>p.trackId===trackId); if(!ps.length) return null;
+ const p0=ps[ps.length-1];
+ return {id:s.id, trackId, trackName:p0.name, mode:p0.mode, startedAt:s.startedAt, imported:s.imported,
+  attempts:[].concat(...ps.map(p=>p.attempts)).sort((a,b)=>(a.ms!=null&&b.ms!=null)?a.ms-b.ms:(a.ts-b.ts)), held:[], _part:true};
+}
+function sessionBestOn(s, trackId){
+ if(!s) return null;
+ if(trackId==null || trackId===s.trackId) return sessionBest(s);
+ const v=layoutPartView(s, trackId); return v?sessionBest(v):null;
+}
+function sessionLapCountOn(s, trackId){
+ if(!s) return 0;
+ if(trackId==null || trackId===s.trackId) return sessionLapCount(s);
+ const v=layoutPartView(s, trackId); return v?sessionLapCount(v):0;
+}
+// the OTHER layouts this day holds laps on: [{trackId, name, mode, best, n, attempts}]
+function sessionLayoutsOf(s){
+ const ids=[...new Set(sessionLayoutParts(s).map(p=>p.trackId))].filter(id=>id!==s.trackId);
+ return ids.map(id=>{ const v=layoutPartView(s,id), t=db.tracks.find(x=>x.id===id);
+  return {trackId:id, name:(t&&(layoutLabel(t)||t.name))||v.trackName, mode:v.mode, best:sessionBest(v), n:sessionLapCount(v), attempts:v.attempts}; });
+}
+// is a lap ending at endMs (the a.ms clock) another layout's part of this day?
+function inOtherLayoutPart(s, endMs){
+ for(const p of sessionLayoutParts(s)){
+  if(p.trackId===s.trackId) continue;
+  if(p.until!=null && endMs<p.until && (p.from==null || endMs>=p.from)) return p;
+  if((p.attempts||[]).some(a=>a.ms!=null && Math.abs(a.ms-endMs)<3000)) return p;
+ }
+ return null;
+}
+// a recomputed lap (session-view clock) that is one of another part's laps: the same
+// lines give the same time (two courses sharing the start and finish)
+function isOtherPartLapTime(s, time){
+ return sessionLayoutParts(s).some(p=>p.trackId!==s.trackId && (p.attempts||[]).some(a=>Math.abs(a.time-time)<0.01));
+}
+// a part's PB: its best (sessionBest on its own attempts) goes into ITS layout's memory
+function layoutPartMemory(s){
+ if(!s || s.imported) return;
+ for(const id of new Set(sessionLayoutParts(s).map(p=>p.trackId))){
+  if(id===s.trackId) continue;
+  const v=layoutPartView(s,id), best=sessionBest(v); if(best==null) continue;
+  const m=venueFor(id);
+  if(!m.pb || best<m.pb.time-0.005){
+   m.pb={time:+best.toFixed(3), sessId:s.id, date:s.startedAt};
+   (m.pbHistory=m.pbHistory||[]).push({time:m.pb.time, date:s.startedAt});
+   if(m.pbHistory.length>30) m.pbHistory.shift();
+  }
+ }
+}
+// split the day at the switch: the old layout's attempts become its part (tagged with its
+// uid); the new layout's own earlier part (the day comes back to it) is the list again
+function layoutSplitDay(s, id, opts){
+ const old=s.trackId, ot=db.tracks.find(x=>x.id===old);
+ if(old===id) return;
+ const A=s.attempts||[];
+ let until=null;
+ if(opts && opts.live){
+  // the new layout's driving starts with the first run asked about for it after the
+  // old layout's last timed lap; a plain pick from the list: now
+  const lastOld=Math.max(-Infinity, ...A.map(a=>a.ms).filter(x=>x!=null));
+  const cand=(s.runs||[]).filter(r=>r.status==="ask" && r.ask && r.ask.id===id && r.launchMs!=null).map(r=>r.launchMs-6000).filter(x=>x>lastOld);
+  if(cand.length) until=Math.min(...cand);
+  else { let S=[]; try{ S=truthSamples(); }catch(_){} until=S.length?S[S.length-1].ms+1:(isFinite(lastOld)?lastOld+3000:null); }
+ }
+ const keep=[], after=[];
+ for(const a of A) ((until==null || a.ms==null || a.ms<until)?keep:after).push(a);
+ const from=s.layoutFrom!=null?s.layoutFrom:null;
+ if(keep.length){
+  const uid=ot&&ot.layoutUid;
+  keep.forEach(a=>{ a.layoutUid=uid; a.trackId=old; });
+  for(const r of s.runs||[]) if(r.launchMs!=null && r.status!=="ask" && r.trackId==null && (until==null || r.launchMs<until) && (from==null || r.launchMs>=from)){ r.trackId=old; r.layoutUid=uid; }
+  s.layoutParts=sessionLayoutParts(s).concat([{trackId:old, layoutUid:uid, name:s.trackName, mode:s.mode, from, until, attempts:keep, at:Date.now()}]);
+ }
+ // laps measured on the old lines AFTER the switch were the new layout's: kept aside, as before
+ if(after.length) s.held=(s.held||[]).concat(after.map(a=>Object.assign(a,{heldFrom:old})));
+ // back to a layout the day was on earlier: its laps are the current list again
+ const back=sessionLayoutParts(s).filter(p=>p.trackId===id);
+ s.layoutParts=sessionLayoutParts(s).filter(p=>p.trackId!==id);
+ if(!s.layoutParts.length) delete s.layoutParts;
+ s.attempts=[].concat(...back.map(p=>p.attempts));
+ s.attempts.sort((a,b)=>(a.ms!=null&&b.ms!=null)?a.ms-b.ms:(a.ts-b.ts)); s.attempts.forEach((a,i)=>a.n=i+1);
+ // runs that were really the new layout (parked on the old lines) are settled: re-timed on it
+ for(const a of s.held||[]) if(a.wl && a.wl.id===id && !a.heldFrom) a.heldFrom=old;
+ s.layoutFrom=until;
+}
+// accept: from here on the day is timed on the other layout and re-timed from the
+// recording (one lap truth). What was timed on the old layout before the switch STAYS
+// on it (s.layoutParts: counted, its PB); only times measured on the old lines for runs
+// that were really the new layout are kept aside in s.held.
 function layoutAdopt(s, id){
  const t=db.tracks.find(x=>x.id===id); if(!s || !t) return 0;
- const old=s.trackId;
- if(old!==id && (s.attempts||[]).length){ s.held=(s.held||[]).concat(s.attempts.map(a=>Object.assign(a,{heldFrom:old}))); s.attempts=[]; }
+ if(s.trackId!==id) layoutSplitDay(s, id, {live:s===activeSession()});
  s.trackId=t.id; s.trackName=t.name; s.mode=t.mode;
  for(const r of s.runs||[]) if(r.status==="ask" && r.ask && r.ask.id===id){ r.status="fits"; r.pts=null; delete r.ask; }
  if(s===activeSession()){
   if(db.active!==id) selectTrack(id);
   reconcileFromRecording(s);
  }
+ try{ layoutPartMemory(s); }catch(_){}
  saveDb(true);
  return (s.attempts||[]).length;
 }
@@ -10801,14 +10995,16 @@ function svLayoutAccept(sid, id){
  const s=db.sessions.find(x=>x.id===sid), t=db.tracks.find(x=>x.id===id); if(!s || !t) return;
  if(!hiReady(s)) return ensureHiRes(s).then(()=>svLayoutAccept(sid, id));
  if(s===activeSession()){ layoutAdopt(s, id); renderSessionUI(); openSessionView(s.id); return; }
- const old=s.trackId;
- if((s.attempts||[]).length) s.held=(s.held||[]).concat(s.attempts.map(a=>Object.assign(a,{heldFrom:old})));
+ // what was timed on the old layout stays on it (a part of the day, counted there)
+ layoutSplitDay(s, id, {live:false});
  s.trackId=t.id; s.trackName=t.name; s.mode=t.mode;
  for(const r of s.runs||[]) if(r.status==="ask"){ r.status="fits"; delete r.ask; }
  const res=analysisLapsFor(s), hires=sessionVintage(s)==="hires";
- s.attempts=res.err?[]:res.laps.filter(l=>!l.pit).map((l,i)=>Object.assign({n:i+1, time:+l.time.toFixed(3), splits:{}, samples:[], ts:Date.now(), recovered:true}, hires?{src:"rec"}:{}));
+ // (a day that comes back to a layout it had a part on keeps that part's laps)
+ if(!s.attempts.length) s.attempts=res.err?[]:res.laps.filter(l=>!l.pit && !isOtherPartLapTime(s,l.time)).map((l,i)=>Object.assign({n:i+1, time:+l.time.toFixed(3), splits:{}, samples:[], ts:Date.now(), recovered:true}, hires?{src:"rec"}:{}));
  delete s.debrief;
  try{ updateVenueMemory(s); }catch(_){}
+ try{ layoutPartMemory(s); }catch(_){}
  saveDb(true); renderHistory();
  openSessionView(s.id);
 }
@@ -10859,8 +11055,57 @@ function sameLayoutGeometry(ga, gb){
  }
  return any;
 }
+// the same start/finish lines only (legacy rule — kept for callers that have no shape)
 function findSameLayout(gates, mode){
  return db.tracks.find(t=>!isShareCopy(t) && (t.mode||"loop")===(mode||"loop") && sameLayoutGeometry(t.gates, gates))||null;
+}
+// split lines: when both sides have splits, the same number of them, each within 10 m
+function sameSplitLines(ga, gb){
+ const a=(ga||[]).filter(g=>g.role==="split"), b=(gb||[]).filter(g=>g.role==="split");
+ if(!a.length || !b.length) return true;
+ if(a.length!==b.length) return false;
+ return a.every(x=>b.some(y=>distM(x.la,x.lo,y.la,y.lo)<=10));
+}
+// an imported layout (no layoutUid, or one we don't know) is an existing layout only when
+// its lines AND its driven line match: same mode, start/finish within 10 m, the same split
+// lines, and its outline fits the layout's reference line (both ways). No shape on either
+// side = no proof = a new layout (it is never merged over one that might differ).
+function matchImportLayout(nt){
+ const pts=(nt.outline||[]).map(llPt).filter(Boolean);
+ if(pts.length<10) return null;
+ const closed=(nt.mode||"loop")!=="stage";
+ let best=null;
+ for(const t of db.tracks){
+  if(isShareCopy(t) || (t.mode||"loop")!==(nt.mode||"loop")) continue;
+  if(!sameLayoutGeometry(t.gates, nt.gates) || !sameSplitLines(t.gates, nt.gates)) continue;
+  const ref=ensureRefLine(t); if(!ref) continue;
+  const c1=compareLines(pts, ref.line, {closed}), c2=compareLines(ref.line, pts, {closed});
+  if(!c1.ok || !c2.ok) continue;
+  if(!best || c1.fd<best.fd) best={t, fd:c1.fd};
+ }
+ return best?best.t:null;
+}
+
+// ---------- layout identity: a stable id per layout (architecture §5.3) ----------
+// Created once, random, never derived from the lines (two layouts can share every
+// line). Travels in track bundles and group courses; keys the group board.
+function newLayoutUid(){
+ const A="abcdefghijklmnopqrstuvwxyz0123456789"; let u="";
+ const r=(window.crypto&&crypto.getRandomValues)?crypto.getRandomValues(new Uint8Array(12)):Array.from({length:12},()=>Math.floor(Math.random()*256));
+ for(const x of r) u+=A[x%36];
+ while(db.tracks.some(t=>t.layoutUid===u)) u=newLayoutUid();
+ return u;
+}
+function ensureLayoutUids(){
+ let ch=false;
+ for(const t of (db&&db.tracks)||[]) if(!(typeof t.layoutUid==="string" && /^[a-z0-9]{8,24}$/.test(t.layoutUid))){ t.layoutUid=newLayoutUid(); ch=true; }
+ return ch;
+}
+// the layout this uid names (its own uid, or one it was merged from); share copies only with opts.all
+function layoutByUid(uid, opts){
+ if(!uid) return null;
+ const ok=t=>(opts&&opts.all) || !isShareCopy(t);
+ return db.tracks.find(t=>ok(t) && t.layoutUid===uid) || db.tracks.find(t=>ok(t) && (t.layoutAliases||[]).includes(uid)) || null;
 }
 function distinctLayoutName(name){
  let n=name, k=2;
@@ -10969,7 +11214,8 @@ function renameLayoutSave(trackId, name){
  return true;
 }
 
-// migrate on load: existing tracks join venues by start-line proximity
+// migrate on load: every layout gets its stable id; existing tracks join venues by start-line proximity
+try{ if(ensureLayoutUids()) saveDb(); }catch(e){ console.warn("layout-uid migration", e); }
 try{ if(ensureVenues()) saveDb(); }catch(e){ console.warn("venue migration", e); }
 try{ if(tidyAutoLayoutNames()) saveDb(); }catch(e){ console.warn("layout-name migration", e); }
 
@@ -11287,8 +11533,7 @@ async function groupSetCourse(skipConfirm){
  if(/^New venue · /.test(t.name||"") && !t.userNamed && t.town===undefined && typeof townFor==="function"){
   try{ await Promise.race([townFor(t), new Promise(r=>setTimeout(r,4000))]); }catch(_){}
  }
- const course={app:"RaceLogger", version:1, kind:"track", attempts:[], track:t.name, mode:t.mode,
-  gates:t.gates, outline:(t.outline||[]).slice(0,5000)};
+ const course=Object.assign(trackBundle(t), {outline:(t.outline||[]).slice(0,5000)});
  try{
   const r=await groupApi("PUT","/"+g.code+"/course",{adminToken:g.adminToken, course});
   settings.groupCourseTrackId=t.id; settings.groupCourseRev=r.courseRev; saveSettings();
@@ -11305,7 +11550,12 @@ async function groupSetCourse(skipConfirm){
 // One post per session, re-sent whenever that best changes; the server keeps
 // each session's own figure, so a provisional live time gets corrected by the
 // recording, and a slower day never beats a faster one.
+// board key of a layout off the group course: its stable uid ("lid-…", architecture
+// §5.2.2) — two layouts sharing a start line are two boards. The start-cell key is only
+// the fallback for a layout with no uid (never, once 25-layouts has migrated the db).
 function groupGeomKey(t){
+ if(t && !t.layoutUid && typeof ensureLayoutUids==="function") ensureLayoutUids();
+ if(t && t.layoutUid) return "lid-"+t.layoutUid;
  const sg=t&&(t.gates||[]).find(g=>g.role==="startfinish"||g.role==="start");
  return sg?(sg.la.toFixed(3)+"x"+sg.lo.toFixed(3)+"x"+(t.mode||"loop")).toLowerCase():null;
 }
@@ -11393,6 +11643,19 @@ async function groupFlushRun(){
    if(s.groupPosted!==sig){
     await groupApi("POST","/"+g.code+"/lap",body);
     s.groupPosted=sig; saveDb(); posted=true;
+   }
+   // a day timed on two layouts: the earlier layout's best goes on ITS board (25-layouts)
+   for(const p of (s.layoutParts && typeof sessionLayoutsOf==="function")?sessionLayoutsOf(s):[]){
+    const pv=layoutPartView(s,p.trackId), pk=groupLayoutKeyFor(pv);
+    if(p.best==null || !pk || pk===key) continue;
+    const pb={driver:settings.driverName, token:settings.installToken, layoutKey:pk, time:+p.best.toFixed(3),
+     sectors:groupSectorsFor(pv,false), runs:p.n, sess:(String(s.id).slice(0,30)+"-L"+String(p.trackId).slice(-6)).replace(/[^A-Za-z0-9_-]/g,""), car:settings.carName||undefined};
+    const psig=JSON.stringify([g.code,pk,pb.time,pb.runs]);
+    s.groupPostedParts=s.groupPostedParts||{};
+    if(s.groupPostedParts[p.trackId]!==psig){
+     await groupApi("POST","/"+g.code+"/lap",pb);
+     s.groupPostedParts[p.trackId]=psig; saveDb(); posted=true;
+    }
    }
    done.add(id(item));
   }catch(e){
@@ -13353,7 +13616,7 @@ function stClose(){ const el=document.getElementById("stOverlay"); if(el) el.rem
 function stReportText(){
  const r=stLast; if(!r) return "";
  const lines=[`RaceLogger self-test — ${r.failed?r.failed+" of "+r.rows.length+" FAILED":"all "+r.rows.length+" passed"} in ${r.secs.toFixed(1)} s`,
-  `app build 2026-11-27 19:57`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
+  `app build 2026-11-27 20:58`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
   `browser: ${navigator.userAgent}`, `when: ${new Date(r.at).toISOString()}`, ""];
  for(const x of r.rows) lines.push(`${x.ok?"PASS":"FAIL"}  ${x.name}${x.ms?" ("+(x.ms/1000).toFixed(1)+" s)":""} — ${x.why}`);
  return lines.join("\n");

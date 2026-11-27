@@ -14,7 +14,10 @@
 //   board:[{rank, driver, car, best, gapAhead, gapFirst, runs, updated, sid, sectors}], count}
 // Storage: Netlify Blobs, store "groups". One blob per thing that changes
 // independently, so two phones posting at once never overwrite each other:
-//   CODE            meta {name, created, adminToken, course, courseKey, courseRev}
+//   CODE            meta {name, created, adminToken, course, courseKey, courseRev, courseLegacyKey?}
+// Board keys: "lid-<layoutUid>" (the layout's stable id), or a legacy start-cell key
+// ("-33.900x18.600xloop") from phones before layout ids; the course's old legacy key
+// is read as part of the course board.
 //   CODE/a          last activity {t} (groups expire 14 days after it)
 //   CODE/m/<slot>   member {driver, car, token, joined}
 //   CODE/l/<layout>/<slot>  board entry {driver, car, token, sessions:{sess:{best,runs,sectors,sid,at}}}
@@ -31,6 +34,7 @@ export const ADMIN_RE = /^[a-z0-9]{16,40}$/;
 export const LAYOUT_RE = /^[a-z0-9.x-]{3,60}$/;
 export const SID_RE = /^[a-z0-9]{1,32}$/;
 export const SESS_RE = /^[A-Za-z0-9_-]{1,40}$/;
+export const UID_RE = /^[a-z0-9]{8,24}$/;   // a layout's stable id (the phone's track.layoutUid)
 export const EXPIRE_MS = 14 * 24 * 3600 * 1000;
 export const LIMITS = { members: 60, entriesPerLayout: 200, layouts: 20, sessionsPerEntry: 30,
   sectors: 20, body: 64 * 1024, courseBody: 1024 * 1024, outline: 5000, gates: 40, groupName: 40 };
@@ -81,15 +85,22 @@ export function shapeCourse(j) {
         .map((p) => [p[0], p[1]]).slice(0, LIMITS.outline)
     : undefined;
   return { app: "RaceLogger", version: 1, kind: "track", attempts: [], track: clean(j.track || "Group course", 40) || "Group course",
-    mode, gates, ...(outline && outline.length ? { outline } : {}) };
+    mode, gates, ...(outline && outline.length ? { outline } : {}),
+    ...(typeof j.layoutUid === "string" && UID_RE.test(j.layoutUid) ? { layoutUid: j.layoutUid } : {}) };
 }
-// layout key of a course: start line (3 dp ≈ 100 m) + mode — the same formula
-// the phone uses for its own tracks, so a driver on their own copy of the same
-// lines lands on the same board.
-export function courseKeyOf(c) {
+// layout key of a course: "lid-<layoutUid>" — the layout's own stable id, so two
+// layouts that share a start line (club vs national circuit, two autocross courses
+// off one grid) are two boards. A course from an older phone (no uid) keeps the
+// legacy key: start line (3 dp ≈ 100 m) + mode.
+export function legacyKeyOf(c) {
   if (!c) return null;
   const sg = c.gates.find((g) => g.role === "startfinish" || g.role === "start");
   return sg ? (sg.la.toFixed(3) + "x" + sg.lo.toFixed(3) + "x" + c.mode).toLowerCase() : null;
+}
+export function courseKeyOf(c) {
+  if (!c) return null;
+  if (c.layoutUid && UID_RE.test(c.layoutUid)) return "lid-" + c.layoutUid;
+  return legacyKeyOf(c);
 }
 // plausibility floor: a lap faster than 70 m/s average over the course isn't a car lap
 export function minTimeFor(course) {
@@ -97,13 +108,13 @@ export function minTimeFor(course) {
   const L = polyLen(course.outline);
   return Math.max(5, L / 70);
 }
-export function validateLap(b, course, courseKey) {
+export function validateLap(b, course, courseKey, legacyKey) {
   if (!b || typeof b !== "object") return "bad entry";
   if (!validName(b.driver)) return "bad driver name";
   if (typeof b.token !== "string" || !TOKEN_RE.test(b.token)) return "bad token";
   if (typeof b.layoutKey !== "string" || !LAYOUT_RE.test(b.layoutKey)) return "bad layout";
   if (!isNum(b.time) || b.time < 5 || b.time > 3600) return "bad time";
-  if (courseKey && b.layoutKey === courseKey && b.time < minTimeFor(course)) return "implausible time";
+  if (courseKey && (b.layoutKey === courseKey || (legacyKey && b.layoutKey === legacyKey)) && b.time < minTimeFor(course)) return "implausible time";
   if (b.sectors != null && (!Array.isArray(b.sectors) || b.sectors.length > LIMITS.sectors
       || b.sectors.some((x) => x != null && !(isNum(x) && x >= 0 && x <= 3600)))) return "bad sectors";
   if (b.sid != null && !(typeof b.sid === "string" && SID_RE.test(b.sid))) return "bad sid";
@@ -230,12 +241,16 @@ async function view(store, code, meta, layoutWanted) {
     .sort((a, b) => a.joined - b.joined)
     .map((m) => ({ driver: m.driver, car: m.car || "", joined: m.joined, admin: !!m.admin }));
   const entries = await loadAll(store, code + "/l/");
+  // backward compatible: entries posted under the course's old start-cell key (before
+  // the course carried its layout uid) belong to the course board
+  const legacy = meta.courseLegacyKey && meta.courseLegacyKey !== meta.courseKey ? meta.courseLegacyKey : null;
+  const keyOf = (k) => (legacy && k === legacy ? meta.courseKey : k);
   const counts = {};
-  for (const e of entries) if (e.layout) counts[e.layout] = (counts[e.layout] || 0) + 1;
+  for (const e of entries) if (e.layout) counts[keyOf(e.layout)] = (counts[keyOf(e.layout)] || 0) + 1;
   const layouts = Object.entries(counts).map(([key, n]) => ({ key, n })).sort((a, b) => b.n - a.n);
   const layout = (layoutWanted && LAYOUT_RE.test(layoutWanted)) ? layoutWanted
     : (meta.courseKey || (layouts[0] && layouts[0].key) || null);
-  const board = rankBoard(entries.filter((e) => e.layout === layout));
+  const board = rankBoard(entries.filter((e) => e.layout === layout || (legacy && layout === meta.courseKey && e.layout === legacy)));
   return { code, name: meta.name, created: meta.created, updated: await lastActivity(store, code, meta),
     course: meta.course || null, courseKey: meta.courseKey || null, courseRev: meta.courseRev || 0,
     members, layout, layouts, board, count: board.length };
@@ -298,6 +313,8 @@ export async function handle(req, context, getStore) {
     const course = shapeCourse(j.course);
     if (!course) return err("not a course (needs a start line)", 400);
     meta.course = course; meta.courseKey = courseKeyOf(course); meta.courseRev = (meta.courseRev || 0) + 1;
+    // entries older phones posted under the course's start-cell key stay on its board
+    meta.courseLegacyKey = meta.courseKey !== legacyKeyOf(course) ? legacyKeyOf(course) : null;
     await store.setJSON(code, meta);
     await touch(store, code, now);
     return json({ ok: true, courseKey: meta.courseKey, courseRev: meta.courseRev });
@@ -344,7 +361,7 @@ export async function handle(req, context, getStore) {
 
   // action === "lap": membership token = permission to post
   if (!member) return err("join the group first", 403);
-  const bad = validateLap(j, meta.course, meta.courseKey);
+  const bad = validateLap(j, meta.course, meta.courseKey, meta.courseLegacyKey);
   if (bad) return err(bad, 400);
   const lKey = code + "/l/" + j.layoutKey + "/" + slotOf(driver);
   const cur = await store.get(lKey, { type: "json" }).catch(() => null);
