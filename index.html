@@ -5153,6 +5153,7 @@ function handleLine(line){
  }
  // firmware v3 replies (Connection centre): blink-to-identify and logger naming
  if(line.startsWith("#BLINK")){ if(typeof onLoggerBlink==="function") onLoggerBlink(); return; }
+ if(line.startsWith("#FORMATT")||line.startsWith("#ERR format")){ if(typeof ccRepairReply==="function") ccRepairReply(line); return; }
  if(line.startsWith("#NAMED")){ if(typeof onLoggerNamed==="function") onLoggerNamed(line.slice(6).trim()); return; }
  if(line.startsWith("#ERR name")){ if(typeof onLoggerNamed==="function") onLoggerNamed(null, line.slice(5).trim()); return; }
  if(line.startsWith("#LEVELED")){ vibe([60]); document.getElementById("msg").textContent="G-sensor re-leveled"; return; }
@@ -6762,7 +6763,7 @@ function openSettings(){
   <button class="b" style="margin-top:6px" onclick="resetColors()">RESET COLOURS</button>
   ${typeof runSelfTest==="function"?`<button class="b" id="selfTestBtn" style="margin-top:6px" onclick="runSelfTest()">RUN SELF-TEST</button>
   ${note("about 20 s: demo days, imports, exports and the board through a sealed copy of the app — your data isn't touched")}`:""}`;
- html+=`<div class="muted" style="text-align:center;margin:10px 0">app build 2026-11-27 16:24 · pit board${st&&st.fw?" · logger firmware v"+st.fw:""}</div>`;
+ html+=`<div class="muted" style="text-align:center;margin:10px 0">app build 2026-11-27 17:25 · pit board${st&&st.fw?" · logger firmware v"+st.fw:""}</div>`;
  document.getElementById("sheetbtns").innerHTML=html;
  // 27-data "Data & storage": into the regrouped sheet's #dataSettings if it has one,
  // else appended under ADVANCED (fallback until the settings regroup lands)
@@ -9013,6 +9014,11 @@ function openLinkSheet(){
   ${fixes.length?`<div class="l" style="margin-bottom:4px">What to check</div><ol class="fixlist">${fixes.map(f=>`<li>${esc(f)}</li>`).join("")}</ol>`:""}
   ${kv.length?`<div class="kv">${kv.map(([k,v])=>`<span class="k">${k}</span><span>${v}</span>`).join("")}</div>`:""}
   ${connected&&typeof fwUpdateBlock==="function"?fwUpdateBlock():""}
+  ${connected&&st&&st.sd===0?(st.fw>=3&&(st.fb||0)>=3?`<div class="card cc-repair"><div class="l">The logger's memory can't be read — it is NOT recording</div>
+     <div class="sh-note">Repairing formats it: every log on the logger is erased (they can't be read now anyway). Takes a second.</div>
+     <button class="b big" onclick="ccRepairMemory()">REPAIR MEMORY</button>${ccRepairMsg?`<div class="sh-note"><b>${esc(ccRepairMsg)}</b></div>`:""}</div>`
+    :`<div class="card cc-repair"><div class="l">The logger's memory can't be read — it is NOT recording</div>
+     <div class="sh-note">Update the logger (update page) — the new firmware can repair it from here.</div></div>`):""}
   ${fw3?(ccBlinkAsk?`<div class="card"><div class="l">Is the blue light on your logger flashing?</div>
      <div class="segrow"><button class="b big primary" onclick="ccBlinkAsk=false;openLinkSheet()">✓ YES</button>
      <button class="b big" onclick="ccBlinkAsk=false;forgetLogger(true)">✕ NO — PICK ANOTHER</button></div></div>`
@@ -9096,6 +9102,21 @@ function askKeepAlive(){
 setTimeout(()=>{ try{ paddockTidy(); }catch(_){} },0);
 setInterval(()=>{ try{ if(typeof updateStrip==="function") updateStrip(); renderGettingStarted(); paddockTidy(); }catch(_){} },1000);   // layout asks / link changes that arrive without a status packet
 
+
+// "REPAIR MEMORY" — the logger's filesystem is unreadable (status sd:0). The USB drive is
+// read-only to a PC on purpose, so the logger formats itself: "format YES" (fw 3 build ≥3).
+let ccRepairMsg="";
+function ccRepairMemory(){
+ if(activeSession()){ alert("End the day first — repairing stops the recording."); return; }
+ if(!confirm("Repair the logger's memory? This erases every log on the logger. They can't be read now anyway.")) return;
+ ccRepairMsg="Repairing…"; openLinkSheet(); send("format YES");
+}
+function ccRepairReply(line){            // "#FORMATTING" / "#FORMATTED" / "#ERR format N"
+ if(/^#FORMATTED/.test(line)) ccRepairMsg="Repaired — the logger records again.";
+ else if(/^#ERR format/.test(line)) ccRepairMsg="Repair failed ("+line.slice(5)+"). Try once more; if it keeps failing, unplug and replug the logger.";
+ else return;
+ const sh=document.getElementById("sheet"); if(sh && sh.classList.contains("up") && /Connection/i.test((document.getElementById("sheettrack")||{}).textContent||"")) openLinkSheet();
+}
 
 // ================= Just Record: the day is recorded, runs are found =================
 // No START, no track needed first. Connect, drive: the day records itself.
@@ -13278,7 +13299,7 @@ function stClose(){ const el=document.getElementById("stOverlay"); if(el) el.rem
 function stReportText(){
  const r=stLast; if(!r) return "";
  const lines=[`RaceLogger self-test — ${r.failed?r.failed+" of "+r.rows.length+" FAILED":"all "+r.rows.length+" passed"} in ${r.secs.toFixed(1)} s`,
-  `app build 2026-11-27 16:24`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
+  `app build 2026-11-27 17:25`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
   `browser: ${navigator.userAgent}`, `when: ${new Date(r.at).toISOString()}`, ""];
  for(const x of r.rows) lines.push(`${x.ok?"PASS":"FAIL"}  ${x.name}${x.ms?" ("+(x.ms/1000).toFixed(1)+" s)":""} — ${x.why}`);
  return lines.join("\n");
