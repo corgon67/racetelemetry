@@ -549,15 +549,14 @@ button.band.end .ring{display:none}
 #layoutAsk .b{background:var(--card)!important;color:var(--fg)!important;border:2px solid var(--ink)!important}
 #layoutAsk>.b:first-of-type{background:var(--ink)!important;color:var(--bg)!important}
 
+/* the live map sits under the last result, sized to leave the lap list in view */
+#tab-live #minimap{height:200px;margin-bottom:10px}
+body.nosrc #tab-live #minimap{display:none}
+
 /* ===== fix-g3 (review2 §6 §7 §9 §10 §11): sessions, session view, layouts, data ===== */
 /* (§10 P1 sheet z-index: owned by styles.css — sheets are 3500 there) */
-/* §13 TRACKS tab opens on venues → layouts; the gate editor is a drill-down (EDIT LINES) */
-#tab-map.g3-home .trackbar, #tab-map.g3-home #mapwrap{display:none}
-#tab-map:not(.g3-home) #tracksHome{display:none}
-#tracksHome{padding:12px}
+/* §13 venues → layouts: now the MAP tab's drawer (fix-m1-maptab.css) */
 #tracksHome .g3-newlayout{min-height:76px}
-/* DELETE sits apart from NEW / RENAME: last, outlined red */
-#tab-map .trackbar button[onclick^="deleteTrack"]{order:9;flex:0 0 auto;margin-left:14px;border-color:var(--bad);color:var(--bad)}
 /* §9 / §14 session cards: venue line, layout on its own line (sentence case, wraps — never "NOV 2…"),
    chips for PB / waiting runs, ≥48 px fold rows */
 .sesscard.g3-card .g3-venue{font-family:var(--f-lab);font-stretch:condensed;font-weight:800;font-size:19px;letter-spacing:.02em;line-height:1.2}
@@ -795,6 +794,85 @@ details.g3-foldcard>summary{font-family:var(--f-lab);font-stretch:condensed;font
 .cmp-more>summary{min-height:48px;display:flex;align-items:center;padding:0 10px;font-weight:800;font-size:15px;letter-spacing:.06em;text-transform:uppercase;cursor:pointer}
 .cmp-more .cmp-row{border-width:2px 0 0;margin:0}
 
+/* ===== MAP tab (34-maptab.js): full-height satellite map, layouts drawer over it ===== */
+#tab-map{position:relative;overflow:hidden}
+#tab-map #mapwrap{position:absolute;inset:0;z-index:0}
+/* map controls: one column top-right (the drawer owns the bottom) */
+/* compact 48 px icon buttons at the right edge: the map is what's useful, not the controls */
+#mtFabs{position:absolute;top:10px;right:10px;z-index:500;display:flex;flex-direction:column;gap:8px}
+#mtFabs .mapfab.mt-ico{position:static;width:48px;height:48px;min-width:48px;padding:0;display:flex;align-items:center;justify-content:center}
+#mtFabs .mt-ico svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+#mtFabs .mt-ico .mt-dotf{fill:none}
+#mtFabs #meBtn.on .mt-dotf{fill:currentColor}
+/* editing lines: a thin amber frame round the map says so without covering it */
+body.mt-editing #mapwrap::after{content:"";position:absolute;inset:0;z-index:450;pointer-events:none;
+ border:5px solid var(--slower)}
+/* the tapped line's name, top-left of the visible map */
+#mtTip{position:absolute;top:10px;left:10px;right:70px;z-index:500;display:flex;align-items:center;gap:10px;
+ min-height:56px;padding:4px 4px 4px 10px;background:var(--bg);color:var(--fg);border:2px solid var(--ink);font-size:16px}
+#mtTip[hidden]{display:none}
+.mt-tipsw{flex:none;width:14px;height:28px;border:2px solid var(--ink)}
+.mt-tiptx{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.2}
+.mt-tiptx b{font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mt-tipsub{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mtTip .minib{flex:none;min-width:72px}
+
+/* ---- the drawer ---- */
+#mtDrawer{position:absolute;left:0;right:0;bottom:0;z-index:1;height:88px;display:flex;flex-direction:column;
+ background:var(--bg);color:var(--fg);border-top:3px solid var(--ink);transition:height .18s ease-out;will-change:height}
+#mtDrawer.dragging{transition:none}
+#mtHandle{flex:none;height:85px;padding:6px 14px 0;cursor:grab;touch-action:none;outline:none;
+ display:flex;flex-direction:column;border-bottom:2px solid var(--ink)}
+#mtHandle:focus-visible{box-shadow:inset 0 0 0 3px var(--best)}
+#mtDrawer[data-snap="peek"] #mtHandle{border-bottom-color:transparent}
+.mt-grab{flex:none;display:block;width:48px;height:5px;margin:0 auto 9px;background:var(--ink)}
+#mtPeek{flex:1;min-width:0}
+.mt-pk1{display:flex;align-items:center;gap:8px;font-size:19px;font-weight:800;line-height:1.2}
+.mt-pkname{flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mt-chev{flex:none;font-size:18px}
+.mt-pk2{margin-top:3px;font-size:16px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+ font-variant-numeric:tabular-nums}
+#mtBody{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:12px 12px 16px}
+#mtDrawer[data-snap="peek"] #mtBody{visibility:hidden}
+/* the venue list inside it */
+#tracksHome[hidden],#mtEdit[hidden]{display:none}
+#tracksHome .venuegrp>.l{font-size:16px}
+#tracksHome .g3-laytitle{font-size:16px}
+#tracksHome .segrow .mt-sel.on{background:var(--ink);color:var(--bg)}
+#tracksHome .segrow .mt-gc{min-height:48px;flex:1 1 auto;justify-content:center}
+/* DELETE: last, apart, outlined red */
+#tracksHome .segrow .mt-del{flex:0 0 auto;margin-left:auto;border-color:var(--bad);color:var(--bad)}
+
+/* ---- the line-editor panel ---- */
+/* title + DONE stay pinned while the panel scrolls (the one DONE) */
+.mt-edhd{position:sticky;top:-12px;z-index:2;display:flex;align-items:center;gap:10px;margin:-12px -12px 8px;padding:8px 12px;
+ background:var(--bg);border-bottom:2px solid var(--ink);font-size:17px;font-weight:800}
+.mt-edhd span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mt-edhd .mt-done{flex:none;min-width:88px;background:var(--ink);color:var(--bg)}
+.mt-edhint{font-size:16px;color:var(--muted);margin-bottom:10px}
+button.b.mt-line{display:flex;align-items:center;gap:10px;text-align:left;min-height:56px;margin-bottom:8px}
+.mt-lnm{flex:none;font-weight:800;font-size:17px}
+.mt-lsub{flex:1;min-width:0;font-size:14px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mt-lgo{flex:none;font-size:22px;font-weight:800}
+.mt-none{font-size:16px;padding:10px 0 14px}
+#mtEdit #modeSel{display:block;width:100%;min-height:56px;margin:4px 0 10px;padding:0 10px;font-size:16px;font-weight:700;
+ background:var(--input);color:var(--fg);border:2px solid var(--ink);border-radius:0}
+#mtEdit #walkBtn{background:var(--card)}
+#mtAutoBtn[hidden]{display:none}
+
+/* ---- landscape: the drawer is a left side panel (PEEK = its header only) ---- */
+@media (orientation: landscape){
+ #mtDrawer{right:auto;top:0;bottom:auto;width:min(420px,46vw);border-top:0;border-right:3px solid var(--ink);
+  border-bottom:3px solid var(--ink)}
+ #mtDrawer[data-snap="full"],#mtDrawer[data-snap="half"]{border-bottom:0}
+ #mtTip{right:70px}
+ /* the gate-editor sheet opens over the side panel, not across the whole map */
+ body.mt-editing .sheet{right:auto;width:min(420px,46vw);border-right:3px solid var(--ink)}
+}
+
+/* DRIVE mini map: its camera buttons are icons — at the 16 px+ floor like everything on DRIVE */
+#minimap .mapfab{font-size:20px}
+
 </style></head><body>
 <!-- STATUS STRIP: link state (word + dot) · venue/layout chip · data indicator · settings.
      Always visible. Tap the link part = Connection centre. -->
@@ -821,6 +899,17 @@ details.g3-foldcard>summary{font-family:var(--f-lab);font-stretch:condensed;font
   <div id="dsWrap"><div id="dsReady" class="ds-ready" style="display:none" role="group" aria-label="Ready check"></div>
    <div id="dsStage" class="ds-stage" style="display:none" role="status"></div></div>
   <div id="resultCard" style="display:none"></div>
+  <!-- the live map stays on screen: it is live information, not status (owner, Nov 2026) -->
+  <div id="minimap">
+    <button class="mapfab" id="camFab" style="bottom:8px;left:8px;z-index:600"
+     onclick="camInlineToggle()" aria-label="Phone camera">📷</button>
+    <div id="camInlineBar" style="display:none;position:absolute;top:8px;right:8px;z-index:600;gap:6px">
+     <button class="mapfab" id="camRecMini" style="position:static"
+      onclick="camRecToggle()">●</button>
+     <button class="mapfab" style="position:static"
+      onclick="openCamView()">⛶</button>
+    </div>
+   </div>
   <!-- the strip chip is THE layout control; this card says what the chip can't:
        your PB here and how it went last time (13-render renderLayoutHero) -->
   <div id="layoutHero" style="display:none"></div>
@@ -831,7 +920,7 @@ details.g3-foldcard>summary{font-family:var(--f-lab);font-stretch:condensed;font
   <div id="runCard" class="card" style="display:none"></div>
   <div id="todayList" class="card" style="display:none"></div>
   <div id="gettingStarted" class="card" style="display:none"></div>
-  <button class="foldhdr" id="liveFold" onclick="toggleLiveFold()">▸ Live readout &amp; map</button>
+  <button class="foldhdr" id="liveFold" onclick="toggleLiveFold()">▸ Live readout</button>
   <div id="livebody">
    <div id="w_speed"><div class="card" id="paddockLive">
     <div class="l">Live</div>
@@ -842,16 +931,6 @@ details.g3-foldcard>summary{font-family:var(--f-lab);font-stretch:condensed;font
     </div>
     <div id="dstate">&nbsp;</div>
    </div></div>
-   <div id="minimap">
-    <button class="mapfab" id="camFab" style="bottom:8px;left:8px;z-index:600"
-     onclick="camInlineToggle()" aria-label="Phone camera">📷</button>
-    <div id="camInlineBar" style="display:none;position:absolute;top:8px;right:8px;z-index:600;gap:6px">
-     <button class="mapfab" id="camRecMini" style="position:static"
-      onclick="camRecToggle()">●</button>
-     <button class="mapfab" style="position:static"
-      onclick="openCamView()">⛶</button>
-    </div>
-   </div>
    <div id="w_obd">
     <div class="card" id="obdcard" style="display:none">
      <div class="l">OBD</div>
@@ -871,27 +950,40 @@ details.g3-foldcard>summary{font-family:var(--f-lab);font-stretch:condensed;font
    </button>
   </div>
  </div>
- <!-- TRACKS (venues → layouts, gate editor) -->
+ <!-- MAP: full-height satellite map; venues → layouts (and the line editor) live in a
+      bottom drawer over it (34-maptab.js). In landscape the drawer is a left side panel. -->
  <div class="tab" id="tab-map">
-  <div class="trackbar">
-   <select id="trackSel" onchange="selectTrack(this.value)" aria-label="Track"></select>
-   <select id="modeSel" onchange="setMode(this.value)" aria-label="Mode">
-    <option value="loop">LOOP</option>
-    <option value="stage">POINT-TO-POINT</option>
-   </select>
-  </div>
-  <div class="trackbar">
-   <button onclick="newTrack()">NEW</button>
-   <button onclick="renameTrack()">RENAME</button>
-   <button onclick="deleteTrack()">DELETE</button>
-   <button onclick="openTracksView()">ALL TRACKS</button>
-  </div>
+  <select id="trackSel" hidden onchange="selectTrack(this.value)" aria-label="Track"></select>
   <div id="mapwrap">
    <div id="map"></div>
-   <button id="walkBtn" class="mapfab" style="top:10px;left:10px" onclick="toggleWalk()">RECORD TRACK (WALK)</button>
-   <button id="outlineBtn" class="mapfab" style="bottom:10px;left:10px;display:none"
-    onclick="toggleOutline()">OUTLINE</button>
-   <button id="meBtn" class="mapfab" style="bottom:10px;right:10px" onclick="centerOnMe()">FOLLOW</button>
+   <div id="mtFabs">
+    <button id="meBtn" class="mapfab mt-ico" data-icon="1" onclick="centerOnMe()" aria-label="Follow my position" title="Follow my position"><svg viewBox="0 0 24 24" aria-hidden="true"><circle class="mt-dotf" cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="7.5"/><path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4"/></svg></button>
+    <button id="fitBtn" class="mapfab mt-ico" onclick="mtFitLayout(true)" aria-label="Fit the map to this layout" title="Fit the map to this layout"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8.5V3h5.5M15.5 3H21v5.5M21 15.5V21h-5.5M8.5 21H3v-5.5"/><path d="M8 13.5c0-3 2-5.5 4.5-5.5s3.5 1.6 3.5 3.5-1.6 4.5-4.5 4.5S8 15.5 8 13.5z"/></svg></button>
+    <button id="outlineBtn" class="mapfab mt-ico" style="display:none" onclick="toggleOutline()" aria-label="Show the walked outline" title="Show the walked outline"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17c-2-3-1.5-8 2-10s7-1 9 1 5 2 4.5 5.5S16 20 12 19s-5 1-7-2z" stroke-dasharray="2.2 2.6"/></svg></button>
+   </div>
+   <div id="mtTip" hidden></div>
+  </div>
+  <div id="mtDrawer" data-snap="peek">
+   <div id="mtHandle" role="button" tabindex="0" aria-label="Layouts — tap or drag to open">
+    <span class="mt-grab" aria-hidden="true"></span>
+    <div id="mtPeek"></div>
+   </div>
+   <div id="mtBody">
+    <div id="tracksHome"><div id="tracksHomeList"></div>
+     <button class="b g3-newlayout" onclick="nvStart()">+ NEW LAYOUT HERE</button></div>
+    <div id="mtEdit" hidden>
+     <div class="mt-edhd"><span id="mtEditName">Editing lines</span>
+      <button class="minib mt-done" onclick="mtEditDone()">DONE</button></div>
+     <div class="mt-edhint">Tap the map to place a line · tap a line to edit it</div>
+     <div id="mtEditLines"></div>
+     <select id="modeSel" onchange="setMode(this.value)" aria-label="Timing mode">
+      <option value="loop">LOOP — same line every lap</option>
+      <option value="stage">POINT-TO-POINT — start + finish</option>
+     </select>
+     <button class="b" id="mtAutoBtn" onclick="autoSplits()">✨ AUTO-PLACE SPLITS ALONG WALKED TRACK</button>
+     <button class="b" id="walkBtn" onclick="toggleWalk()">RECORD TRACK (WALK)</button>
+    </div>
+   </div>
   </div>
  </div>
  <!-- SESSIONS -->
@@ -944,7 +1036,7 @@ details.g3-foldcard>summary{font-family:var(--f-lab);font-stretch:condensed;font
 <nav id="bottomNav">
  <button class="act" data-t="live"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M3.5 10.5h6M14.5 10.5h6M12 14.5V21"/></svg><span>DRIVE</span></button>
  <button data-t="history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h16"/></svg><span>SESSIONS</span></button>
- <button data-t="map"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg><span>TRACKS</span></button>
+ <button data-t="map"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5l6-2.5 6 2.5 6-2.5v13.5l-6 2.5-6-2.5-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/></svg><span>MAP</span></button>
  <button data-t="group"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="8" r="3.2"/><circle cx="16.5" cy="9" r="2.6"/><path d="M2.5 20c0-3.5 2.5-6 5.5-6s5.5 2.5 5.5 6M14 14.6c3.4-.8 7 1.2 7 5.4"/></svg><span>GROUP</span></button>
 </nav>
 <!-- ONE map-first session view: hero satellite map with the driven line
@@ -2176,6 +2268,7 @@ function refreshTrackSel(){
  document.getElementById("sheettrack").textContent=tr().name;
  const modeSel=document.getElementById("modeSel");
  if(modeSel) modeSel.value=tr().mode||"loop";
+ if(typeof mtRefresh==="function") mtRefresh();   // MAP tab drawer peek / list / other layouts
 }
 function selectTrack(id){
  db.active=parseInt(id);
@@ -2187,7 +2280,7 @@ function selectTrack(id){
  redrawMarks(); renderSplitsRow(); drawOutline();
  syncGate();
  const sg=startGate();
- if(map && sg) map.setView([sg.la,sg.lo],DEFAULT_ZOOM);
+ if(map && sg) map.setView([sg.la,sg.lo],DEFAULT_ZOOM,{animate:false});   // not animated: the MAP tab fits the layout right after
 }
 // ---------------- first run: the app tells you what to do ----------------
 // A self-checking list on the Live tab. Each step ticks itself off as real
@@ -3490,61 +3583,39 @@ async function fillTowns(){
   if(el&&town) el.textContent=" · "+town;
  }
 }
-// ---- TRACKS tab = venues → layouts first; the gate editor (map + lines) is a drill-down ----
-// (review2 §13). The editor markup lives in body.html; this only adds the list above it and
-// toggles .g3-home on #tab-map (fix-g3.css hides the editor bars + map while the list shows).
-function tracksHomeOn(){ const t=document.getElementById("tab-map"); return !!(t && t.classList.contains("g3-home")); }
+// ---- MAP tab: the satellite map fills the tab; venues → layouts live in its bottom drawer
+// (34-maptab.js), and EDIT LINES turns that drawer into the line-editor panel. These names
+// stay (inline handlers + tests call them): the "home" list is the drawer's list.
+function tracksHomeOn(){ return !!document.getElementById("tracksHomeList"); }
 function tracksHomeShow(){
- const tab=document.getElementById("tab-map"); if(!tab) return;
- let h=document.getElementById("tracksHome");
- if(!h){
-  h=document.createElement("div"); h.id="tracksHome";
-  h.innerHTML=`<div id="tracksHomeList"></div>
-   <button class="b g3-newlayout" onclick="nvStart()">+ NEW LAYOUT</button>`;
-  tab.insertBefore(h, tab.firstChild);
-  // the editor's "ALL TRACKS" button leads back here
-  const back=[...tab.querySelectorAll(".trackbar button")].find(b=>/ALL TRACKS/.test(b.textContent));
-  if(back){ back.textContent="‹ ALL LAYOUTS"; back.onclick=e=>{ e.preventDefault(); tracksHomeShow(); }; back.removeAttribute("onclick"); }
- }
- tab.classList.add("g3-home");
- renderTracksView();
+ if(typeof mtShowList==="function") mtShowList(); else renderTracksView();
 }
 function tracksEditLines(id){
  if(id!=null && id!==db.active) selectTrack(id);
  const navB=document.querySelector('nav button[data-t="map"]');
  if(navB && !document.getElementById("tab-map").classList.contains("act")) navB.click();
  closeTracksViewNow();
- const tab=document.getElementById("tab-map"); if(tab) tab.classList.remove("g3-home");
  if(typeof initMap==="function") initMap();
- // fit the map to the layout's driven line (not a zoom where only one gate shows)
- setTimeout(()=>{ try{
-  if(!map) return; map.invalidateSize();
-  const t=tr(), pts=(t.outline||[]).concat((t.gates||[]).map(g=>[g.la,g.lo])).filter(p=>p&&isFinite(p[0])&&isFinite(p[1]));
-  if(pts.length>=2) map.fitBounds(pts,{padding:[24,24]});
- }catch(_){} },150);
+ if(typeof mtEditStart==="function") mtEditStart();
 }
-{ const navB=document.querySelector('nav button[data-t="map"]');
-  if(navB) navB.addEventListener("click",()=>tracksHomeShow()); }
 function openTracksView(){
- // inside the TRACKS tab the list IS the tab — no overlay on top of it
- const tab=document.getElementById("tab-map");
- if(tab && tab.classList.contains("act")){ tracksHomeShow(); return; }
+ // the layouts list is the MAP tab's drawer — open it there (no separate overlay any more)
+ closeTracksViewNow();
+ if(typeof showTab==="function") showTab("map");
+ if(typeof mtSnap==="function") mtSnap("half");
  renderTracksView();
- const el=document.getElementById("tracksView");
- if(!el.classList.contains("up")){ el.classList.add("up"); navPush(); }
 }
-function closeTracksViewNow(){ document.getElementById("tracksView").classList.remove("up"); }
+function closeTracksViewNow(){ const el=document.getElementById("tracksView"); if(el) el.classList.remove("up"); }
 function closeTracksView(){
- const was=document.getElementById("tracksView").classList.contains("up");
+ const el=document.getElementById("tracksView"), was=!!(el&&el.classList.contains("up"));
  closeTracksViewNow();
  if(was) navConsume();
 }
 // venues, each with its layouts nested (25-layouts groups them); every
 // per-layout action stays on its card
 function renderTracksView(){
- // the TRACKS tab's own venue list (review2 §13) when it is showing, else the overlay
- const home=document.getElementById("tracksHomeList"), ov=document.getElementById("tracksView");
- const el=(home && !(ov&&ov.classList.contains("up")) && tracksHomeOn())?home:document.getElementById("tracksBody"); if(!el) return;
+ // the MAP tab drawer's venue list
+ const el=document.getElementById("tracksHomeList")||document.getElementById("tracksBody"); if(!el) return;
  const groups=(typeof venueGroups==="function")?venueGroups():[{venue:null, tracks:db.tracks}];
  const card=t=>{
   const v=(db.venues||{})[t.id]||{};
@@ -3565,11 +3636,15 @@ function renderTracksView(){
    ${trend?`<div class="muted" style="font-size:.85em">PB trend: ${trend}</div>`:""}
    ${v.focus?`<div style="font-size:.9em;margin-top:2px">🎯 focus: T${v.focus.corner} — ${esc(v.focus.text)}</div>`:""}
    <div class="segrow" style="margin-top:8px">
-    ${t.id!==db.active?`<button class="minib" onclick="selectTrack(${t.id});renderTracksView()">SELECT</button>`:""}
+    ${t.id!==db.active?`<button class="minib mt-sel" onclick="mtSelectLayout(${t.id})">SELECT</button>`:`<button class="minib mt-sel on" onclick="mtSelectLayout(${t.id})">✓ SELECTED</button>`}
     <button class="minib" onclick="tracksEditLines(${t.id})">EDIT LINES</button>
-    <button class="minib" onclick="lbLoadInto('lbt_${t.id}',${t.id})">LEADERBOARD</button>
-    <button class="minib" onclick="shareTrack(${t.id})">SHARE LINK</button>
     ${typeof renameLayoutPrompt==="function"?`<button class="minib" onclick="renameLayoutPrompt(${t.id})">RENAME</button>`:""}
+    <button class="minib" onclick="shareTrack(${t.id})">SHARE LINK</button>
+    <button class="minib" onclick="lbLoadInto('lbt_${t.id}',${t.id})">LEADERBOARD</button>
+    ${(typeof groupState==="function"&&groupState()&&groupState().adminToken)
+      ?(settings.groupCourseTrackId===t.id?`<span class="g3-chip mt-gc">✓ GROUP COURSE</span>`
+       :`<button class="minib" onclick="mtSetGroupCourse(${t.id})">SET AS GROUP COURSE</button>`):""}
+    <button class="minib mt-del" onclick="mtDeleteLayout(${t.id})">DELETE</button>
    </div>
    <div id="lbt_${t.id}" class="muted" style="font-size:.9em;margin-top:6px"></div>
   </div>`;
@@ -5737,7 +5812,7 @@ function updateReady(){
  if(!rxChar && !demo && pg.watch==null){ el.style.display="none"; return; }  // CONNECT button / strip already say it
  if(Date.now()<autoStartBlockUntil){ el.style.display="none"; return; }      // just ended — don't invite a new one
  else if(!(st.f>=3)) msg="WAITING FOR GPS|needs open sky over the logger…";
- else if(!startGate()){ ok=true; msg=settings.justRecord===false?"NO START LINE|set one on the Tracks tab":"READY|just drive — the course is found from your first run"; }
+ else if(!startGate()){ ok=true; msg=settings.justRecord===false?"NO START LINE|set one on the Map tab":"READY|just drive — the course is found from your first run"; }
  else { ok=true; msg="READY|cross the line at speed — the day starts itself"; }
  el.style.display="block";
  const cls="ready "+(ok?"go":"wait");
@@ -6091,7 +6166,10 @@ function initMap(){
              (sg||st.la)?DEFAULT_ZOOM:2);
  trailLine=L.polyline([],{color:"#08f",weight:3,opacity:.8}).addTo(map);
  trailDrawnM=0;
+ // a tap only PLACES a line while the MAP tab is editing lines (34-maptab); otherwise it
+ // just dismisses the line-name tip. A tap on a line itself is handled by gateTap.
  map.on("click",e=>{
+  if(typeof mtMapTap==="function" && mtMapTap(e)) return;
   tapLatLng=e.latlng;
   if(tapMarker) map.removeLayer(tapMarker);
   tapMarker=L.marker(e.latlng,{icon:tapIcon()}).addTo(map);
@@ -6137,15 +6215,19 @@ function redrawMarks(){
   for(const g of gates()){
    const [p1,p2]=gateEndpoints(g);
    const line=L.polyline([p1,p2],{color:gateColor(g),weight:7,opacity:.92,lineCap:"round"});
-   const label=L.marker([g.la,g.lo],{icon:gateLabelIcon(g)});
-   const grp=L.layerGroup([line,label]).addTo(target);
+   // the DRIVE mini map shows the lines only — its 10 px code pins were the one text on
+   // DRIVE under the 16 px floor, and the colours already say start / split / finish
+   const label=which==="m"?L.marker([g.la,g.lo],{icon:gateLabelIcon(g)}):null;
+   const grp=L.layerGroup(label?[line,label]:[line]).addTo(target);
    if(which==="m"){
-    line.on("click",()=>openEditGate(g.id));
-    label.on("click",()=>openEditGate(g.id));
+    const tap=ev=>{ if(ev&&ev.originalEvent) L.DomEvent.stopPropagation(ev); if(typeof gateTap==="function") gateTap(g.id); else openEditGate(g.id); };
+    line.on("click",tap);
+    if(label) label.on("click",tap);
    }
    markLayers[which][g.id]=grp;
   }
  }
+ if(typeof mtAfterMarks==="function") mtAfterMarks();
 }
 function removeGate(id){
  tr().gates=gates().filter(g=>g.id!==id);
@@ -6263,21 +6345,24 @@ function updateMeBtn(){
  const b=document.getElementById("meBtn");
  if(!b) return;
  b.classList.toggle("on",followMe);
- b.textContent=followMe?"FOLLOWING":"FOLLOW";
+ if(b.dataset.icon){   // MAP tab: an icon button — the state is its fill, said in the label
+  const t=followMe?"Following my position — tap to recentre":"Follow my position";
+  b.setAttribute("aria-pressed",followMe?"true":"false"); b.setAttribute("aria-label",t); b.title=t;
+ } else b.textContent=followMe?"FOLLOWING":"FOLLOW";
 }
 function centerOnMe(){
  if(!map){ return; }
  if(!followMe){
   followMe=true;
   updateMeBtn();
-  if(st.la && st.f>=3){ lastCenter=Date.now(); map.setView([st.la,st.lo], map.getZoom()<DEFAULT_ZOOM?DEFAULT_ZOOM:map.getZoom()); }
+  if(st.la && st.f>=3){ lastCenter=Date.now(); map.setView(typeof mtVisCenter==="function"?mtVisCenter([st.la,st.lo],DEFAULT_ZOOM):[st.la,st.lo], map.getZoom()<DEFAULT_ZOOM?DEFAULT_ZOOM:map.getZoom()); }
   else alert("No GPS fix yet — will snap to you once one comes in.");
   return;
  }
  // already following: treat a tap as "recentre now" rather than turning off
  if(!st.la || st.f<3){ alert("No GPS fix yet."); return; }
  lastCenter=Date.now();
- map.setView([st.la,st.lo], map.getZoom()<DEFAULT_ZOOM?DEFAULT_ZOOM:map.getZoom());
+ map.setView(typeof mtVisCenter==="function"?mtVisCenter([st.la,st.lo],DEFAULT_ZOOM):[st.la,st.lo], map.getZoom()<DEFAULT_ZOOM?DEFAULT_ZOOM:map.getZoom());
 }
 // pan so a point of interest ends up centred in the space ABOVE the bottom
 // sheet, instead of directly under it where the rotate/width/role controls
@@ -6291,7 +6376,12 @@ function centerAboveSheet(latlng){
  // page (unlike mixing viewport-relative sheet height with container-
  // relative point math, which is what made this "way off" before).
  map.panTo(latlng,{animate:false});
- map.panBy([0, sheetH/2],{animate:true});
+ // MAP tab in landscape: the editor sheet sits over the LEFT side panel (fix-m1-maptab.css),
+ // so the point goes to the middle of the map to its right instead
+ const sh=document.getElementById("sheet");
+ if(document.body.classList.contains("mt-editing") && typeof mtLandscape==="function" && mtLandscape())
+  map.panBy([-(sh.offsetWidth||0)/2, 0],{animate:true});
+ else map.panBy([0, sheetH/2],{animate:true});
 }
 function showSheet(){
  // always offer BOTH timing styles — placing a mark switches the track's
@@ -6461,6 +6551,8 @@ function openEditGate(id){
  renderEditSheet();
  showGateHandles(g);
  sheetUp();
+ // close enough to see the line and grab its handles (a whole-layout fit is ~z17)
+ if(map && map.getZoom()<19) map.setView([g.la,g.lo],19,{animate:false});
  centerAboveSheet(L.latLng(g.la,g.lo));
 }
 function toggleMove(){ editMove=!editMove; renderEditSheet(); }
@@ -6658,7 +6750,7 @@ function openSettings(){
   <button class="b" style="margin-top:6px" onclick="resetColors()">RESET COLOURS</button>
   ${typeof runSelfTest==="function"?`<button class="b" id="selfTestBtn" style="margin-top:6px" onclick="runSelfTest()">RUN SELF-TEST</button>
   ${note("about 20 s: demo days, imports, exports and the board through a sealed copy of the app — your data isn't touched")}`:""}`;
- html+=`<div class="muted" style="text-align:center;margin:10px 0">app build 2026-11-27 14:24 · pit board${st&&st.fw?" · logger firmware v"+st.fw:""}</div>`;
+ html+=`<div class="muted" style="text-align:center;margin:10px 0">app build 2026-11-27 16:23 · pit board${st&&st.fw?" · logger firmware v"+st.fw:""}</div>`;
  document.getElementById("sheetbtns").innerHTML=html;
  // 27-data "Data & storage": into the regrouped sheet's #dataSettings if it has one,
  // else appended under ADVANCED (fallback until the settings regroup lands)
@@ -6738,7 +6830,7 @@ function updateMaps(){
   if(followMe && Date.now()-lastCenter>4000 &&
      document.getElementById("tab-map").classList.contains("act") &&
      !document.getElementById("sheet").classList.contains("up")){
-   lastCenter=Date.now(); map.panTo(pos,{animate:true});
+   lastCenter=Date.now(); map.panTo(typeof mtVisCenter==="function"?mtVisCenter(pos):pos,{animate:true});   // centred in the map left visible by the drawer
   }
  }
  if(mini){
@@ -9688,13 +9780,13 @@ function autoDashTick(){
 
 // paddock notes are transient: the next lap or the END of the day clears them
 function clearPaddockNote(){ const el=document.getElementById("lastRun"); if(el && el.style.display!=="none"){ el.style.display="none"; el._at=0; } }
-// the live readout + mini map are for diagnosis: folded under the lap list
-// unless the driver opens them (remembered)
+// the live readout (km/h, lat g, GPS) is for diagnosis: folded under the lap list unless the
+// driver opens it (remembered). The mini map is NOT folded — it is live information.
 function toggleLiveFold(){ settings.liveOpen=!settings.liveOpen; saveSettings(); applyLiveFold(); }
 function applyLiveFold(){
  const open=!!settings.liveOpen;
  document.body.classList.toggle("livefold",!open);
- const h=document.getElementById("liveFold"); if(h) h.textContent=(open?"▾ ":"▸ ")+"Live readout & map";
+ const h=document.getElementById("liveFold"); if(h) h.textContent=(open?"▾ ":"▸ ")+"Live readout";
  if(open && typeof mini!=="undefined" && mini) setTimeout(()=>{ try{ mini.invalidateSize(); }catch(_){} },60);
 }
 setTimeout(applyLiveFold,0);
@@ -10661,7 +10753,7 @@ function pickLayout(id){
   layoutAdopt(s, id); renderSessionUI(); renderLayoutAsk();
  } else selectTrack(id);
  hideSheet();
- if(typeof renderTracksView==="function" && document.getElementById("tracksView") && document.getElementById("tracksView").classList.contains("up")) renderTracksView();
+ if(typeof renderTracksView==="function") renderTracksView();   // the MAP drawer list
 }
 
 // ---------- track-link import: merge only the SAME layout ----------
@@ -10784,7 +10876,7 @@ function renameLayoutSave(trackId, name){
  saveDb(true);
  if(typeof refreshTrackSel==="function") refreshTrackSel();
  hideSheet();
- if(typeof renderTracksView==="function" && document.getElementById("tracksView") && document.getElementById("tracksView").classList.contains("up")) renderTracksView();
+ if(typeof renderTracksView==="function") renderTracksView();   // the MAP drawer list
  if(typeof renderHistoryList==="function") try{ renderHistoryList(); }catch(_){}
  if(typeof updateStrip==="function") try{ updateStrip(); }catch(_){}
  return true;
@@ -13174,7 +13266,7 @@ function stClose(){ const el=document.getElementById("stOverlay"); if(el) el.rem
 function stReportText(){
  const r=stLast; if(!r) return "";
  const lines=[`RaceLogger self-test — ${r.failed?r.failed+" of "+r.rows.length+" FAILED":"all "+r.rows.length+" passed"} in ${r.secs.toFixed(1)} s`,
-  `app build 2026-11-27 14:24`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
+  `app build 2026-11-27 16:23`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
   `browser: ${navigator.userAgent}`, `when: ${new Date(r.at).toISOString()}`, ""];
  for(const x of r.rows) lines.push(`${x.ok?"PASS":"FAIL"}  ${x.name}${x.ms?" ("+(x.ms/1000).toFixed(1)+" s)":""} — ${x.why}`);
  return lines.join("\n");
@@ -13251,17 +13343,17 @@ function dsChipCourse(){
   if(e && typeof heldRuns==="function" && heldRuns(e).length) return {lv:"warn", sub:"which layout?", fix:"decide"};
  }
  if(!startGate()){
-  return settings.justRecord===false?{lv:"bad", sub:"no start line", fix:"picker", why:"no start line here — set one on TRACKS"}
+  return settings.justRecord===false?{lv:"bad", sub:"no start line", fix:"picker", why:"no start line here — set one on the MAP tab"}
    :{lv:"warn", sub:"none yet", fix:"picker"};
  }
- if(t.mode==="stage" && !gate("finish")) return {lv:"bad", sub:"no finish line", fix:"picker", why:"this layout has no finish line — set one on TRACKS"};
+ if(t.mode==="stage" && !gate("finish")) return {lv:"bad", sub:"no finish line", fix:"picker", why:"this layout has no finish line — set one on the MAP tab"};
  return {lv:"ok", sub:dsShortName(t), fix:"picker"};
 }
 function dsChipLine(){
  const s=activeSession(), sg=startGate(), stage=tr().mode==="stage";
- if(!sg) return settings.justRecord===false?{lv:"bad", sub:"no line", fix:"picker", why:"no start line here — set one on TRACKS"}
+ if(!sg) return settings.justRecord===false?{lv:"bad", sub:"no line", fix:"picker", why:"no start line here — set one on the MAP tab"}
   :{lv:"unk", sub:"after run 1", fix:"picker"};
- if(stage && !gate("finish")) return {lv:"bad", sub:"no finish line", fix:"picker", why:"this layout has no finish line — set one on TRACKS"};
+ if(stage && !gate("finish")) return {lv:"bad", sub:"no finish line", fix:"picker", why:"this layout has no finish line — set one on the MAP tab"};
  if(!dsLive()) return {lv:"unk", sub:"unknown · no link", fix:"link"};
  const learn=sg.dir==null;
  if(!s){
@@ -14323,5 +14415,335 @@ function usbdfuController(render, opts){
  render(C.state,C);
  return C;
 }
+
+// ---------------- MAP tab: full-height satellite map + layouts drawer ----------------
+// The tab is the map (live car + trail, the selected layout's lines and outline, the
+// venue's other layouts faint). Venues → layouts live in a bottom drawer over it
+// (Google-Maps-style sheet): PEEK (handle + "Venue · Layout ▾ / 760 m loop · PB"),
+// HALF (the list) and FULL (the list, scrolling). Drag the handle or tap it to cycle;
+// the last state is remembered. EDIT LINES turns the drawer into the line-editor panel —
+// the existing gate editor (14-maps-gates: tap sheet, drag handles, rotate / width / move /
+// flip / delete sheet) does the work; only while editing does a map tap place a line.
+// Landscape: the drawer is a left side panel (PEEK = just its header).
+// ONE Leaflet map (the existing `map`); invalidateSize on tab show and on every snap.
+// var, not let/const: earlier files call into here while the page script is still loading
+// (refreshTrackSel → mtRefresh), and a let would be in its temporal dead zone then
+var MT_PEEK=88;
+var MT_SNAPS=["peek","half","full"];
+var mtState=(()=>{ try{ const s=localStorage.getItem("rl_mtSnap"); return MT_SNAPS.includes(s)?s:"peek"; }catch(_){ return "peek"; } })();
+var mtEditing=false, mtListDirty=true, mtOthersLayer=null, _mtGateTapAt=0, _mtSuppressClick=false, _mtRaf=0;
+
+function mtEl(id){ return document.getElementById(id); }
+function mtTabOn(){ const t=mtEl("tab-map"); return !!(t && t.classList.contains("act")); }
+function mtLandscape(){ try{ return matchMedia("(orientation: landscape)").matches; }catch(_){ return false; } }
+function mtTabH(){ const t=mtEl("tab-map"); return t?t.clientHeight:0; }
+// the height each snap state stands for, in the current tab size
+function mtSnapH(s){
+ const H=mtTabH();
+ if(s==="peek" || H<=MT_PEEK) return MT_PEEK;
+ if(mtLandscape()) return H;                      // side panel: open = full height
+ if(s==="half") return Math.max(MT_PEEK+60, Math.round(H*0.45));
+ return Math.max(MT_PEEK, H-56);                  // FULL leaves a strip of map showing
+}
+function mtApply(animate){
+ const d=mtEl("mtDrawer"); if(!d) return;
+ if(animate===false){ d.classList.add("dragging"); }
+ d.style.height=mtSnapH(mtState)+"px";
+ d.dataset.snap=mtState;
+ const h=mtEl("mtHandle"); if(h) h.setAttribute("aria-expanded", mtState==="peek"?"false":"true");
+ if(animate===false){ void d.offsetHeight; d.classList.remove("dragging"); }
+ mtPeekRender();
+ if(mtState!=="peek" && !mtEditing && mtListDirty) mtRenderList();
+ mtTipPlace();
+ // the map under the drawer keeps its full size; Leaflet still needs telling the tab moved
+ setTimeout(()=>{ if(map && mtTabOn()) map.invalidateSize({pan:false}); }, animate===false?0:200);
+}
+function mtSnap(s, opts){
+ if(!MT_SNAPS.includes(s)) return;
+ if(mtLandscape() && s==="half") s="full";
+ mtState=s;
+ try{ localStorage.setItem("rl_mtSnap", s); }catch(_){}
+ mtApply(!(opts && opts.instant));
+}
+function mtCycle(){
+ const order=mtLandscape()?["peek","full"]:MT_SNAPS;
+ const i=order.indexOf(mtLandscape()&&mtState==="half"?"full":mtState);
+ mtSnap(order[(i+1)%order.length]);
+}
+
+// ---- the peek row: what you're on, its shape, its PB ----
+function mtPeekRender(){
+ const el=mtEl("mtPeek"); if(!el) return;
+ const t=tr(); if(!t){ el.textContent=""; return; }
+ const mem=(db.venues||{})[t.id]||{};
+ const label=(typeof currentLayoutLabel==="function"?currentLayoutLabel():"")||t.name;
+ const shape=typeof layoutShapeWord==="function"?layoutShapeWord(t):(t.mode==="stage"?"Course":"Loop");
+ const sub=[shape, mem.pb?"PB "+fmt(mem.pb.time):"no PB yet"];
+ const open=mtState!=="peek", land=mtLandscape();   // side panel opens downwards, bottom sheet upwards
+ const chev=(open!==land)?"▾":"▴";
+ el.innerHTML=`<div class="mt-pk1"><span class="mt-pkname">${esc(label)}</span><span class="mt-chev" aria-hidden="true">${chev}</span></div>
+  <div class="mt-pk2">${esc(sub.join(" · "))}</div>`;
+}
+
+// ---- the list (HALF / FULL): venues → layouts with every per-layout action ----
+function mtRenderList(){
+ mtListDirty=false;
+ if(typeof renderTracksView==="function") renderTracksView();
+}
+function mtShowList(){
+ if(!mtTabOn() && typeof showTab==="function"){ showTab("map"); }
+ if(mtEditing) mtEditDone({keepSnap:true});
+ if(mtState==="peek") mtSnap("half"); else mtRenderList();
+}
+// anything about the layouts changed (select, rename, new, delete, town lookup)
+function mtRefresh(){
+ // refreshTrackSel runs while the page script is still loading; layout helpers further down
+ // (25-layouts consts) aren't initialised yet then — the tab is rendered on show anyway
+ if(!mtEl("mtDrawer") || typeof MT_ROLE==="undefined") return;
+ try{ mtRefreshNow(); }catch(e){ if(document.readyState==="complete") console.warn("map tab refresh", e); }
+}
+function mtRefreshNow(){
+ mtPeekRender();
+ if(mtTabOn() && mtState!=="peek" && !mtEditing) mtRenderList(); else mtListDirty=true;
+ mtDrawOthers();
+ if(mtEditing) mtEditRender();
+}
+function mtSelectLayout(id){
+ if(typeof pickLayout==="function") pickLayout(id); else selectTrack(id);
+ mtTipHide();
+ mtSnap("peek");
+ setTimeout(()=>mtFitLayout(true), 220);   // after the drawer has dropped, fit the space it left
+}
+function mtDeleteLayout(id){
+ const t=db.tracks.find(x=>x.id===id); if(!t) return;
+ if(db.tracks.length<2){ alert("Can't delete the last layout."); return; }
+ const s=typeof activeSession==="function"?activeSession():null;
+ if(s && s.trackId===id){ alert("END the current session first — it is timing on this layout."); return; }
+ const n=db.sessions.filter(x=>x.trackId===id && !x.imported).length;
+ const name=(typeof layoutLabel==="function"&&t.venueId&&layoutLabel(t))||t.name;
+ if(!confirm(`Delete the layout “${name}” and its lines?${n?`\n\nIts ${n} session${n===1?"":"s"} stay in Sessions.`:""}`)) return;
+ db.tracks=db.tracks.filter(x=>x.id!==id);
+ if(settings.groupCourseTrackId===id){ delete settings.groupCourseTrackId; delete settings.groupCourseRev; saveSettings(); }
+ if(db.active===id){
+  const next=db.tracks.slice().sort((a,b)=>(typeof layoutLastUsed==="function"?layoutLastUsed(b)-layoutLastUsed(a):0))[0];
+  selectTrack(next.id);
+ } else { saveDb(); refreshTrackSel(); }
+ mtRenderList();
+}
+async function mtSetGroupCourse(id){
+ if(id!==db.active){
+  const s=typeof activeSession==="function"?activeSession():null;
+  if(s){ alert("END the current session first — then set the group course."); return; }
+  selectTrack(id);
+ }
+ if(typeof groupSetCourse==="function" && await groupSetCourse()) mtRenderList();
+}
+
+// ---- the map: fit the layout into the part the drawer leaves visible ----
+function mtCover(){
+ const d=mtEl("mtDrawer"); if(!d) return {x:0,y:0};
+ if(mtLandscape()) return {x:mtState==="peek"?0:d.offsetWidth, y:0};
+ return {x:0, y:d.offsetHeight};
+}
+function mtLayoutPts(t){
+ t=t||tr(); if(!t) return [];
+ return (t.outline||[]).concat((t.gates||[]).map(g=>[g.la,g.lo])).filter(p=>p&&isFinite(p[0])&&isFinite(p[1]));
+}
+function mtFitLayout(user){
+ if(!map) return false;
+ if(user && followMe){ followMe=false; if(typeof updateMeBtn==="function") updateMeBtn(); }
+ const pts=mtLayoutPts(), c=mtCover();
+ try{
+  // a zoom still animating would swallow this one (Leaflet ignores setView mid-zoom) — retry after it
+  if(map._animatingZoom){ setTimeout(()=>mtFitLayout(), 300); return false; }
+  map.stop();
+  if(pts.length>=2){
+   map.fitBounds(pts,{paddingTopLeft:[24+c.x, 24], paddingBottomRight:[24, 24+c.y], maxZoom:20, animate:false});
+   return true;
+  }
+  const p=pts[0]||((st && st.la && st.f>=3)?[st.la,st.lo]:null);
+  if(p){ map.setView(mtVisCenter(p, DEFAULT_ZOOM), Math.max(map.getZoom(), DEFAULT_ZOOM), {animate:false}); return true; }
+ }catch(_){}
+ return false;
+}
+// the map centre that puts `pos` in the middle of the map the drawer leaves visible
+function mtVisCenter(pos, zoom){
+ if(!map || !mtTabOn()) return pos;
+ try{
+  const z=zoom!=null?Math.max(map.getZoom(), zoom):map.getZoom();
+  const c=mtCover();
+  const pt=map.project(L.latLng(pos[0]!=null?pos[0]:pos.lat, pos[1]!=null?pos[1]:pos.lng), z);
+  const ll=map.unproject(pt.add([-c.x/2, c.y/2]), z);
+  return [ll.lat, ll.lng];
+ }catch(_){ return pos; }
+}
+// the venue's OTHER layouts, faint and not tappable, under the selected one's lines
+function mtDrawOthers(){
+ if(!map || typeof L==="undefined") return;
+ if(!map.getPane("mtOthers")){ const p=map.createPane("mtOthers"); p.style.zIndex=390; p.style.pointerEvents="none"; }
+ if(mtOthersLayer){ map.removeLayer(mtOthersLayer); mtOthersLayer=null; }
+ const t=tr(); let others=[];
+ try{ const v=typeof venueOf==="function"?venueOf(t):null; others=v?layoutsAt(v.id).filter(x=>x.id!==t.id):[]; }catch(_){}
+ const ls=[];
+ for(const o of others){
+  if(o.outline && o.outline.length>1) ls.push(L.polyline(o.outline,{pane:"mtOthers", color:"#fff", weight:3, opacity:.4, dashArray:"2 8", interactive:false}));
+  for(const g of (o.gates||[])){
+   try{ const [p1,p2]=gateEndpoints(g); ls.push(L.polyline([p1,p2],{pane:"mtOthers", color:gateColor(g), weight:4, opacity:.4, interactive:false})); }catch(_){}
+  }
+ }
+ mtOthersLayer=L.layerGroup(ls).addTo(map);
+ mtOthersLayer._mtCount=others.length;
+}
+
+// ---- taps: only while editing does a tap place a line; otherwise a line shows its name ----
+function gateTap(id){
+ _mtGateTapAt=Date.now();
+ if(mtEditing){ openEditGate(id); return; }
+ const g=gates().find(x=>x.id===id); if(!g) return;
+ mtTipShow(g);
+}
+// → true = handled here (no placement sheet)
+function mtMapTap(e){
+ if(Date.now()-_mtGateTapAt<400) return true;   // that tap was on a line (Leaflet bubbles it on)
+ if(mtEditing) return false;
+ mtTipHide();
+ return true;
+}
+var MT_ROLE={startfinish:"Start / finish", start:"Start", finish:"Finish", split:"Split"};
+function mtTipShow(g){
+ const el=mtEl("mtTip"); if(!el) return;
+ el.dataset.gate=g.id;
+ el.innerHTML=`<span class="mt-tipsw" style="background:${gateColor(g)}"></span>
+  <span class="mt-tiptx"><b>${esc(g.name||g.code||"Line")}</b><span class="mt-tipsub">${MT_ROLE[g.role]||"Line"} · ${Math.round(mOrFt(g.width||GATE_DEFAULT_WIDTH))} ${ftOrMLabel()} wide</span></span>
+  <button class="minib" onclick="mtEditFromTip()">EDIT</button>`;
+ el.hidden=false;
+ mtTipPlace();
+}
+function mtTipHide(){
+ const el=mtEl("mtTip"); if(!el) return;
+ delete el.dataset.gate;
+ el.hidden=true; el.innerHTML="";
+}
+// editing is said ONCE, by the drawer panel (title + DONE + one line); the map only gets a
+// thin amber frame (body.mt-editing, fix-m1-maptab.css) — no banner over the map
+function mtBanner(){
+ const el=mtEl("mtTip"); if(!el || el.dataset.gate) return;
+ el.hidden=true; el.innerHTML="";
+}
+function mtTipPlace(){
+ const el=mtEl("mtTip"), d=mtEl("mtDrawer"); if(!el || !d) return;
+ el.style.left=(mtLandscape()?d.offsetWidth+10:10)+"px";
+}
+function mtEditFromTip(){
+ const id=(mtEl("mtTip")||{}).dataset&&mtEl("mtTip").dataset.gate;
+ mtEditStart();
+ if(id) openEditGate(id);
+}
+
+// ---- EDIT LINES: the drawer becomes the editor panel, the map stays above it ----
+function mtEditStart(){
+ mtEditing=true;
+ document.body.classList.add("mt-editing");
+ const l=mtEl("tracksHome"), e=mtEl("mtEdit");
+ if(l) l.hidden=true; if(e) e.hidden=false;
+ mtEditRender();
+ mtBanner();
+ if(mtState!=="half" || mtLandscape()) mtSnap(mtLandscape()?"full":"half"); else mtApply();
+ setTimeout(()=>{ if(map){ map.invalidateSize({pan:false}); mtFitLayout(); } }, 220);
+}
+function mtEditDone(opts){
+ if(typeof walking!=="undefined" && walking) toggleWalk();   // the walk button lives in this panel — save it, don't strand it
+ mtEditing=false;
+ document.body.classList.remove("mt-editing");
+ if(document.getElementById("sheet").classList.contains("up")) hideSheet(); else { hideSheetNow(); }
+ const l=mtEl("tracksHome"), e=mtEl("mtEdit");
+ if(l) l.hidden=false; if(e) e.hidden=true;
+ mtTipHide();
+ mtListDirty=true;
+ if(!(opts && opts.keepSnap)) mtSnap("peek"); else mtApply();
+ if(!(opts && opts.keepSnap)) setTimeout(()=>mtFitLayout(), 220);
+}
+function mtEditRender(){
+ const t=tr(); if(!t) return;
+ const n=mtEl("mtEditName");
+ if(n) n.textContent="Editing lines · "+((typeof layoutLabel==="function"&&t.venueId&&layoutLabel(t))||t.name);
+ const el=mtEl("mtEditLines");
+ if(el){
+  const gs=gates().slice().sort((a,b)=>({startfinish:0,start:0,split:1,finish:2}[a.role]-({startfinish:0,start:0,split:1,finish:2}[b.role])));
+  el.innerHTML=gs.length?gs.map(g=>`<button class="b mt-line" onclick="mtEditGate('${esc(g.id)}')">
+    <span class="mt-tipsw" style="background:${gateColor(g)}"></span><span class="mt-lnm">${esc(g.name||g.code)}</span>
+    <span class="mt-lsub">${MT_ROLE[g.role]||""} · ${Math.round(mOrFt(g.width||GATE_DEFAULT_WIDTH))} ${ftOrMLabel()}${g.dir!=null?" · one-way":""}</span><span class="mt-lgo" aria-hidden="true">›</span></button>`).join("")
+   :`<div class="mt-none">No lines yet — tap the map where the ${t.mode==="stage"?"start":"start / finish"} line is.</div>`;
+ }
+ const a=mtEl("mtAutoBtn"); if(a) a.hidden=!(t.outline && t.outline.length>=10);
+}
+function mtEditGate(id){
+ const g=gates().find(x=>x.id===id); if(!g) return;
+ openEditGate(id);
+}
+// called at the end of every redrawMarks (14): lines changed → refresh the panel, once a frame
+function mtAfterMarks(){
+ if(!mtEditing || _mtRaf) return;
+ _mtRaf=requestAnimationFrame(()=>{ _mtRaf=0; mtEditRender(); });
+}
+
+// ---- tab show ----
+function mtOnShow(){
+ if(typeof initMap==="function") initMap();
+ mtApply(false);
+ mtDrawOthers();
+ if(mtEditing) mtBanner();
+ setTimeout(()=>{ if(!map || !mtTabOn()) return; map.invalidateSize({pan:false}); mtFitLayout(); }, 120);
+}
+
+// ---- the handle: drag (touch + mouse via pointer events) or tap to cycle ----
+(function mtWire(){
+ const h=mtEl("mtHandle"), d=mtEl("mtDrawer"); if(!h || !d) return;
+ let drag=null;
+ h.addEventListener("pointerdown",e=>{
+  if(e.button>0) return;
+  drag={y0:e.clientY, h0:d.offsetHeight, lastY:e.clientY, lastT:performance.now(), v:0, moved:false};
+  try{ h.setPointerCapture(e.pointerId); }catch(_){}
+ });
+ h.addEventListener("pointermove",e=>{
+  if(!drag) return;
+  const dy=e.clientY-drag.y0;
+  if(!drag.moved && Math.abs(dy)<6) return;
+  if(!drag.moved){ drag.moved=true; d.classList.add("dragging"); }
+  const now=performance.now(), dt=Math.max(1, now-drag.lastT);
+  drag.v=0.7*((e.clientY-drag.lastY)/dt)+0.3*drag.v;   // px/ms, + = downward
+  drag.lastY=e.clientY; drag.lastT=now;
+  const sg=mtLandscape()?-1:1;   // portrait: drag UP to open; landscape side panel: pull DOWN
+  const hh=Math.max(MT_PEEK, Math.min(mtSnapH("full"), drag.h0-sg*dy));
+  d.style.height=hh+"px";
+  e.preventDefault();
+ });
+ const end=(e, cancelled)=>{
+  if(!drag) return;
+  const dr=drag; drag=null;
+  try{ h.releasePointerCapture(e.pointerId); }catch(_){}
+  if(!dr.moved) return;            // a tap → the click handler cycles
+  _mtSuppressClick=true; setTimeout(()=>{ _mtSuppressClick=false; }, 400);
+  d.classList.remove("dragging");
+  // where it would come to rest with its speed, then the nearest snap
+  if(performance.now()-dr.lastT>90) dr.v=0;   // held still before letting go: no fling
+  const cur=d.offsetHeight, aim=cancelled?cur:cur-(mtLandscape()?-1:1)*dr.v*120;
+  const opts=(mtLandscape()?["peek","full"]:MT_SNAPS).map(s=>({s, h:mtSnapH(s)}));
+  opts.sort((a,b)=>Math.abs(a.h-aim)-Math.abs(b.h-aim));
+  mtSnap(opts[0].s);
+ };
+ h.addEventListener("pointerup",e=>end(e,false));
+ h.addEventListener("pointercancel",e=>end(e,true));
+ h.addEventListener("click",()=>{ if(_mtSuppressClick){ _mtSuppressClick=false; return; } mtCycle(); });
+ h.addEventListener("keydown",e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); mtCycle(); } });
+ // the nav's MAP button (02 switches the tab and inits the map first)
+ const navB=document.querySelector('nav button[data-t="map"]');
+ if(navB) navB.addEventListener("click",()=>mtOnShow());
+ document.querySelectorAll('nav button').forEach(b=>{ if(b.dataset.t!=="map") b.addEventListener("click",()=>{ const tp=mtEl("mtTip"); if(tp && !mtEditing){ tp.hidden=true; } }); });
+ let rz=null;
+ window.addEventListener("resize",()=>{ clearTimeout(rz); rz=setTimeout(()=>{ if(mtLandscape() && mtState==="half") mtState="full"; if(mtTabOn()){ mtApply(false); } }, 80); });
+ mtPeekRender();
+ d.style.height=MT_PEEK+"px";
+})();
 
 </script></body></html>
