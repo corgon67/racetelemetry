@@ -4947,6 +4947,7 @@ async function wireUpDevice(dev){
  // status is in: until then `st` still describes the logger as it was before
  // (after a tab reload it is empty, and a v2 logger got sent v1 commands)
  lastLineSig=null; connSyncPending=true;
+ gpsAidNewConnection();            // 35-gps-aid: help a cold GPS once per connection
 }
 // Auto-reconnect to a logger already paired with THIS page — no picker, no tap.
 // Requires HTTPS, a prior manual CONNECT (the browser remembers the grant), the
@@ -5157,6 +5158,7 @@ function handleLine(line){
  if(line.startsWith("#NAMED")){ if(typeof onLoggerNamed==="function") onLoggerNamed(line.slice(6).trim()); return; }
  if(line.startsWith("#ERR name")){ if(typeof onLoggerNamed==="function") onLoggerNamed(null, line.slice(5).trim()); return; }
  if(line.startsWith("#LEVELED")){ vibe([60]); document.getElementById("msg").textContent="G-sensor re-leveled"; return; }
+ if(line.startsWith("#AID")||line.startsWith("#ERR aid")){ gpsAidReply(line); return; }   // 35-gps-aid
  if(line.startsWith("#ERR")){
   if(xferAction==="analyze-session" && (xferQueue.length||xferParts.length)){
    // one file of a multi-file session failed (a freshly-restarted log can
@@ -5409,6 +5411,7 @@ function onStatus(s){
   connSyncPending=false;
   if(activeSession()){ syncGate(); requestBackfill(); }
  }
+ gpsAidCheck(s);   // 35-gps-aid: phone-assisted start for a logger with no fix
  healGate(s);
  render();
 }
@@ -6109,7 +6112,8 @@ function render(){
  // satellites · accuracy · GPS fix rate · BLE link rate · connection interval — small, live
  const perf=document.getElementById("dsPerf");
  if(perf){ const live=!!(rxChar||demo) && st && st.ms!=null;
-  const t=live?[st.s!=null?`${st.s} sats`:"", st.ha!=null?`±${st.ha.toFixed(0)} m`:"",
+  const trk=live?gpsTrackingText(st):"";   // no fix yet but satellites heard (fw 3 build 5): say so, not "0 sats · ±99 m"
+  const t=live?[trk||(st.s!=null?`${st.s} sats`:""), !trk&&st.ha!=null?`±${st.ha.toFixed(0)} m`:"",
    st.gr!=null?`GPS ${st.gr}/s`:`fix ${(fixTimes.length/3).toFixed(1)}/s`,
    `link ${(pktTimes.length/3).toFixed(1)}/s`, st.ci?`${st.ci} ms`:""].filter(Boolean).join(" · "):"";
   if(perf._t!==t){ perf._t=t; perf.textContent=t; perf.style.display=t?"":"none"; } }
@@ -6763,7 +6767,7 @@ function openSettings(){
   <button class="b" style="margin-top:6px" onclick="resetColors()">RESET COLOURS</button>
   ${typeof runSelfTest==="function"?`<button class="b" id="selfTestBtn" style="margin-top:6px" onclick="runSelfTest()">RUN SELF-TEST</button>
   ${note("about 20 s: demo days, imports, exports and the board through a sealed copy of the app — your data isn't touched")}`:""}`;
- html+=`<div class="muted" style="text-align:center;margin:10px 0">app build 2026-11-27 17:25 · pit board${st&&st.fw?" · logger firmware v"+st.fw:""}</div>`;
+ html+=`<div class="muted" style="text-align:center;margin:10px 0">app build 2026-11-27 19:37 · pit board${st&&st.fw?" · logger firmware v"+st.fw:""}</div>`;
  document.getElementById("sheetbtns").innerHTML=html;
  // 27-data "Data & storage": into the regrouped sheet's #dataSettings if it has one,
  // else appended under ADVANCED (fallback until the settings regroup lands)
@@ -8993,7 +8997,8 @@ function openLinkSheet(){
   // the rate in plain words — the raw "/s" figure lives in Details (a burst read "777.7/s")
   const hz=st.gr!=null?+st.gr:fixTimes.length/3;
   const feel=hz>=5?"smooth":hz>=1?"steady":"patchy";
-  kv.push(["GPS", st.f>=3?`<b>${st.s}</b> satellites${st.ha!=null?` · ±${(+st.ha).toFixed(0)} m`:""} · ${feel}`:`no fix yet (${st.s??0} satellites)`]);
+  kv.push(["GPS", st.f>=3?`<b>${st.s}</b> satellites${st.ha!=null?` · ±${(+st.ha).toFixed(0)} m`:""} · ${feel}`
+   :st.st>0?`no fix yet · hearing <b>${st.st}</b> satellite${st.st===1?"":"s"}${st.cn?` (best ${st.cn} dB)`:""} — needs open sky`:`no fix yet (${st.s??0} satellites)`]);
  }
  const mins=loggerMinutesLeft();
  if(connected && mins!=null) kv.push(["Memory", `about <b>${Math.round(mins)} min</b> of driving left${!activeSession()?"":phoneCaughtUp()?" · this phone has everything":" · this phone is still catching up"}`]);
@@ -9013,6 +9018,8 @@ function openLinkSheet(){
   ${conMsg?`<div class="muted" style="margin-bottom:10px">${esc(conMsg)}</div>`:""}
   ${fixes.length?`<div class="l" style="margin-bottom:4px">What to check</div><ol class="fixlist">${fixes.map(f=>`<li>${esc(f)}</li>`).join("")}</ol>`:""}
   ${kv.length?`<div class="kv">${kv.map(([k,v])=>`<span class="k">${k}</span><span>${v}</span>`).join("")}</div>`:""}
+  ${(connected||demo)&&typeof gpsAidNote==="function"?gpsAidNote():""}
+  ${(connected||demo)&&st&&st.rr==="wdt"?`<div class="sh-note" id="ccWdt">The logger froze and restarted itself (watchdog) since it was switched on — it is recording again. If this keeps happening, tell the developer.</div>`:""}
   ${connected&&typeof fwUpdateBlock==="function"?fwUpdateBlock():""}
   ${connected&&st&&st.sd===0?(st.fw>=3&&(st.fb||0)>=3?`<div class="card cc-repair"><div class="l">The logger's memory can't be read — it is NOT recording</div>
      <div class="sh-note">Repairing formats it: every log on the logger is erased (they can't be read now anyway). Takes a second.</div>
@@ -10036,7 +10043,8 @@ function startDemoDay(kind, opt){
  lastConMsg="";
  const D={kind, legs, li:0, s:0, v:0, stopLeft:8, t:0, hd:0, prevHd:null, rate:2,
   gate:null, cool:0, lap:{inside:false,minD:1e9,minT:0,active:false,start:0,armAt:0,times:[]},
-  log:[], hires:true, asleepUntil:0, rec:true, fw:opt.fw||1, line:null, fin:null, prev:null, still:0};
+  log:[], hires:true, asleepUntil:0, rec:true, fw:opt.fw||1, line:null, fin:null, prev:null, still:0,
+  fb:opt.fb, noFix:opt.noFix||0, aids:[]};   // fb 5+: GPS health (st/cn) + "aid"; noFix: seconds before the first fix
  const toLL=(x,y)=>metersToLL(LAT0,LON0,x,y);
  const posAt=(leg,s)=>{
   let i=1; while(i<leg.cum.length-1 && leg.cum[i]<s) i++;
@@ -10122,7 +10130,8 @@ function startDemoDay(kind, opt){
   if(D.woke){ D.woke=false; lastGoodLa=null; requestBackfill(); }
   if(D.hires) handleLine("#T "+gRec(ms,la,lo,D.v,rec.ay,rec.dl));
   const L=D.lap, b=L.times.length?Math.min.apply(null,L.times):0;
-  onStatus({f:3,s:17,v:D.v,r:D.rec?1:0,sd:1,im:1,g:D.gate?1:0,a:L.active?1:0,
+  const fx=D.t>=D.noFix, hl=D.fb>=5;   // a cold logger: no fix yet, a few satellites heard
+  onStatus({f:fx?3:0,s:fx?17:0,st:hl?(fx?22:3):undefined,cn:hl?(fx?44:27):undefined,fb:D.fb,v:D.v,r:D.rec?1:0,sd:1,im:1,g:D.gate?1:0,a:L.active?1:0,
    c:L.active?(ms-L.start)/1000:0,b,n:L.times.length,l:L.times.slice(-8),
    fn:"LOG0042.BIN",rw:Math.round(D.t*60),la,lo,hd:p.hd,ay:rec.ay,ha:1.5,
    gla:D.gate?D.gate[0]:0,glo:D.gate?D.gate[1]:0,ms, fw:D.fw>=2?D.fw:undefined, md:D.fin?1:0,
@@ -10135,6 +10144,8 @@ function startDemoDay(kind, opt){
   else if(c.startsWith("hires")) D.hires=c.endsWith("1");
   else if(c==="blink"){ if(D.fw>=3) setTimeout(()=>{ if(demo===D) handleLine("#BLINK"); },50); }      // fw 3: identify
   else if(c.startsWith("name ")){ if(D.fw>=3) setTimeout(()=>{ if(demo===D) handleLine("#NAMED power-cycle to apply"); },50); }
+  else if(c.startsWith("aid ")){ D.aids.push(c); if(D.fb>=5) setTimeout(()=>{ if(demo!==D) return;
+    if(D.t>=D.noFix) handleLine("#AID skipped fix"); else { handleLine("#AID ok"); D.noFix=Math.min(D.noFix, D.t+3); } },50); }   // fw 3 build 5
   else if(c.startsWith("cooldown")) D.cool=parseFloat(c.split(" ")[1])||0;
   else if(c.startsWith("line ")||c.startsWith("fin ")){
    const a=c.split(" ")[1].split(",").map(Number), fin=c.startsWith("fin");
@@ -10171,6 +10182,7 @@ function startDemoDay(kind, opt){
   else if(c.startsWith("get")) alert("Demo mode has no real log files.");
  };
  demo=D;
+ gpsAidNewConnection();   // a demo logger is a fresh connection too (35-gps-aid)
  D.iv=setInterval(()=>D.step(0.1*D.rate),100);
  requestWakeLock();
  updateConnectUI(); updateLinkPill();
@@ -13299,7 +13311,7 @@ function stClose(){ const el=document.getElementById("stOverlay"); if(el) el.rem
 function stReportText(){
  const r=stLast; if(!r) return "";
  const lines=[`RaceLogger self-test — ${r.failed?r.failed+" of "+r.rows.length+" FAILED":"all "+r.rows.length+" passed"} in ${r.secs.toFixed(1)} s`,
-  `app build 2026-11-27 17:25`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
+  `app build 2026-11-27 19:37`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
   `browser: ${navigator.userAgent}`, `when: ${new Date(r.at).toISOString()}`, ""];
  for(const x of r.rows) lines.push(`${x.ok?"PASS":"FAIL"}  ${x.name}${x.ms?" ("+(x.ms/1000).toFixed(1)+" s)":""} — ${x.why}`);
  return lines.join("\n");
@@ -13357,8 +13369,12 @@ function dsChipLogger(){
 function dsChipGps(){
  if(!dsLive()) return {lv:"unk", sub:"unknown · no link", fix:"link"};
  const sats=(pg.watch==null && st.s!=null)?+st.s:null, ha=st.ha!=null?+st.ha:null;
- if(!(st.f>=3)) return {lv:"bad", sub:"no fix"+(sats!=null?` · ${sats} sats`:""), fix:"link",
-  why:"no GPS fix yet — the logger needs open sky"};
+ if(!(st.f>=3)){
+  // fw 3 build 5 reports satellites HEARD (st): "tracking 3 · needs sky" = it is listening, the sky is the problem
+  const trk=pg.watch==null?gpsTrackingText(st):"";
+  return {lv:"bad", sub:trk||("no fix"+(sats!=null?` · ${sats} sats`:"")), fix:"link",
+   why:trk?`no GPS fix yet — the logger hears ${st.st} satellite${st.st===1?"":"s"} but needs open sky`:"no GPS fix yet — the logger needs open sky"};
+ }
  const facts=[sats!=null?sats+" sats":null, ha!=null?"±"+Math.round(ha)+" m":null].filter(Boolean).join(" ")||"fix";
  if(ha!=null && ha>25) return {lv:"bad", sub:"too rough · "+facts, fix:"link", why:"GPS too rough to time on — needs open sky"};
  if((ha!=null && ha>5) || (sats!=null && sats<6)) return {lv:"warn", sub:"weak · "+facts, fix:"link"};
@@ -14778,5 +14794,92 @@ function mtOnShow(){
  mtPeekRender();
  d.style.height=MT_PEEK+"px";
 })();
+
+// ---------------- phone-assisted GPS start + GPS health (fw 3 build 5) ----------------
+// A logger whose GPS module lost its backup (no almanac, no time, no idea where it is)
+// blind-searches the whole sky — indoors on the bench that took 34 minutes. The phone
+// knows the time and roughly where it is, so on (re)connect, when the logger reports no
+// fix, we hand it both once:  "aid <unixMs>,<lat>,<lon>,<accM>[,<altM>]"
+// -> the logger feeds UBX-MGA-INI-TIME_UTC + POS_LLH to the module and replies "#AID ok"
+// (or "#AID skipped fix" if it got a fix meanwhile).
+// Position source, never a permission prompt (this can fire while driving):
+//  1. the phone's location, ONLY if this site already has the location permission
+//     (phone-GPS mode asked for it), using a cached fix when there is one;
+//  2. otherwise the last logger fix this phone saw (saved below);
+//  3. otherwise the current track's start line.
+const GPS_AID_LASTFIX="rl_lastfix";
+let gpsAid={conn:0, done:0, busy:false, msg:"", src:""};
+function gpsAidNewConnection(){ gpsAid.conn++; gpsAid.busy=false; gpsAid.msg=""; }   // 10-ble wireUpDevice / demo start
+function gpsAidCapable(s){ return !!s && s.fw>=3 && (s.fb||0)>=5; }
+// remember where the logger was (throttled): the fallback position for the next cold start
+let gpsAidSavedAt=0;
+function gpsAidRemember(s){
+ if(demo || !(s.f>=3) || s.la==null || pg.watch!=null) return;   // a demo day is not where the logger is
+ const now=Date.now(); if(now-gpsAidSavedAt<60000) return;
+ gpsAidSavedAt=now;
+ lsSet(GPS_AID_LASTFIX, JSON.stringify({la:+(+s.la).toFixed(5), lo:+(+s.lo).toFixed(5), at:now}));
+}
+function gpsAidFallback(){
+ try{
+  const f=JSON.parse(localStorage.getItem(GPS_AID_LASTFIX)||"null");
+  if(f && f.la!=null && f.lo!=null){
+   const age=Date.now()-(f.at||0);
+   if(age<30*86400000) return {la:f.la, lo:f.lo, acc:age<12*3600000?2000:100000, src:"last"};
+  }
+ }catch(_){}
+ try{ const g=gate("startfinish"); if(g && g.la && g.lo) return {la:g.la, lo:g.lo, acc:5000, src:"track"}; }catch(_){}
+ return null;
+}
+// the phone's position without ever prompting: only when permission is already granted
+async function gpsAidPhonePos(){
+ if(typeof demo!=="undefined" && demo && demo.aidPhone) return demo.aidPhone;   // tests: a fake phone position
+ if(!navigator.geolocation || !navigator.permissions || !navigator.permissions.query) return null;
+ let state="";
+ try{ state=(await navigator.permissions.query({name:"geolocation"})).state; }catch(_){ return null; }
+ if(state!=="granted") return null;
+ return await new Promise(res=>{
+  try{
+   navigator.geolocation.getCurrentPosition(p=>{
+    const c=p.coords;
+    res({la:c.latitude, lo:c.longitude, acc:c.accuracy||100, alt:(c.altitude!=null&&isFinite(c.altitude))?c.altitude:null, src:"phone"});
+   }, ()=>res(null), {enableHighAccuracy:false, maximumAge:30*60000, timeout:8000});
+  }catch(_){ res(null); }
+  setTimeout(()=>res(null), 9000);
+ });
+}
+// called from onStatus (11-status) for every logger status
+function gpsAidCheck(s){
+ if(!(rxChar||demo) || pg.watch!=null) return;
+ if(s.f>=3) gpsAidRemember(s);
+ if(gpsAid.done===gpsAid.conn || gpsAid.busy || s.ms==null) return;
+ if(!gpsAidCapable(s) || s.f>=3){ gpsAid.done=gpsAid.conn; return; }   // has a fix (or can't take help): nothing to do this connection
+ gpsAid.busy=true;
+ const conn=gpsAid.conn;
+ gpsAidPhonePos().then(p=>{
+  if(conn!==gpsAid.conn) return;                        // reconnected meanwhile: that connection decides afresh
+  gpsAid.busy=false; gpsAid.done=conn;
+  p=p||gpsAidFallback();
+  if(!p || !(rxChar||demo) || (st && st.f>=3)) return;
+  gpsAid.src=p.src;
+  const acc=Math.max(100, Math.round(p.acc||100));
+  send(`aid ${Date.now()},${(+p.la).toFixed(6)},${(+p.lo).toFixed(6)},${acc}`+(p.alt!=null?`,${Math.round(p.alt)}`:""));
+ }).catch(()=>{ if(conn===gpsAid.conn){ gpsAid.busy=false; gpsAid.done=conn; } });
+}
+function gpsAidReply(line){                 // "#AID ok" / "#AID skipped fix" / "#ERR aid: …"
+ if(/^#AID ok/.test(line)) gpsAid.msg=gpsAid.src==="phone"?"GPS: helped with the phone's position"
+  :gpsAid.src==="track"?"GPS: helped with the track's position":"GPS: helped with the last known position";
+ else if(/^#AID skipped/.test(line)) gpsAid.msg="";
+ else gpsAid.msg="";
+ const sh=document.getElementById("sheet");
+ if(sh && sh.classList.contains("up") && /Connection/i.test((document.getElementById("sheettrack")||{}).textContent||"")) openLinkSheet();
+}
+function gpsAidNote(){ return gpsAid.msg?`<div class="sh-note" id="ccAid">${esc(gpsAid.msg)}</div>`:""; }
+// GPS health in words: "tracking 3 · needs sky" = the module hears satellites but not
+// enough (or not clearly enough) for a fix yet — st = satellites with signal, cn = best C/N0
+function gpsTrackingText(s){
+ s=s||st;
+ if(!s || s.f>=3 || !(s.st>0)) return "";
+ return `tracking ${s.st} · needs sky`;
+}
 
 </script></body></html>
