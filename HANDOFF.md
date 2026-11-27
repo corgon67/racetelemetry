@@ -116,6 +116,12 @@ analysis/replay client-side (same maths as the Python `analysis/racetel.py`).
 ### 4.5 BLE protocol (Nordic UART Service)
 - Phone→logger commands (newline-terminated text): `start`, `stop`, `gate <lat>,<lon>`,
   `hires 0|1`, `cooldown <s>`, `level`, `ls`, `get <name>`, `erase`.
+  Firmware v2 (Oct 2026) adds: `line <lat>,<lon>,<dir>,<width>[,1]` (directed start / start-finish
+  line; trailing `,1` = direction not learned yet, count both ways), `fin <lat>,<lon>,<dir>,<width>[,1]` (finish line = point-to-point timed ON the logger;
+  `fin 0` = back to loop), `sum <fromMs>` (summary catch-up: GPS rows only, ~5 Hz, ends
+  `#BF done sum`). `gate 0,0` now CLEARS timing (v1 armed a 15 m gate at the parked car!).
+  Status JSON adds `"fw":2` and `"md":0|1` (loop / point-to-point). The phone uses `line`/`fin`/
+  `sum` only when it sees `fw>=2`, so either firmware works with the current app.
 - Logger→phone lines:
   - `{...}` JSON **status** @ 10 Hz (fix, sats, speed, lat/lon, heading, lateral g `ay`,
     horizontal accuracy `ha`, lap state `a`/`c`/`b`/`n`/`l`, recording `r`, filename `fn`, …).
@@ -123,6 +129,8 @@ analysis/replay client-side (same maths as the Python `analysis/racetel.py`).
     live streaming. Gated by `hires 1`.
   - `#FILE name size` then raw bytes then `#END` — file transfer.
   - `#LEVELED`, `#ERR ...` — acks/errors.
+
+Status (fw 2, Oct 27 b) also carries `lx` (forward g, levelled board axes) and `fk` (free flash, KB).
 
 ### 4.6 Record / file formats (`binlog.h` ↔ phone parser must stay byte-identical)
 - File: 8-byte `RTL1` header, then a stream of records:
@@ -281,8 +289,16 @@ A lot. Grouped by system. All in `index.html` unless noted.
    authoritative file-Read tool for the tail, and (c) Node unit tests of extracted pure logic.
    If you hit "function not found" in grep on a big file, it's probably beyond the cap — trust
    the Read tool.
-8. **`localStorage` is the only persistence** and it's finite (~5–10 MB). Hi-res is big
-   (~0.5 MB/session). The eviction system exists for a reason; don't bypass it.
+8. **Two stores (since 2026-11-25).** localStorage (~5 MB) holds sessions/tracks/venues/settings
+   and the 10 Hz trails; IndexedDB "racelogger" (v2: `bin` raw .BIN copies, `hires` full-rate copy
+   per session, `hilive` 5 s batches of the live day) holds the big data. `hiStore` (02) is the only
+   way in; `loadHires` stays synchronous via a 24 MB in-memory cache, so async entry points must
+   `await ensureHiRes(s)` first (openSessionView does). Full-rate copies are shed only near the real
+   quota (`navigator.storage.estimate`, 90%); a shed copy flips the pip to PART. No IndexedDB →
+   falls back to the old `rl_hires_*` keys. Trails too (v3 `trails` store, `trailStore`): closed
+   sessions' `s.track` lives in IndexedDB and the blob keeps `trailN`/`trailBytes`/`trailAx`;
+   `hiReady`/`ensureHiRes` cover both; the live day stays in sessTrack + rl_ckpt; trails are shed
+   only after every full-rate copy.
 
 ---
 
@@ -317,6 +333,66 @@ A lot. Grouped by system. All in `index.html` unless noted.
    user) — natural once the share/leaderboard workflow proves itself at a real event.
 
 ### History of completed rounds
+
+**DONE 2026-10-26 — "Just Record", screen-off recovery, three screens, firmware v2**
+(review + plan: Claude doc "RaceLogger — Usability Review (Oct 2026)"; backup of the
+previous files in `_backup_2026-10-26/`). Deploy: upload `index.html` (+ reflash for v2).
+- **Day model / Just Record** (`dayWatch`, `startSession({auto})`, `seedFromPreRoll`): connected
+  and moving >8 m/s for 3 s starts a day by itself (no track needed); the 2.5 min before it
+  (`preRoll`, `hiPre`) is seeded in so the launch is included. MENU → FIND RUNS BY ITSELF.
+- **Run finder** (`findRuns` → `analyseMove` → `evalRun`): stops ≥8 s split the day into moves;
+  a run = standing start (rest → 12 m/s within 4 s) that corners (≥0.35 g when g data exists)
+  inside 1.5 km. Loop if it re-crosses its own launch line (else a line late in the run);
+  otherwise point-to-point (finish = last speed peak before slowing). Lines sit between samples
+  (start +2.7 m, finish −1.3 m). Runs: `s.runs[]` {key, launchMs, endMs, kind, laps, time,
+  status new|nofit|fits|confirmed|rejected, pts(only while pending)}.
+- **Between-runs card** (`renderRunCard`, `runCardSlide`, `flipRunKind`, `confirmRun`, `rejectRun`):
+  SVG of the run + inferred lines, sliders, RIGHT / IT WAS A LOOP|POINT-TO-POINT / NOT A RUN.
+  Confirm = the track (lines + outline = the run) and `reconcileFromRecording` re-times the day.
+  `scanRuns` also recognises a saved track nearby the runs fit and switches to it.
+- **The logger is the single source of truth** (the TRUTH setting is gone). Every attempt has
+  `src`: `"rec"` = re-timed from the logger's full-rate recording (final), `"dev"` = the logger's
+  own lap timer (final until the recording covers it), `"live"` = re-measured on arrival
+  (shown "provisional", replaced). `reconcileFromRecording` runs on `truthSamples()` (25 Hz `#T`
+  rows, holes filled from the 10 Hz status stream — same logger, same clock), OVERWRITES the time
+  of any entry within 3 s of a recorded lap end when the stream is full-rate (≥8 pts/s, no hole
+  >1 s), replaces gap laps (`prov`, `gapFrom/gapTo`) and adds laps the phone never saw.
+  `sessionBest`/`sessionLapCount`/debrief/PB all read that one list (stored to 3 decimals).
+  Old logs (phone-timed attempts + recording): `unifyLapsTable` writes the recording's times back;
+  `pairLaps` now pairs IN DRIVING ORDER (DP) — nearest-time pairing swapped laps of similar
+  length. The session view shows one figure per lap, no "(live x)". Exports carry `source`.
+- **Screen-off** (`deviceLapAccounting`, `noteArrival`, `onLapComplete(times,fresh,count)`): every
+  lap the logger finished is recorded (was: only the newest); stale = no voice/vibe and a
+  "While you were away" strip; laps with a stop are re-measured from the launch (v1 15 m circle
+  fires while creeping onto the grid) or dropped as pit trips; `syncGate` never resends an
+  identical line (v1 reset its counter on every reconnect) and `healGate` re-arms a logger that
+  lost its line; crossings are never tested across a >1.5 s gap; a stage run with a gap or a
+  10 s stop is cancelled (the recording recovers it).
+- **UI**: header connection pill (`updateLinkPill`, `openLinkSheet`) replaces dots + RECONNECT;
+  CONNECT/DEMO only before the first pairing (`firstRunUI`); keep-alive asked once
+  (`askKeepAlive`); paddock order (state strip + END on top, run card, Today list); driving screen
+  opens >30 km/h and closes after 6 s still (`autoDashTick`); MENU = basics + ADVANCED; LIVE tab is
+  TODAY; ACCEL tab moved to MENU → ADVANCED; gate editor has "slide along your driven line".
+- **Lap truth**: `detectLaps` drops laps spanning a >2.5 s data hole and flags laps with ≥8 s
+  stopped as `pit` (out). Start-line crossings count from 0.8 m/s when the car launches
+  (`launchingAt`).
+- **Demo days** (`startDemoDay('rallycross'|'autocross', {fw:2})`): pit → staging → launch → laps
+  → overlap → exit, with an emulated logger (v1 circle or v2 lines), `#T` stream, `bf`/`sum`
+  backfill and `demo.sleep(secs)` to simulate the screen going off. DEMO button = rallycross day.
+- **Firmware v2** (`laps.h` rewrite, `.ino`): directed line crossing with interpolated time,
+  finish line, a lap/run stopped 20 s is cancelled, same-line resends keep the count,
+  `startLog()` no longer resets laps, monotonic LOG numbers, parked = 1 GPS row/s and no IMU rows
+  (a day fits the 2 MB flash), summary catch-up. Watchdog deliberately NOT added (risk of resets
+  in the bootloader during uploads) — revisit with the board on the bench.
+- **Connection hygiene** (after an independent review): on a (re)connect the phone waits for the
+  logger's FIRST status before re-arming or backfilling (`connSyncPending`) — before that `st` is
+  stale or empty and a v2 logger got v1 commands; `syncGate` remembers what it sent this connection
+  (`lastLineSig`) and resends after a learned direction or any line edit; v1 is only sent a gate
+  when it doesn't already have that point. An auto-started day that finds no run in 30 min (a road
+  drive) is dropped (`abandonDay`); venues are created when a run is confirmed, not when a day
+  starts. The day's trail is checkpointed every 2 min to its own key `rl_ckpt_<id>` (3k points,
+  never evicts other data) and restored after a tab reload.
+- **Tests**: `tests/app/` runs the demo days in headless Chromium (see its README).
 
 **DONE 2026-07-12 (this pass):**
 - **Map-first session view** (§9 rebuild) — one tap on a History card = map hero + all
@@ -483,3 +559,418 @@ anaspd/anadel charts. "Profiles" = driver name in shares (full accounts = future
   checklist — bench diag numbers, session mechanics incl. backfill + paddock-crossing
   check, analysis, gates/track tools, video/GoPro/share, endurance. NEXT TRACK OUTING
   SHOULD RUN IT before any further feature work; most of rounds 4–12 is field-unproven.
+
+**DONE 2026-07-14 (round 14 — corner-store field-report fixes + coke-log forensics):**
+User drove to the corner store (Jul 12) and a "coke" stage run (Jul 14, session file
+analysed directly). Fixes, each traced to a root cause:
+- **Logger records from power-on** (`RaceLoggerXiao.ino` setup ends `if (sdOk)
+  startLog();`) — the dashcam model, properly. Root cause of "didn't record my trip
+  home" AND "file is empty": recording used to require a phone "start", so a car
+  power-cycle with the phone disconnected produced nothing.
+- **Auto-reconnect on wake**: `visibilitychange` now re-wires `bleDev`
+  (`wireUpDevice` → fallback `watchForDevice`) instead of assuming the link survived.
+- **startSession() guard**: confirm dialog when neither logger nor phone GPS is
+  attached — no more silently-empty sessions.
+- **Junk-point epidemic solved twice** (the "map showed me all over the world" bug).
+  Forensics on the coke log: 8,562 hires points, 229 junk — pre-fix GPS records
+  (la≈0.085/lo≈16.78 garbage, ay spikes to ±28 g) plus one corrupt ms (0x2FFFFFFF).
+  Clean remainder: contiguous 48.7/s, max gap 0.08 s — the pipeline is genuinely
+  healthy. (a) Ingestion gate in `onTelemetry`: G records buffered only if fix 3–6,
+  |la|≤90, |lo|≤180, |ay|<8 g, ms<0x7F000000; I records sanity-checked likewise.
+  (b) Retro filter `dropJunkPoints` (median-locality, >0.5° from session median = junk)
+  applied in `openSessionView` + `analysisLapsFor`, so already-saved sessions clean up.
+  Verified against the real coke file: 229/229 junk removed, 0 legit points touched.
+- **ONE lap table** (`unifyLapsTable`): recomputed sectors are paired to line-timed
+  attempts by time proximity (tol 2.5 s, 4 s on ≈CLOCK) and merged as S1..Sn columns
+  into the runs table; the separate "analysis" table only appears if pairing fails.
+  Footnote explains times=line, sectors=recomputed. Logic unit-tested.
+- **BIG MAP** replay-bar toggle (`toggleReplayTall`, 44vh↔76vh + invalidateSize) —
+  see more map; cards below still long-press-fold.
+Explanations owed to the user (in the reply, keep for support): start point sits a few
+feet past the line because live capture begins at the first sample AFTER the crossing
+(analysis interpolates the exact crossing — times are right); replay jitter was junk
+points + a 10 Hz-trail session, not a rate problem; his "file is empty" chain
+(disconnected start → nothing commanded recording) is now impossible.
+
+**DONE 2026-07-17 (round 15 — boot-freeze post-mortem + fleet support, 7 units):**
+- Round-14's `startLog()` in setup() BRICKED the user's board on the desk: boot-time FAT
+  writes raced the PC's USB-MSC reads of the same QSPI flash → both sides froze (looked
+  dead; double-tap-reset bootloader recovers). Auto-record now lives in loop(): starts 3 s
+  after boot ONLY if `!TinyUSBDevice.mounted()` (car chargers never enumerate; a PC does),
+  stops if a PC mounts mid-session. `autoLogOk` flag: phone "stop" sticks until "start"
+  or power-cycle. Plus dashcam ring: `deleteOldestLog()` keeps ≥96 KB free at startLog
+  and rotates on write failure — always-on recording can no longer fill the 2 MB and die.
+- Fleet (user is building 6 more units): BLE name is now derived per-unit from
+  `NRF_FICR->DEVICEID[0]` ("RaceLogger-3F2A") — identical firmware on every board, zero
+  per-unit edits (level calibration is per-boot already; nothing else is unit-specific).
+  App: `settings.lastLogger` remembered on connect and preferred by autoConnect (won't
+  grab a friend's unit at a shared event); connected unit shown as "#3F2A" in the topbar;
+  sessions stamp `s.logger`. namePrefix filters already match the suffixed names.
+  Untested on hardware: `TinyUSBDevice.mounted()` gating + FICR name (compile in Arduino
+  IDE will confirm; both are standard Adafruit nRF52 APIs).
+
+**DONE 2026-07-17 (round 16 — group-day readiness deep dive, before 7-unit mass test):**
+- **Reconnect rebuilt as a loop** (the field complaint that wouldn't die): 6 s interval
+  while disconnected+visible — retries `bleDev`, or rediscovers via `getDevices()` after
+  reload (prefers `settings.lastLogger`); 8 s `Promise.race` timeout + `gatt.disconnect()`
+  unjams Android's forever-pending `gatt.connect()`. One-shot attempts and flag-gated
+  `watchAdvertisements` were why wake/reload reconnects kept failing.
+- **SHARE TRACK links** (`shareTrack`/`importTrackBundle`, SHARE button on Tracks cards,
+  `#t=id` hash): the organiser shares ONE link; every phone imports identical
+  gates/splits/outline (merge-by-name, auto-selects). Rides /api/session with
+  `kind:"track"`, `attempts:[]` to satisfy server validation. Without this, 7 hand-placed
+  start lines diverge → sector/lap/leaderboard incoherence.
+- **Leaderboard bucket-fork fix**: lap length is measured off each driver's own line, so
+  same-venue drivers can straddle a 100 m bucket → `lbFetchMerged` reads len±1 buckets and
+  merges best-per-driver (submits stay exact). Unit-tested (merge, case-insensitive dedupe).
+- **8 MB share cap guard** (`bundleJsonFit`): hires halved until the bundle fits — long
+  sessions no longer fail SHARE LINK or leaderboard submit; times unaffected.
+- FULL-FILE `node --check` now possible (mount finally serves all ~5,300 lines) — passed.
+- Group-day runbook (told to user, not in a file): all 7 boards on CURRENT firmware
+  (unique names; old firmware cross-contaminates), friends: open site → CONNECT → pick
+  their unit → MENU DRIVER NAME → open Yoshi's track link. Known-untested: track-link
+  import + camera/GoPro at multi-phone scale.
+
+**DONE 2026-07-20 (round 17 — weekend solo field test: "2 of 10 laps"):**
+Root-cause chain: screen off → Android suspends Chrome → BLE dies + stage timing (phone-
+side!) stops → laps exist only in the logger's .BIN → recomputed laps that didn't match a
+phone attempt were HIDDEN by round-14's unifyLapsTable → user sees 2 laps and a useless
+10 Hz "MAP". Fixes:
+- **unifyLapsTable both-ways**: unmatched recomputed laps join the ONE table as ◦ rows
+  (MAP → coachJump; footnote says "N laps the phone missed, recovered from the logger");
+  works even with ZERO attempts. Unit-tested with the exact 2+8 scenario.
+- **Auto-fetch**: openSessionView pulls the .BIN automatically when connected and hires
+  is missing (`s._autoFetched` once per load) — the FETCH button is now the fallback,
+  not the flow.
+- **Wake-reconnect dead-code bug**: the round-13 wake reconnect was nested inside the
+  "still connected" branch = never ran when the link had died. Rewritten; wake-lock also
+  re-grabbed mid-session-while-disconnected, and startSession holds the lock + shows a
+  dismissable "leave the screen ON" hint. Platform truth: a browser CANNOT keep BLE
+  alive with the screen off — mitigation is wake lock + honest messaging + recovery.
+- Remaining from this report, NOT yet built: guided venue setup (map/track/gate flow is
+  still too manual — next round: a "first time here?" wizard folded into existing
+  surfaces, per the declutter rule). The 4-second phantom attempt: likely a slow-speed
+  stage crossing; recomputed-at-speed laps now dominate the table, but watch for it.
+
+**DONE 2026-07-20 (round 18 — customer-flow refinement, all four picked via ask):**
+- **60-second venue setup** (`nv*` fns, offer banner `#nvOffer` under constatus): shown
+  when driving with no saved track within 3 km (autoPickTrack miss). One question
+  (CIRCUIT / POINT-TO-POINT — jargon-free), then "park ON the line nose-forward → SET":
+  gate placed at GPS position, heading = car heading + 90 (gateEndpoints semantics
+  verified: g.heading is the LINE's bearing). Stage asks for finish too. Ends "timing is
+  armed — the session starts itself". Dismissable (settings.nvDismissed).
+- **Auto-start session** (in onStatus, pre-branch): no active session + fix + v>armSpeed
+  + crossedGate(startGate()) → startSession() + banner. In stage mode the SAME tick arms
+  checkStage, so the triggering crossing starts run 1. Loop: device gate arms via
+  syncGate → first lap recovered by recomputation.
+- **READY chip** (`updateReady` in render(), `#readyChip`): one glanceable state —
+  "READY — cross the line…" (green) or the ONE fix needed (GPS wait / no start line).
+  Hidden while a session runs, while customizing, or when disconnected (CONNECT button
+  already speaks).
+- **Paddock strip** (`showLastRun` + `#lastRun`, hooked into onLapComplete + checkStage
+  finish): "Last lap: 1:47.24 +0.31 [REVIEW]" on the live tab.
+- **Leaderboard P-rank** (lbHtml): "You're P2 — 0.80s off P1" header + own row
+  highlighted (driverName match, case-insensitive). Unit-tested.
+- Spoken lap times already existed (round ~9, `speak`/`spokenTime`, VOICE COACH in MENU,
+  default ON) — user never heard them; suspect toggled off or muted phone.
+- Full-file node --check + P-rank/heading logic tests all pass.
+- Follow-up (user: "don't shoehorn leaderboards"): session-view leaderboard card is now
+  OPT-IN — hidden by default (`#lbCard`), summoned via VENUE LEADERBOARD in the actions
+  row (`lbShowInSession`, remembered in settings.lbInSession, HIDE button reverts).
+  Boards' primary home stays the Tracks tab.
+- **First-run checklist** (`renderGettingStarted`, `#gettingStarted` card on Live tab):
+  three self-ticking steps — connect (logger/DEMO/phone GPS), driver name [SET], track
+  (friend link / auto 60-second offer / Map tab) — plus "then just drive". Ticks off
+  from real state (lastLogger, driverName, any track with gates); auto-hides forever
+  once complete (settings.gsDone) or on ✕. DOM touched only on state change (10 Hz
+  render guard). Unit-tested: fresh-user render + completion persistence.
+
+**DONE 2026-08-17 (round 19 — ARP screenshot: replay declutter + phantom-lap fixes):**
+- **Replay bar collapsed**: one calm row (PLAY / speed / BIG MAP / ⚙ VIEW / scope chip);
+  all mode+overlay buttons and the legend live behind ⚙ VIEW (`rpOptsOpen`, flex-basis
+  100% line break, container already flex-wrap). Corner-G labels now default OFF
+  (`replayShowG=false`) — they splattered the map at low zoom; brake/thr points stay ON
+  (user values them).
+- **Phantom short "laps" (4.91 s BEST, real laps "+105")**: (a) checkStage discards
+  finishes < minLapS and re-arms (false trigger: close lines/double-cross); (b)
+  renderSvRuns marks saved attempts < minLapS as SHORT, excludes them from bestAll
+  (valid = attempts+extra >= minLap). Unit-tested with the exact screenshot data.
+- **Honest footnote**: ◦-row source says "logger's recording" only when vintage is
+  hires, else "this session's saved trail" (the ARP session's ◦ laps were recomputed
+  from the 4.1 Hz phone trail — footnote had claimed the recording).
+
+**DONE 2026-08-17 (round 20 — "delete removed my real laps": render-path unification):**
+User deleted the SHORT phantom attempt → the two ◦ recovered laps vanished → looked like
+a mass delete. NOTHING was deleted: ◦ rows are DERIVED from the recording each view; the
+bug was deleteAttempt re-rendering via bare renderSvRuns(s) (attempts-only path), which
+drops sectors + ◦ rows. THE MODEL, now written at the code site: (1) s.attempts = stored,
+live-timed, the ONLY thing DELETE touches; (2) recomputed laps = derived, undeletable,
+regenerate every open; (3) every re-render goes through `rerenderRuns(s)` → unified path
+when the analysis is open (guarded by `anaLapsSess` against stale laps from a previously
+open session). Both bare call sites replaced (deleteAttempt keep-in-step + openAna).
+Delete confirm now states the semantics ("only this live-timed entry; ◦ rows always
+stay"). Incident simulated in a unit test: ◦ rows survive deletion, best intact.
+
+**DONE 2026-09-01 (round 21 — full review fixes, app + backend only; NO reflash):**
+Driven by `REVIEW-2026-09-01.md` (repo root). Everything below was verified with a
+headless-Chrome demo run (fresh install → 60-second setup → auto-started session →
+3 laps → END → debrief → History → session view) plus in-page unit tests.
+- **One lap truth.** `detectLaps(pts, track)` is the ONLY lap detector (session
+  view, `analysisLapsFor`, venue memory/PB, leaderboard submit, compare all call it);
+  `pairLaps(s, laps)` is the ONLY attempt↔recomputed pairing; `sessionBest(s)` /
+  `sessionLapCount(s)` are THE headline numbers (fastest valid line-timed attempt,
+  phantoms < minLap ignored; recomputed only as fallback). History card, debrief,
+  venue PB and the session view now agree by construction (demo used to show 3
+  laps/0:36.57 vs NEW PB 0:37.39/2 laps). `unifyLapsTable` ALWAYS renders the merged
+  table for a saved session — the second "analysis" table is gone for good.
+- Sectors consume split crossings in order; a missed split voids the sector it
+  ends AND the next one (they used to merge silently). Offline stage detection has
+  the same min-run guard as live. Lap rows are sliced by binary search, not filtered.
+- **Directed gates.** `g.dir` (travel heading) — set by the 60-second setup from the
+  last heading seen while MOVING, learned by any other gate from its first crossing
+  at speed in a session, rotated with the line, FLIP/SET ONE-WAY button in the gate
+  editor. `crossedGateU`/`gateCrossTimes` ignore wrong-way crossings once `dir` is
+  known (paddock returns, reversing on the grid).
+- **Stage timing on the logger clock.** `stNow()` = `st.ms` when the firmware sends
+  it, else `performance.now()`; `crossTimeAt(u)` interpolates the crossing inside the
+  tick. `checkStage`, splits, live accel brackets and `acceptFix` all use it.
+  Reboot (clock going backwards) resets the run cleanly.
+- **Driver screen.** `body.insession`: checklist + venue offer hidden, full-screen /
+  OBD / status pushed below END SESSION; checklist self-retires once any own session
+  has laps; "Session started itself" banner cleared on END; ▶/■ glyphs on the button;
+  header track name truncates instead of wrapping; sheet header prefix "Place mark
+  on" only on the map-tap sheet; min touch height 38–42 px on minib/mapfab/header.
+- **Security/privacy.** `esc()` on every interpolated external string; imports go
+  through `sanitizeBundle` (types, ranges, lengths). Backend rewritten:
+  `session.mjs` validates shape server-side, caps at 6 MB (client cap 5.5 MB —
+  Netlify rejects >6 MB before our code), per-IP rate limit (30/h), stores the
+  uploader's `settings.installToken` in blob metadata, `DELETE /api/session/:id`
+  with the token revokes a link (REVOKE SHARE LINK button; `s.shareId`). Uploads
+  strip trail points > 2 km from the start line and say so in the confirm.
+  `leaderboard.mjs`: one blob per (key, driver); a name is owned by the first
+  token that posted it (409 → pick another name); slower re-posts don't overwrite;
+  plausibility floor (lap length ÷ 70 m/s); token never returned on GET.
+- **Perf/robustness.** `saveDb()` coalesces writes (400 ms, flush on hide/unload,
+  `saveDb(true)` at session start/end); `_`-prefixed scratch never persisted; hex
+  LUT in `onTelemetry`; replay map on canvas, ≤6k drawn vertices, 8 g-colour bins,
+  no raw-transition dots on long unzoned outings; `Math.min(...)` spreads over big
+  arrays replaced; `#FILE` bad-size guard; BLE `send()` is a serial queue with
+  retry ("GATT operation in progress" dropped the second of gate+cooldown);
+  fetched `.BIN`s are saved as the session's hi-res (no re-download, no re-pause);
+  auto-fetch never runs while a session is active; g-g card hidden when the data
+  has no longitudinal g; coach peak-g is a 0.25 s mean, braking-zone copy no longer
+  claims the longest zone is the place to brake later.
+- **Offline shell.** Leaflet served from `dashboard/vendor/` (CDN fallback via
+  onerror), `dashboard/sw.js` caches index + vendor (network-first index), and
+  `mapsReady()` shows a note instead of throwing `L is not defined`.
+- Known follow-ups (not done): distance-aligned lap compare (still by fraction),
+  per-corner table, trails in per-session storage keys, esbuild split, in-app
+  self-test menu entry. Firmware items from the review are untouched.
+
+Deploy: upload `index.html`, `sw.js`, `vendor/leaflet.js`, `vendor/leaflet.css`,
+`netlify/functions/session.mjs`, `netlify/functions/leaderboard.mjs` (all under
+`dashboard/`). No reflash.
+
+**DONE 2026-09-01 (round 21b — "doesn't reconnect when the screen comes back"):**
+Root cause: on wake, `rxChar` was STALE — Android had dropped the link while the
+screen was off but Chrome delivered `gattserverdisconnected` only after resume
+(sometimes never), so the wake handler took the "still connected" branch and no
+reconnect ran. Plus every `wireUpDevice` added ANOTHER disconnect listener, so
+repeated drops fired stacks of overlapping reconnects. Fixes (index.html only):
+- Wake handler checks `bleDev.gatt.connected` and treats a dead link as dead
+  (`linkLost` → `reconnect("wake")`), otherwise arms the watchdog.
+- **Link watchdog**: connected + visible + no packet for 5 s (status is 10 Hz) →
+  `gatt.disconnect()` + reconnect. `lastPktAt` stamped in `onBleChunk`.
+- ONE `reconnect(why)` path (mutex, 8 s timeout, 1→2→4→6 s backoff) used by the
+  disconnect event (immediate), wake, watchdog and the 6 s safety-net tick.
+  Disconnect listener attached once per device (`dev._rlWired`); wake lock is
+  kept if a session is active (a dropped link must not also let the screen sleep).
+- **KEEP LINK ALIVE (SCREEN OFF)** — MENU, opt-in, default OFF: loops an inaudible
+  30 Hz tone (`KA_WAV`) while connected / in a session so Android treats the tab
+  as playing media and does not freeze it; Media Session shows a notification
+  whose pause = off. Platform truth: this is the ONLY thing a web page can do;
+  OEM battery managers can still kill it. A native/Capacitor build with a
+  foreground service + native BLE is the real fix (HANDOFF §8.6 trigger is met).
+- Proper PWA: `manifest.json` + `icon-192/512.png` + theme-color; sw.js v2 caches
+  them. "Add to Home screen" now installs a standalone offline app, not a bookmark.
+Deploy: upload `index.html`, `sw.js`, `manifest.json`, `icon-192.png`, `icon-512.png`.
+
+**DONE 2026-09-01 (round 21c — SOURCE OF TRUTH = the logger):**
+User's core complaint: phone data and logger data recorded side by side and shown
+differently. Now MENU → "Source of truth": **LOGGER RECORDING** (default) or PHONE
+LIVE TIMING. `truthIsLogger(s)` = logger mode AND the session has the logger's
+full-rate data (`sessionVintage==="hires"`: streamed live or fetched .BIN). Under
+logger truth every number — lap times (paired attempts DISPLAY the recomputed
+time, live time in small grey), sectors, best, debrief, PB, History card — comes
+from `detectLaps` on the recording; attempts the recording can't confirm are
+greyed "NOT IN LOG" and never own BEST; `s.debrief.src` records which mode folded
+it and a session re-folds when the recording arrives (fetch path) or the mode
+changes. Without a recording the live numbers show as "Provisional" until pulled.
+PHONE mode = the previous behaviour. Verified in the harness by promoting the demo
+trail to hi-res: shown times, debrief and sessionBest all switch to the recomputed
+figures. Deploy: upload `index.html`.
+
+**DONE 2026-10-27 — timing accuracy round** (`app build 2026-10-27 · gps clock`; reflash for the firmware half)
+- **GPS clock** (`gpsClock`): every G record carries the receiver's iTOW (exact fix time) beside the
+  logger's `millis()` read time, which is late by serial transfer + any flash/BLE stall (0–20+ ms,
+  varying). The app now times on `tm = iTOW + min(ms − iTOW)` over a ±3 s neighbourhood (reads are
+  never early; week rollover unwrapped; rows >300 ms off left alone). Used by `buildHiRes`,
+  `truthSamples`, `detSamples` and the .BIN parser. Raw `ms` is kept for backfill bookkeeping.
+  Firmware does the same live (`GpsUbx::gpsToMillis`: running minimum offset, +1 ms/s creep, reset on
+  a >1 s jump; `fix.timeMs`, used by `laps.h`; only when NAV-PVT validTime is set).
+- **Standing starts** (`refineLaunchCross`): a start-line crossing within 6 s of standing still, below
+  12 m/s, is re-timed as: distance from the AVERAGED staged position to the line, then the moment the
+  integrated Doppler speed covers it (sub-step solved with constant acceleration). Simulated 300 launches
+  with σ 0.15 m position noise: 24 ms RMS → 3.6 ms RMS. Used for loop first laps and point-to-point starts.
+- **Official time** (`officialTime`, ⏱ on a point-to-point run in the session view): Δ = ours − official
+  moves the start line to where the car was Δ s after crossing it (or the finish line on, if ours is
+  shorter); stored as `track.beamCal`; every run re-times on open.
+- **Motion sensor**: `alignImu` fits the rotation (or rotation + mirror) that maps (ax, ay) onto GPS
+  forward g (dv/dt) and sideways g (v × turn rate) and applies it when the fit is good; run detection now
+  uses GPS-derived sideways g (`gpsLateralPeak`, 1 s average ≥ 0.3 g), independent of mounting.
+  Firmware sets the LSM6DS3 to ±8 g, 52 Hz ODR, 50 Hz anti-alias (was ±16 g, 416 Hz/100 Hz polled at 50 Hz).
+- **Quality**: the app reads hAcc from G records (it always was logged); a lap with hAcc > 4 m near a
+  line shows "weak GPS". Firmware decodes sAcc/headAcc/pDOP (not logged yet — no format change).
+- **Fixed**: `g.heading||90` turned an exactly-north line 90° (`??` now); demo positions now integrate
+  the speed like a receiver (trapezoid), and the demo reads fixes with realistic jitter and real iTOW.
+- **Tests**: tests/app accuracy.mjs, launch.mjs, official.mjs, imu.mjs; tests/firmware/run.sh (stub
+  compile + GPS-clock lap test). All simulated — FIELD_TEST 0A is the first real check.
+- **Not done**: GPS/IMU fusion (wait for 0A numbers); logging sAcc etc. (needs an RTL format change);
+  a more compact record format for the 2 MB flash; firmware still not compiled with the real toolchain here.
+
+**DONE 2026-10-27 (b) — memory, day timeline, splits** (`app build 2026-10-27b · day timeline`; reflash)
+- **Logger memory**: IMU rows now go at the midpoint after each GPS row (`imuDueAt`; 25 Hz I + 25 Hz G
+  = an even 50 Hz from the 52 Hz sensor). Was 50 Hz I on top of the G rows: 75 reads, a third duplicates.
+  ~1,450 B/s instead of ~1,875: the 2 MB holds ~24 min of driving, not ~18. Status gains `fk` (free KB,
+  refreshed every 10 s) and `lx` (forward g). The link sheet shows "about N min of driving left"; a strip
+  warning fires only when < 5 min AND the phone is behind (`memoryWatch`, `phoneCaughtUp`).
+- **Live g readout** uses the mounting rotation learned from this logger's recordings
+  (`settings.imuAlign`, `liveLatG`).
+- **Day timeline** (`dayTimelineSegs`, `dayTimelineSvg`, `tlTap`): one strip per day — parked (still ≥ 60 s),
+  moving, runs (solid = confirmed, outline = not yet); tap a run for its laps/best. On the Today card
+  (refreshed every 30 s) and at the top of a saved day's session view. Sessions now save `ms0` (device-ms
+  base of `s.track`) and `clk` {dev, wall} for the clock labels.
+- **Splits from corners** (`splitsFromCorners`, button in the session view's sector card when a track has
+  none): 2–4 splits (≈ lap/14 s − 1) on the straights between corners of the best lap, nearest equal
+  fractions of the lap; directed, square to the path.
+- **Fixes**: "TIMING LAP n" used the logger's count (could read 9 with 12 laps done) — now the day's;
+  session summary says runs for point-to-point.
+- **Tests**: tests/app memory.mjs, splits.mjs; days.mjs checks the timeline.
+
+**DONE 2026-11-24 — THE OVERHAUL** (`docs/overhaul/` has the research, audit, spec and review)
+Owner asked for a complete overhaul: ease of use/flow, useful information, layouts that sync
+when several sit in one area, easy connect/stay-connected, knowing where data is, customisable
+data, and comparing with other drivers (groups). Defaults taken without him (he said "keep
+going"): Android logs, iPhones view only; groups = QR + 6-char code, no accounts; build step.
+- **Source split + build step.** `dashboard/src/` (shell.html, body.html, styles.css,
+  js/NN-*.js plain scripts concatenated in order — globals preserved) → `node dashboard/build.mjs`
+  → `dashboard/index.html` (also bumps sw.js VERSION). NEVER hand-edit index.html. New features
+  go in new numbered files: 25-layouts, 26-groups, 27-data, 28-verdict.
+- **Tests run on Windows** (local Chrome; `tests/app/run-all.mjs` discovers every suite +
+  `tests/backend/*.test.mjs`; 14 suites green on the merged build). Tests are MUTED (Chrome
+  --mute-audio + speechSynthesis stubbed) — the voice coach used to read demo lap times aloud
+  through the PC speakers.
+- **Design: "Pit board"** (SPEC §1, research.md numeric specs): Sun theme default (pure ink on
+  white, ≥7:1), Night theme; system fonts (Anton/Google Fonts dropped → works offline); timing-tower
+  colours with words — purple PB, green faster, amber slower, red stop. Status strip (link word →
+  Connection centre, venue·layout chip → picker, data indicator, ⚙) + bottom nav DRIVE · SESSIONS ·
+  TRACKS · GROUP. ACCEL moved under Settings → Advanced.
+- **Drive pages** (settings.drivePages per discipline): presets Lap / Autocross / G / Group, 1–3
+  slots, channel picker, swipe ≤3 pages, edit only while stationary (long-press). END is
+  press-and-hold 0.8 s (endSession() still callable directly).
+- **Connection centre**: unit, history, GPS, logger memory, keep-alive, forget/pick another;
+  reconnect backoff 0.5→8 s inside the ONE reconnect(why) path; fw≥3: BLINK + NAME THIS LOGGER.
+- **Venues → layouts** (25-layouts.js; `db.places` + `track.venueId`, db.venues PB memory
+  untouched): reference driven line per layout, `matchLayout` = length ±25% + discrete Fréchet
+  (direction-aware). Stage finish counts only after 0.6× reference length; a run matching another
+  layout gets "This looks like X. Switch?" — never silently re-timed. Arrival picks the last-used
+  layout; a group course wins. Fixed: shared-start fake runs/PB, import overwriting a different
+  layout (now merges only on matching geometry ≤10 m), opening an old session switching db.active.
+- **Data centre** (27-data.js): dataLocation/dataPips (LOGGER / PHONE FULL|10 Hz / SHARED) on
+  cards + session view, Sessions banner "N only on the logger — COPY NOW" (verified copies: byte
+  count + parse; raw .BIN kept in IndexedDB; app never sends `erase`; dataEraseCheck gates any
+  future erase), one EXPORT sheet: CSV, VBO (minutes, longitude +W, UTC from iTOW − 18 s), GPX,
+  raw .BIN, share file/link. docs/log_format.md rewritten for the XIAO schema.
+- **Groups** (26-groups.js + netlify/functions/group.mjs, Blobs store "groups", routed by
+  config.path /api/group): create → QR (in-file encoder, test-verified) + code; join by QR/code/
+  `#g=CODE`; admin sets the course (imported + selected, settings.groupCourseTrackId); best +
+  sectors auto-posted after confirmed laps/runs and at END (offline queue); session shared at END
+  if groupShareLaps (default ON) → s.groupSid; board with own row pinned, gaps, "updated hh:mm",
+  30 s poll; tap a member → compare. groupLiveSummary() feeds the Group drive page. 14-day expiry,
+  name ownership by installToken, rate limit, tokens never returned.
+- **Verdict + coach** (28-verdict.js): per-corner analysis with laps aligned to the reference by
+  DISTANCE; computeOpportunities → ≤3 {corner, seconds lost, cause, fix}, sorted; verdict strip
+  under the map (best, gap to PB, worst corner, one sentence); folded corner table; top
+  opportunity in the debrief. The bad "longest braking zone → brake later" copy is gone.
+- **Firmware v3** (needs a reflash): `blink` (blue LED 4 s), `name TAG` (NAME.TXT →
+  RaceLogger-TAG after power-cycle), fw 3 in status; plus: no nested BLE writes (spliced/duplicate
+  #T batches), IMU beat re-sync, heading wrap, gyro clamp (±500 dps config vs int16 centi-dps field
+  wrapped), I-row write failure rotates, USB drive "no medium" while a log is open. COMPILES via
+  arduino-cli (tools/, gitignored; `sh firmware-xiao/build.sh`): 176 KB flash / 19 KB RAM. The Seeed
+  core breaks on sketch paths with spaces — build.sh compiles from a temp copy.
+- Not done / next: hardware validation of everything (FIELD_TEST §00); Capacitor only if the
+  7-unit day shows screen-off drops, chooser confusion or iPhone loggers (research §5).
+
+**DONE 2026-11-25 — overhaul review + fix round** (`docs/overhaul/review2/findings.md`, ~100 findings,
+19 sections, fixed in 5 parallel groups; tour script `docs/overhaul/review2/tour.mjs` re-shoots every screen)
+- Drive pages now on ONE LAP TRUTH: best = sessionBest(activeSession()), last = today's list, delta vs
+  that lap (was the logger's own st.b — told the driver +0.05 when he was 1.9 s off). tests/app/drive.mjs.
+- Colour tokens re-cut so every text/field pair is ≥7:1 (Sun green field #19C266 + black, red #A8150F +
+  white; Night purple #BB8EF2 + black). Sheets z-index 3500 (export was opening BEHIND the session view).
+- Run card: confirm/not-a-run/flip right under the time (were under the END band); RENAME; layouts named
+  by shape/length ("Elsiesriver · 760 m loop"), never by date — old date names migrated, typed names kept.
+- One formatter (29-format.js): lap times round half-up to hundredths everywhere; one locale clock.
+- Data pips: ink on white + coloured bar, ON LOGGER / PHONE: ALL|PART / SHARED; CONNECT & COPY; storage
+  warns ≤3 days left; a shed full-rate copy flips the pip to PART; whole sessions are never silently dropped.
+- Connection centre: state → action → checks → options; diagnostics behind Details; "Keep timing with the
+  screen off"; reconnecting note on DRIVE ("still recording; laps will catch up").
+- TRACKS opens on venues → layouts (EDIT LINES drills into the gate editor); group board at spec sizes,
+  labelled gap columns, one course name; member compare leads with one sentence ("Amy is 0.58 s slower —
+  most of it in T2"); compare uses the runs table's lap numbers; shared sessions coached in 3rd person.
+- tests/app/run-all.mjs auto-discovers suites; 15 suites + backend, all green.
+
+**DONE 2026-11-25 (b) — review 3 + fix round** (`docs/overhaul/review3/findings.md`: review2's 55 P1/P2 →
+45 fixed / 9 partly / 1 not; then fixed in 3 groups; 326 checks green)
+- Held ("which layout?") days: the "whole recording as one lap" fallback in runAnalysis is flagged `whole`
+  and is never a lap — no phantom 13:39 BEST; `sessionHeldPending(s)` blanks extras/verdict/compare while held.
+- Run card shows the confirmed numbers (`runTruthTimes` times the proposed lines exactly like confirmRun).
+- DRIVE: the strip chip is THE layout control; the hero shows PB here / last time / layout drawing; DECIDE
+  card after END on a held day; result card only for the selected layout; each fact once; RUN wording on
+  point-to-point; page counts consistent; START neutral until connected with a fix; pill shows a state.
+- Accel 0–100 of 0.76 s was a bracket armed by the session-start reset (prev speed 0 → rolling at 88 km/h);
+  brackets now need two consecutive readings, no gap/reset/clock jump, ≤2 g average (tests/app/accel.mjs).
+- Course name goes out as the place (SET COURSE waits ≤4 s for the town); venue name = town unless named;
+  shared sessions show FROM <name>; rate jargon replaced by FULL / PART DETAIL; accel/video/paddock-layout
+  screens restyled; one GPX export; build label from the build stamp.
+
+**DONE 2026-11-25 (c) — storage, self-test, compare**
+- **Full-rate copies AND closed sessions' 10 Hz trails live in IndexedDB** (see §7.8): verified
+  read-back migration, quota-based shedding (full copies first, then trails), persist() requested,
+  live day batched every 5 s, localStorage fallback; pips stay honest (PART/NONE). tests/app/storage.mjs.
+- **In-app self-test** (Settings → Advanced → RUN SELF-TEST; 00-sandbox.js + 30-selftest.js): a sealed
+  copy of the app in a hidden iframe (in-memory storage, prefixed IDB, no network/BLE) runs demo days,
+  one lap truth, session view, compare, exports, an old-format import, layout matching, group board, QR;
+  proves the owner's data is byte-identical; SHARE REPORT. Refuses during an active day.
+- **Compare rebuilt** (20-compare.js, css/fix-k-compare.css): one headline sentence with the gap and the
+  corners where it's made (incl. "before T1"), corner strip with GAIN/LOSE chips, map + speed + gap on ONE
+  distance cursor (lap B aligned to A by distance, not fraction), big lap pickers → sheet (this session ·
+  other days at this layout · group members), third person for others' laps. tests/app/compare.mjs.
+
+**DONE 2026-11-26 — DRIVE status, updates, field guide**
+- DRIVE answers "ready?" (one row of status dots LOGGER · GPS · COURSE · LINE — detail word only when
+  not OK) and "where am I?" (one compact stage line: IN PIT / TO THE LINE / ARMED "94 m to the line" /
+  TIMING LAP n + thin course-progress bar / BACK TO PIT / RUN DONE …; 31-drive-status.js). Owner rule:
+  static status stays small; the space goes to what changes. HOLD TO END 76 px.
+- Firmware v3 gains Adafruit BLEDfu (buttonless legacy DFU) + build id `fb`. Release = `release.sh`
+  → dashboard/firmware/. USB path: `update.html` picture guide (UF2 drag-and-drop). In-app path:
+  Connection centre → UPDATE LOGGER (32-dfu.js). FIRST-BOARD TEST before telling friends: USB-flash
+  v3; bump FW_BUILD to 2, release, deploy; Forget + reconnect; UPDATE LOGGER; watch reboot →
+  (auto-reconnect or "pick AdaDFU") → 100 % → "Updated" → reconnects with no update offered; repeat
+  from a phone paired before this version ("allow and continue"); power off mid-update → error
+  screen, USB recovery works. Unproven: erase timing (30 s wait), .dat checks, Android pacing.
+- `guide.html`: field guide for friends (setup, mounting, a day at the track, reading the screens
+  with annotated screenshots in dashboard/guide/, troubleshooting, updating, privacy); linked from
+  Settings and the getting-started card; cached by the service worker.
+
+Deploy: upload `dashboard/index.html`, `dashboard/sw.js`, `dashboard/update.html`, `dashboard/guide.html`, `dashboard/guide/`, `dashboard/firmware/`, `dashboard/_headers`, `dashboard/netlify/functions/group.mjs`
+(new; same Blobs setup as the others) — or push the repo; + reflash firmware for v3.

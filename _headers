@@ -1,0 +1,6 @@
+# Netlify response headers (publish dir = dashboard/)
+# logger firmware: always revalidate, so latest.json and the update files are never stale
+/firmware/*
+  Cache-Control: no-cache
+/update.html
+  Cache-Control: no-cache

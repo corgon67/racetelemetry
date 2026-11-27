@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<!-- RaceLogger — © 2026 Josh "Yoshi" Retief. All rights reserved. See LICENSE. -->
+<!-- Logger firmware update guide (USB / UF2). Standalone: no app code, works on phone + desktop.
+     The download link and version come from firmware/latest.json (firmware-xiao/release.sh). -->
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Update your RaceLogger</title>
+<meta name="theme-color" content="#FFFFFF">
+<link rel="icon" href="icon-192.png">
+<style>
+ :root{--bg:#FFF;--fg:#000;--ink:#000;--card2:#EBEBEB;--muted:#3A3A3A;--ok:#00612E;--bad:#A8150F;
+  --faster:#19C266;--slower:#F2A900;--stop:#A8150F;
+  --f-ui:system-ui,-apple-system,Roboto,"Segoe UI","Helvetica Neue",Arial,sans-serif;
+  --f-lab:"Roboto Condensed","Arial Narrow","sans-serif-condensed",system-ui,-apple-system,Roboto,Arial,sans-serif}
+ *{box-sizing:border-box}
+ html{-webkit-text-size-adjust:100%}
+ body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--f-ui);font-size:18px;line-height:1.45}
+ main{max-width:760px;margin:0 auto;padding:0 16px 48px}
+ header{border-bottom:3px solid var(--ink);padding:14px 16px;display:flex;align-items:center;gap:12px;max-width:760px;margin:0 auto}
+ header a{color:inherit}
+ .lab{font-family:var(--f-lab);font-stretch:condensed;text-transform:uppercase;letter-spacing:.07em;font-weight:800;font-size:15px}
+ h1{font-size:34px;line-height:1.1;margin:22px 0 6px;font-weight:900;letter-spacing:-.01em}
+ h2{font-family:var(--f-lab);font-stretch:condensed;text-transform:uppercase;letter-spacing:.06em;font-size:22px;font-weight:900;
+   margin:34px 0 12px;padding:8px 12px;background:var(--ink);color:var(--bg)}
+ p{margin:8px 0 12px}
+ .sub{font-size:20px;font-weight:700;margin:0 0 16px}
+ .muted{color:var(--muted)}
+ .btn{display:block;text-align:center;text-decoration:none;background:var(--ink);color:var(--bg);border:2px solid var(--ink);
+   min-height:84px;padding:16px;font-family:var(--f-lab);font-stretch:condensed;font-weight:900;font-size:26px;letter-spacing:.05em;
+   text-transform:uppercase;line-height:1.2}
+ .btn small{display:block;font-size:15px;font-weight:700;letter-spacing:.04em;opacity:.9;margin-top:4px}
+ .btn:active{background:var(--bg);color:var(--fg)}
+ .btn.alt{background:var(--bg);color:var(--fg);min-height:60px;font-size:20px}
+ .need{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 18px}
+ .need span{border:2px solid var(--ink);padding:6px 10px;font-weight:800}
+ ol.steps{list-style:none;margin:0;padding:0;counter-reset:s}
+ ol.steps>li{counter-increment:s;border:2px solid var(--ink);margin:0 0 14px;display:grid;grid-template-columns:1fr;}
+ ol.steps>li .hd{display:flex;align-items:center;gap:12px;padding:10px 12px;border-bottom:2px solid var(--ink)}
+ ol.steps>li .hd::before{content:counter(s);flex:none;width:48px;height:48px;background:var(--ink);color:var(--bg);
+   display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:900}
+ ol.steps>li .hd b{font-size:22px;line-height:1.2}
+ ol.steps>li .bd{display:grid;grid-template-columns:1fr;gap:4px;padding:12px}
+ ol.steps svg{width:100%;max-width:420px;height:auto;display:block;margin:0 auto 6px}
+ @media(min-width:700px){ ol.steps>li .bd{grid-template-columns:300px 1fr;align-items:center;gap:16px} ol.steps svg{margin:0} }
+ .note{border:2px solid var(--ink);border-left-width:10px;padding:10px 12px;margin:10px 0;font-weight:600}
+ .note.warn{border-color:var(--slower)}
+ .tbl{border:2px solid var(--ink);margin:0 0 12px}
+ .tbl>div{padding:12px;border-top:2px solid var(--ink)}
+ .tbl>div:first-child{border-top:0}
+ .tbl>div>b:first-child{display:block;font-size:19px;margin-bottom:2px}
+ code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.92em;background:var(--card2);padding:1px 5px}
+ footer{margin-top:36px;border-top:3px solid var(--ink);padding-top:12px;font-size:15px}
+</style></head>
+<body>
+<header><span class="lab">RaceLogger</span><span style="flex:1"></span><a class="lab" href="./">Open the app</a></header>
+<main>
+<h1>Update your RaceLogger</h1>
+<p class="sub">About 2 minutes · needs a computer and a USB-C cable</p>
+<div class="need"><span>Computer (Windows, Mac, Linux, Chromebook)</span><span>USB-C data cable</span><span>Your logger</span></div>
+
+<a class="btn" id="dl" href="firmware/racelogger-v3.uf2" download>Download the update<small id="dlinfo">racelogger-v3.uf2 · firmware v3</small></a>
+<p class="muted" style="font-size:16px">Save it somewhere easy to find, like the Desktop or Downloads. Nothing on the logger is lost — your logs stay on it.</p>
+
+<h2>Step by step</h2>
+<ol class="steps">
+ <li><div class="hd"><b>Plug the logger into the computer</b></div><div class="bd">
+  <svg viewBox="0 0 300 150" role="img" aria-label="Laptop connected by a USB-C cable to the logger">
+   <rect x="20" y="20" width="150" height="92" fill="#fff" stroke="#000" stroke-width="4"/>
+   <rect x="32" y="32" width="126" height="68" fill="#EBEBEB"/>
+   <path d="M6 112h178l-10 16H16z" fill="#fff" stroke="#000" stroke-width="4" stroke-linejoin="round"/>
+   <path d="M184 104c40 0 40 22 64 22" fill="none" stroke="#000" stroke-width="5"/>
+   <rect x="178" y="98" width="10" height="12" fill="#000"/>
+   <rect x="246" y="100" width="44" height="40" fill="#fff" stroke="#000" stroke-width="4"/>
+   <rect x="240" y="114" width="10" height="12" fill="#000"/>
+  </svg>
+  <div>Use a cable that carries data (some charge-only cables don't). The logger can stay in the car's case if you can reach the board.</div></div></li>
+
+ <li><div class="hd"><b>Double-tap the reset button</b></div><div class="bd">
+  <svg viewBox="0 0 300 200" role="img" aria-label="Top of the XIAO board: the tiny reset button is right beside the USB-C socket">
+   <rect x="70" y="40" width="160" height="140" rx="10" fill="#fff" stroke="#000" stroke-width="4"/>
+   <rect x="120" y="26" width="60" height="30" rx="8" fill="#BDBDBD" stroke="#000" stroke-width="4"/>
+   <text x="150" y="20" text-anchor="middle" font-family="system-ui,Arial" font-weight="800" font-size="15">USB-C</text>
+   <rect x="96" y="62" width="18" height="14" fill="#000"/>
+   <circle cx="105" cy="69" r="20" fill="none" stroke="#A8150F" stroke-width="4"/>
+   <path d="M48 52 L86 62" stroke="#A8150F" stroke-width="4"/>
+   <text x="32" y="36" text-anchor="middle" font-family="system-ui,Arial" font-weight="900" font-size="16" fill="#A8150F">RESET</text>
+   <text x="32" y="54" text-anchor="middle" font-family="system-ui,Arial" font-weight="700" font-size="13" fill="#A8150F">tap-tap</text>
+   <rect x="188" y="64" width="10" height="10" fill="#19C266" stroke="#000" stroke-width="2"/>
+   <text x="236" y="72" font-family="system-ui,Arial" font-weight="700" font-size="13">light</text>
+   <rect x="110" y="100" width="80" height="56" fill="#EBEBEB" stroke="#000" stroke-width="3"/>
+   <text x="150" y="133" text-anchor="middle" font-family="system-ui,Arial" font-weight="800" font-size="14">XIAO</text>
+   <g fill="#000"><circle cx="78" cy="70" r="4"/><circle cx="78" cy="96" r="4"/><circle cx="78" cy="122" r="4"/><circle cx="78" cy="148" r="4"/>
+   <circle cx="222" cy="70" r="4"/><circle cx="222" cy="96" r="4"/><circle cx="222" cy="122" r="4"/><circle cx="222" cy="148" r="4"/></g>
+  </svg>
+  <div>It's the <b>tiny button right beside the USB-C socket</b> on the small XIAO board. Press it <b>twice, quickly</b> — like a double-click, about half a second apart. Use a fingernail or a pen tip.</div></div></li>
+
+ <li><div class="hd"><b>A drive called XIAO-SENSE appears</b></div><div class="bd">
+  <svg viewBox="0 0 300 160" role="img" aria-label="A drive window named XIAO-SENSE with three small files">
+   <rect x="20" y="16" width="260" height="128" fill="#fff" stroke="#000" stroke-width="4"/>
+   <rect x="20" y="16" width="260" height="30" fill="#000"/>
+   <text x="34" y="37" font-family="system-ui,Arial" font-weight="900" font-size="17" fill="#fff">XIAO-SENSE</text>
+   <g font-family="system-ui,Arial" font-size="12" font-weight="700">
+    <rect x="44" y="64" width="34" height="42" fill="#EBEBEB" stroke="#000" stroke-width="3"/><text x="61" y="126" text-anchor="middle">CURRENT.UF2</text>
+    <rect x="133" y="64" width="34" height="42" fill="#EBEBEB" stroke="#000" stroke-width="3"/><text x="150" y="126" text-anchor="middle">INDEX.HTM</text>
+    <rect x="222" y="64" width="34" height="42" fill="#EBEBEB" stroke="#000" stroke-width="3"/><text x="239" y="126" text-anchor="middle">INFO_UF2.TXT</text>
+   </g>
+  </svg>
+  <div>The light on the logger pulses slowly — that's update mode.
+   <div class="note warn">Not <b>RACELOG</b>. RACELOG is the drive with your log files that appears every time you plug in. If you see RACELOG, the double-tap didn't take — try again, a little faster.</div></div></div></li>
+
+ <li><div class="hd"><b>Drag the file onto XIAO-SENSE</b></div><div class="bd">
+  <svg viewBox="0 0 300 150" role="img" aria-label="Dragging racelogger-v3.uf2 onto the XIAO-SENSE drive">
+   <rect x="16" y="40" width="64" height="78" fill="#fff" stroke="#000" stroke-width="4"/>
+   <path d="M56 40v18h24" fill="none" stroke="#000" stroke-width="4"/>
+   <text x="48" y="100" text-anchor="middle" font-family="system-ui,Arial" font-weight="900" font-size="17">.uf2</text>
+   <path d="M92 80h96" stroke="#000" stroke-width="6"/><path d="M178 62l26 18-26 18z" fill="#000"/>
+   <rect x="212" y="34" width="76" height="92" fill="#fff" stroke="#000" stroke-width="4"/>
+   <rect x="212" y="34" width="76" height="22" fill="#000"/>
+   <text x="250" y="50" text-anchor="middle" font-family="system-ui,Arial" font-weight="900" font-size="11" fill="#fff">XIAO-SENSE</text>
+   <rect x="232" y="68" width="36" height="44" fill="#EBEBEB" stroke="#000" stroke-width="3" stroke-dasharray="6 4"/>
+  </svg>
+  <div>Drag <code id="fname">racelogger-v3.uf2</code> from where you saved it and drop it on the XIAO-SENSE drive (or copy and paste it there). It copies in a few seconds.</div></div></li>
+
+ <li><div class="hd"><b>The light blinks, the drive disappears — done</b></div><div class="bd">
+  <svg viewBox="0 0 300 140" role="img" aria-label="The logger restarts: the drive vanishes and the light blinks">
+   <rect x="96" y="30" width="108" height="90" rx="8" fill="#fff" stroke="#000" stroke-width="4"/>
+   <rect x="130" y="18" width="40" height="22" rx="6" fill="#BDBDBD" stroke="#000" stroke-width="4"/>
+   <rect x="168" y="50" width="14" height="14" fill="#19C266" stroke="#000" stroke-width="2"/>
+   <g stroke="#000" stroke-width="4"><path d="M196 46l18-10"/><path d="M198 58h22"/><path d="M196 70l18 10"/></g>
+   <text x="150" y="104" text-anchor="middle" font-family="system-ui,Arial" font-weight="900" font-size="18">✓ v3</text>
+   <g stroke="#A8150F" stroke-width="5"><path d="M20 40l48 48M68 40l-48 48"/></g>
+   <text x="44" y="112" text-anchor="middle" font-family="system-ui,Arial" font-weight="800" font-size="12">XIAO-SENSE</text>
+  </svg>
+  <div>The logger installs the update and restarts by itself; the drive goes away. Your computer may complain that the drive was removed — that's expected (see below). Unplug the logger.</div></div></li>
+
+ <li><div class="hd"><b>Open the app — it reconnects</b></div><div class="bd">
+  <svg viewBox="0 0 300 160" role="img" aria-label="Phone showing the app connected: LIVE">
+   <rect x="100" y="8" width="100" height="146" rx="12" fill="#fff" stroke="#000" stroke-width="4"/>
+   <rect x="112" y="26" width="76" height="26" fill="#19C266" stroke="#000" stroke-width="2"/>
+   <text x="150" y="44" text-anchor="middle" font-family="system-ui,Arial" font-weight="900" font-size="14">LIVE</text>
+   <text x="150" y="92" text-anchor="middle" font-family="system-ui,Arial" font-weight="900" font-size="26">1:02.4</text>
+   <rect x="112" y="108" width="76" height="30" fill="#000"/>
+   <text x="150" y="128" text-anchor="middle" font-family="system-ui,Arial" font-weight="800" font-size="12" fill="#fff">BEST LAP</text>
+  </svg>
+  <div>Power the logger as usual and open the RaceLogger app. It finds the logger by itself (if not, tap the connection word at the top left, then <b>TRY AGAIN NOW</b>). The Connection centre shows <b>firmware v3</b>.</div></div></li>
+</ol>
+
+<h2>If something's off</h2>
+<div class="tbl">
+ <div><b>No XIAO-SENSE drive appeared</b>Double-tap faster — two quick presses, like a double-click. A single press just restarts the logger (and RACELOG comes back). Still nothing? Try a different cable or USB port: charge-only cables have no data wires.</div>
+ <div><b>I see RACELOG, not XIAO-SENSE</b>That's the normal log drive — the logger isn't in update mode yet. Double-tap reset again. Don't copy the update onto RACELOG (it's read-only and nothing happens).</div>
+ <div><b>Mac: "Disk Not Ejected Properly"</b>Normal. The logger restarts the moment the copy finishes, so the drive vanishes without being ejected. Click Close.</div>
+ <div><b>Windows: "the device is no longer available" / copy error at the very end</b>Also normal for the same reason — the update is in. If the logger's light isn't blinking normally afterwards, just do the double-tap and copy again.</div>
+ <div><b>The light keeps pulsing slowly and nothing happens</b>It's waiting in update mode. Copy the file onto XIAO-SENSE again — or unplug it: it goes back to the old firmware, nothing is lost.</div>
+ <div><b>Only a phone, no computer?</b>It can work: plug the logger into an Android phone with a USB-C cable, double-tap reset, and look for <b>XIAO-SENSE</b> in the Files app (or iPhone with USB-C: Files → Browse). If it shows, copy the downloaded file onto it. Many phones don't show this kind of drive — then borrow a computer for two minutes.</div>
+ <div><b>Is this safe?</b>Yes. Update mode lives in a part of the logger that an update never touches, so whatever happens — a pulled cable, the wrong file — double-tap reset and copy the file again. Your log files are not erased.</div>
+</div>
+
+<h2>From now on, updates come through the app</h2>
+<p>This update adds <b>Bluetooth updates</b>. Next time there's new logger firmware, the app tells you in the <b>Connection centre</b> (tap the connection word at the top left): tap <b>UPDATE LOGGER</b>, keep the phone next to the logger for about 3 minutes, done. No computer, no cable.</p>
+<p>If Chrome asks you to pick a device during an app update, choose <b>AdaDFU</b> — that's your logger in update mode. And if an app update ever stops halfway, nothing is broken: this USB update always works.</p>
+<a class="btn alt" href="./">Open the app</a>
+
+<footer class="muted"><span id="verline">Latest logger firmware: v3</span> · <a href="firmware/latest.json" style="color:inherit">release details</a></footer>
+</main>
+<script>
+// show the real file name / version / size from the release manifest (falls back to the static link)
+fetch("firmware/latest.json",{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(L){
+ if(!L||!L.uf2) return;
+ var a=document.getElementById("dl");
+ a.href="firmware/"+L.uf2+(L.build?"?b="+L.build:"");
+ a.setAttribute("download",L.uf2);
+ var kb=L.sizes&&L.sizes.uf2?" · "+Math.round(L.sizes.uf2/1024)+" KB":"";
+ document.getElementById("dlinfo").textContent=L.uf2+" · firmware v"+L.version+(L.build?" (build "+L.build+")":"")+kb;
+ document.getElementById("fname").textContent=L.uf2;
+ document.getElementById("verline").textContent="Latest logger firmware: v"+L.version+(L.build?" build "+L.build:"");
+}).catch(function(){});
+</script>
+</body></html>

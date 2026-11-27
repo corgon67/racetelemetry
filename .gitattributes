@@ -1,0 +1,6 @@
+firmware/* binary
+*.uf2 binary
+*.bin binary
+*.dat binary
+*.webp binary
+*.png binary

@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>RaceLogger — Field Guide</title>
+<link rel="icon" href="icon-192.png">
+<style>
+ /* Pit-board style (same tokens as the app, dashboard/src/styles.css): ink on white,
+    2 px black rules, system fonts only, no external resources — works offline. */
+ :root{
+  --bg:#FFFFFF; --fg:#000000; --ink:#000000; --card2:#EBEBEB; --muted:#3A3A3A;
+  --pb:#7B2FBE; --pb-ink:#FFFFFF; --faster:#19C266; --faster-ink:#000000;
+  --slower:#F2A900; --slower-ink:#000000; --stop:#A8150F; --stop-ink:#FFFFFF; --ok:#00612E;
+  --f-ui:system-ui,-apple-system,Roboto,"Segoe UI","Helvetica Neue",Arial,sans-serif;
+  --f-lab:"Roboto Condensed","Arial Narrow","sans-serif-condensed",system-ui,-apple-system,Roboto,Arial,sans-serif;
+ }
+ *{box-sizing:border-box}
+ html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+ body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--f-ui);font-size:18px;line-height:1.45}
+ a{color:inherit}
+ b,strong{font-weight:800}
+ .wrap{max-width:680px;margin:0 auto;padding:0 16px 40px}
+ /* top bar */
+ header.top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:3px solid var(--ink);
+   display:flex;align-items:center;gap:8px;padding:6px 10px}
+ header.top .t{flex:1;font-family:var(--f-lab);font-stretch:condensed;font-weight:800;letter-spacing:.06em;
+   text-transform:uppercase;font-size:18px}
+ .btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 14px;
+   border:2px solid var(--ink);background:var(--bg);color:var(--fg);text-decoration:none;
+   font-family:var(--f-lab);font-stretch:condensed;font-weight:800;letter-spacing:.06em;text-transform:uppercase;font-size:16px}
+ .btn.inv{background:var(--ink);color:var(--bg)}
+ h1{font-size:34px;line-height:1.05;margin:22px 0 6px;letter-spacing:-.01em}
+ .lede{font-size:19px;margin:0 0 14px}
+ /* section heads: the app's black label bar */
+ h2{margin:34px -16px 14px;padding:10px 16px;background:var(--ink);color:var(--bg);
+   font-family:var(--f-lab);font-stretch:condensed;text-transform:uppercase;letter-spacing:.06em;font-size:24px;line-height:1.15}
+ h2 .n{display:inline-block;min-width:1.6em}
+ h3{font-family:var(--f-lab);font-stretch:condensed;text-transform:uppercase;letter-spacing:.06em;
+   font-size:19px;margin:22px 0 8px;border-bottom:2px solid var(--ink);padding-bottom:4px}
+ p{margin:8px 0 12px}
+ ul,ol{padding-left:1.4em;margin:8px 0 14px}
+ li{margin:0 0 8px}
+ /* numbered steps: big numbers in black squares */
+ ol.steps{list-style:none;padding:0;counter-reset:s}
+ ol.steps>li{counter-increment:s;position:relative;padding:6px 0 6px 52px;min-height:44px;margin:0 0 6px;border-bottom:1px solid #BDBDBD}
+ ol.steps>li:last-child{border-bottom:0}
+ ol.steps>li::before{content:counter(s);position:absolute;left:0;top:6px;width:38px;height:38px;
+   background:var(--ink);color:var(--bg);font-weight:800;font-size:20px;display:flex;align-items:center;justify-content:center}
+ .key{display:inline-block;border:2px solid var(--ink);padding:0 6px;font-family:var(--f-lab);font-stretch:condensed;
+   font-weight:800;letter-spacing:.04em;font-size:.88em;white-space:nowrap;line-height:1.35}
+ .box{border:2px solid var(--ink);padding:10px 14px;margin:14px 0}
+ .box.tip{border-left:10px solid var(--faster)}
+ .box.warn{border-left:10px solid var(--slower)}
+ .box .l{font-family:var(--f-lab);font-stretch:condensed;font-weight:800;text-transform:uppercase;letter-spacing:.07em;font-size:15px;display:block;margin-bottom:2px}
+ /* what you need */
+ .need{display:grid;grid-template-columns:1fr;gap:8px;margin:10px 0}
+ .need div{border:2px solid var(--ink);padding:8px 12px}
+ /* contents */
+ nav.toc ol{list-style:none;padding:0;margin:12px 0;display:grid;grid-template-columns:1fr 1fr;gap:6px}
+ nav.toc a{display:flex;align-items:center;min-height:48px;border:2px solid var(--ink);padding:4px 10px;text-decoration:none;font-weight:700;font-size:16px}
+ nav.toc a b{margin-right:8px}
+ /* colour chips */
+ .chips{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0}
+ .chip{padding:8px 10px;font-weight:800;font-size:16px}
+ .c-pb{background:var(--pb);color:var(--pb-ink)} .c-fast{background:var(--faster);color:var(--faster-ink)}
+ .c-slow{background:var(--slower);color:var(--slower-ink)} .c-stop{background:var(--stop);color:var(--stop-ink)}
+ /* stage words */
+ table{border-collapse:collapse;width:100%;margin:10px 0 14px}
+ td,th{border-bottom:1px solid #BDBDBD;padding:8px 6px;vertical-align:top;text-align:left}
+ th{font-family:var(--f-lab);font-stretch:condensed;text-transform:uppercase;letter-spacing:.06em;font-size:15px;border-bottom:2px solid var(--ink)}
+ td.w{font-family:var(--f-lab);font-stretch:condensed;font-weight:800;letter-spacing:.03em;white-space:nowrap;width:1%}
+ /* annotated screenshots */
+ .fig{display:flex;flex-wrap:wrap;gap:12px 22px;align-items:flex-start;margin:16px 0 20px}
+ .shot{position:relative;flex:none;width:min(calc(100% - 42px),300px);margin:0 auto 0 42px}
+ .shot img{display:block;width:100%;height:auto;border:2px solid var(--ink)}
+ .shot.small{width:min(100%,240px)}
+ .cap{flex:1 1 260px;min-width:0}
+ .cap .ttl{font-family:var(--f-lab);font-stretch:condensed;font-weight:800;text-transform:uppercase;letter-spacing:.06em;font-size:16px;margin:0 0 6px}
+ .co{position:absolute;width:28px;height:28px;margin:0;border-radius:50%;
+   background:var(--ink);color:#fff;font:800 15px/28px var(--f-ui);text-align:center;
+   box-shadow:0 0 0 2px #fff,0 0 0 4px var(--ink)}
+ .co.g{left:-38px}                       /* in the gutter left of the picture */
+ .co.t{top:-36px;margin-left:-14px}       /* above the picture (the top strip) */
+ .shot.top{margin-top:38px}
+ ol.cl{list-style:none;padding:0;margin:0}
+ ol.cl li{position:relative;padding:2px 0 2px 38px;margin:0 0 10px;min-height:30px}
+ ol.cl li .co{position:absolute;left:0;top:2px;margin:0}
+ .muted{color:var(--muted)}
+ /* troubleshooting */
+ dl.fix{margin:8px 0}
+ dl.fix dt{font-weight:800;font-size:19px;margin:18px 0 6px;padding:6px 10px;border:2px solid var(--ink);border-left:10px solid var(--stop)}
+ dl.fix dd{margin:0 0 0 4px}
+ dl.fix dd ol{margin-top:4px}
+ footer{margin-top:36px;border-top:3px solid var(--ink);padding-top:12px;font-size:16px}
+ @media (min-width:560px){ .need{grid-template-columns:1fr 1fr 1fr} nav.toc ol{grid-template-columns:1fr 1fr 1fr 1fr} .chips{grid-template-columns:repeat(4,1fr)} }
+ @media print{
+  header.top,.noprint{display:none!important}
+  body{font-size:12pt}
+  .wrap{max-width:none;padding:0}
+  h2{margin:18pt 0 8pt;-webkit-print-color-adjust:exact;print-color-adjust:exact;break-after:avoid}
+  h3{break-after:avoid}
+  .fig,.box,dl.fix dt,dl.fix dd,ol.steps>li,table{break-inside:avoid}
+  .shot{width:200px}
+  .chip,.co,ol.steps>li::before{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  a{text-decoration:none}
+ }
+</style>
+</head>
+<body>
+<header class="top">
+ <span class="t">Field guide</span>
+ <a class="btn inv" href="./">OPEN THE APP</a>
+</header>
+<div class="wrap">
+
+<h1>RaceLogger field guide</h1>
+<p class="lede">How to set up your logger, mount it, and read the app at the track. Ten minutes to read; keep it on your phone for the paddock.</p>
+
+<nav class="toc noprint" aria-label="Contents"><ol>
+ <li><a href="#what"><b>1</b>What it is</a></li>
+ <li><a href="#setup"><b>2</b>First-time setup</a></li>
+ <li><a href="#mount"><b>3</b>Mounting</a></li>
+ <li><a href="#day"><b>4</b>A day at the track</a></li>
+ <li><a href="#drive"><b>5</b>Reading the screens</a></li>
+ <li><a href="#trouble"><b>6</b>Troubleshooting</a></li>
+ <li><a href="#update"><b>7</b>Updating the logger</a></li>
+ <li><a href="#privacy"><b>8</b>Privacy</a></li>
+</ol></nav>
+
+<!-- ============================================================ 1 -->
+<h2 id="what"><span class="n">1</span>What it is</h2>
+<ul>
+ <li>The <b>logger</b> is a small box with GPS and a g-sensor. It goes in the car and records every run by itself.</li>
+ <li>The <b>app</b> is this website, opened in Chrome on your phone. It talks to the logger over Bluetooth and shows live lap times.</li>
+ <li>Between runs the app shows where you lost time. With friends, everyone shares one live timing board.</li>
+</ul>
+<h3>What you need</h3>
+<div class="need">
+ <div><b>An Android phone with Chrome.</b><br>iPhone: you can join a group and watch the board, but you can't connect a logger — Safari has no Web Bluetooth.</div>
+ <div><b>The logger</b><br>with its GPS antenna and cable.</div>
+ <div><b>A USB car charger</b><br>to power the logger in the car.</div>
+</div>
+
+<!-- ============================================================ 2 -->
+<h2 id="setup"><span class="n">2</span>First-time setup (5 min)</h2>
+<p>Do this at home, with the logger plugged into a USB charger next to you.</p>
+<ol class="steps">
+ <li>Open the RaceLogger website <b>in Chrome</b>.</li>
+ <li>Chrome menu <span class="key">⋮</span> → <b>Add to Home screen</b> (or <b>Install app</b>). From now on, open it from that icon. It works with no signal at the track.</li>
+ <li>Power the logger. Turn on <b>Bluetooth</b> on the phone.</li>
+ <li>On the DRIVE tab tap <span class="key">CONNECT TO LOGGER</span>.</li>
+ <li>Chrome shows a list. Pick <b>your</b> logger: <b>RaceLogger-XXXX</b> — the name written on your box (or RaceLogger-NAME once you've named it). Allow Chrome's Bluetooth / Nearby devices / Location permission if it asks.</li>
+ <li>Check it's yours: tap the connection word at the top left (<span class="key">● LIVE</span>) → <span class="key">BLINK THE LOGGER'S LIGHT</span>. The blue light on your logger flashes for about 4 seconds. Answer <b>YES</b> — or <b>NO — PICK ANOTHER</b>.</li>
+ <li>Set your driver name: <span class="key">⚙</span> → <b>Driver name</b>. It's what your friends see on the board.</li>
+ <li>Optional: name your logger. Same screen → <b>NAME THIS LOGGER</b> → e.g. <b>JOSH</b> → <span class="key">SET NAME</span>. Switch the logger off and on, then pick <b>RaceLogger-JOSH</b> once more from the list.</li>
+</ol>
+<div class="box tip"><span class="l">Newer loggers only</span>BLINK and NAME THIS LOGGER need logger firmware v3. If you don't see them, see <a href="#update">7 · Updating the logger</a>.</div>
+
+<div class="fig">
+ <div class="shot top">
+  <img src="guide/first-launch.webp" alt="The DRIVE tab before a logger is connected" width="393" height="851" loading="lazy">
+  <span class="co t" style="left:17%">1</span>
+  <span class="co g" style="top:9%">2</span>
+  <span class="co g" style="top:9%">3</span>
+  <span class="co g" style="top:19.5%">4</span>
+ </div>
+ <div class="cap">
+  <div class="ttl">First launch</div>
+  <ol class="cl">
+   <li><span class="co">1</span>The connection word. Red <b>NOT CONNECTED</b> now; tap it any time for the Connection centre.</li>
+   <li><span class="co">2</span><b>CONNECT TO LOGGER</b> — opens Chrome's list of loggers.</li>
+   <li><span class="co">3</span><b>DEMO</b> — a pretend rallycross day. Good for learning the screens on the sofa.</li>
+   <li><span class="co">4</span>Getting started — ticks itself off as you go.</li>
+  </ol>
+ </div>
+</div>
+
+<div class="fig">
+ <div class="shot">
+  <img src="guide/connection.webp" alt="The Connection centre while connected" width="393" height="851" loading="lazy">
+  <span class="co g" style="top:15.5%">1</span>
+  <span class="co g" style="top:31%">2</span>
+  <span class="co g" style="top:50%">3</span>
+  <span class="co g" style="top:66%">4</span>
+  <span class="co g" style="top:80.5%">5</span>
+ </div>
+ <div class="cap">
+  <div class="ttl">Connection centre (tap ● LIVE)</div>
+  <ol class="cl">
+   <li><span class="co">1</span>The state, in one word: LIVE · RECONNECTING… · LOGGER AWAY · NOT CONNECTED.</li>
+   <li><span class="co">2</span>Which logger, satellites, and about how many minutes of recording its memory has left.</li>
+   <li><span class="co">3</span><b>BLINK</b> — proves you're talking to your own box.</li>
+   <li><span class="co">4</span><b>NAME THIS LOGGER</b> — letters and digits, up to 8.</li>
+   <li><span class="co">5</span><b>Keep timing with the screen off</b> — see <a href="#trouble">Troubleshooting</a>.</li>
+  </ol>
+ </div>
+</div>
+
+<!-- ============================================================ 3 -->
+<h2 id="mount"><span class="n">3</span>Mounting</h2>
+<ol class="steps">
+ <li><b>GPS needs open sky.</b> The roof is best. Never under metal — not under the bonnet, in the boot or under the dash.</li>
+ <li><b>Fix it firmly</b> so it can't slide or tip over in a corner. A loose box gives wrong g-force readings.</li>
+ <li><b>Which way round doesn't matter.</b> The app works out how the box sits from your first recordings and corrects for it.</li>
+ <li><b>Keep the car still for a second when you power it on.</b> The logger levels its g-sensor at power-up.</li>
+ <li>Moved it after power-up? Parked and still: <span class="key">⚙</span> → <b>RE-LEVEL G-SENSOR</b>.</li>
+ <li><b>Power it from a USB car charger.</b> Route the cable where it can't snag the steering, pedals or a door.</li>
+ <li>That's it. <b>It starts recording by itself</b> about 3 seconds after power-on. There is no record button.</li>
+</ol>
+<div class="box warn"><span class="l">Not from a laptop</span>Plugged into a computer, the logger turns into a USB drive and does <b>not</b> record. In the car, always use a car charger.</div>
+
+<!-- ============================================================ 4 -->
+<h2 id="day"><span class="n">4</span>A day at the track</h2>
+
+<h3>The night before</h3>
+<ul>
+ <li>Charge the phone.</li>
+ <li>Power the logger once and check the app connects.</li>
+</ul>
+
+<h3>Arriving</h3>
+<ol class="steps">
+ <li>Power the logger. It starts recording by itself about 3 s later.</li>
+ <li>Open the app. It reconnects to <b>your</b> logger — it won't grab a friend's. (If it says <b>NOT CONNECTED</b>, tap <span class="key">CONNECT</span> and pick yours — some phones' Chrome needs that each time you open the app.)</li>
+ <li>The top strip shows <span class="key">● LIVE · NAME</span>.</li>
+ <li>The four ready dots turn green: <b>LOGGER · GPS · COURSE · LINE</b>. GPS may take a minute or two after power-on. COURSE and LINE wait for your first run at a new place — that's normal.</li>
+ <li>Not sure which box is yours? Tap <span class="key">● LIVE</span> → <b>BLINK</b>.</li>
+</ol>
+
+<h3>Group day (with friends)</h3>
+<ol class="steps">
+ <li>The organiser: <b>GROUP</b> tab → name → <span class="key">CREATE A GROUP</span>. A QR code and a 6-letter code appear.</li>
+ <li>Everyone else: scan the QR with the phone camera, or <b>GROUP</b> tab → type the code → <span class="key">JOIN WITH CODE</span>.</li>
+ <li>The organiser drives the course once, confirms it, then <span class="key">SET COURSE FROM MY CURRENT TRACK</span>. The course arrives on everyone's phone, so everyone is timed on the same lines.</li>
+ <li>iPhones can join too and watch the board.</li>
+</ol>
+
+<div class="fig">
+ <div class="shot small">
+  <img src="guide/group-join.webp" alt="The GROUP tab before joining" width="393" height="851" loading="lazy">
+  <span class="co g" style="top:36%">1</span>
+  <span class="co g" style="top:51%">2</span>
+  <span class="co g" style="top:70.5%">3</span>
+ </div>
+ <div class="cap">
+  <div class="ttl">GROUP tab</div>
+  <ol class="cl">
+   <li><span class="co">1</span>Organiser: <b>CREATE A GROUP</b>.</li>
+   <li><span class="co">2</span>Everyone else: type the 6 letters → <b>JOIN WITH CODE</b>. No Bluetooth needed to join or watch.</li>
+   <li><span class="co">3</span>The name the board shows. <b>CHANGE</b> to fix it.</li>
+  </ol>
+ </div>
+</div>
+
+<h3>First run at a new place — just drive</h3>
+<ol class="steps">
+ <li>No setup. Drive off. Once you're properly moving (about 30 km/h) the day starts by itself, and the drive page takes over the screen.</li>
+ <li>Back in the pit, after about 10 s standing still, a card asks <b>“Run 1 — is this the course?”</b></li>
+ <li>Tap <span class="key">✓ YES, THAT'S THE COURSE</span>. The app re-times run 1 from the logger's recording.</li>
+ <li>Not right? <span class="key">IT WAS A LOOP</span> / <span class="key">IT WAS POINT-TO-POINT</span> flips it. <span class="key">ADJUST THE LINE</span> gives sliders for the start (and finish). <span class="key">✕ NOT A RUN</span> throws it away.</li>
+</ol>
+
+<div class="fig">
+ <div class="shot">
+  <img src="guide/run-card.webp" alt="The run card after the first run" width="393" height="851" loading="lazy">
+  <span class="co g" style="top:20%">1</span>
+  <span class="co g" style="top:34%">2</span>
+  <span class="co g" style="top:41.5%">3</span>
+  <span class="co g" style="top:51%">4</span>
+  <span class="co g" style="top:63%">5</span>
+  <span class="co g" style="top:71.5%">6</span>
+ </div>
+ <div class="cap">
+  <div class="ttl">The run card</div>
+  <ol class="cl">
+   <li><span class="co">1</span>The status line points at the question.</li>
+   <li><span class="co">2</span>What it found: the time, loop or point-to-point, the laps.</li>
+   <li><span class="co">3</span><b>YES</b> — saves the course. Every later run is timed on it.</li>
+   <li><span class="co">4</span><b>NOT A RUN</b> (a drive round the paddock) · <b>IT WAS POINT-TO-POINT / A LOOP</b>.</li>
+   <li><span class="co">5</span>Yes, and give the course a name.</li>
+   <li><span class="co">6</span>The map: green = start line, red = finish, circle = where you launched. <b>ADJUST THE LINE</b> is under it.</li>
+  </ol>
+ </div>
+</div>
+
+<h3>A place you've been before</h3>
+<ul>
+ <li>The layout you used last is picked for you (shown in the strip, e.g. <b>Elsiesriver · 760 m loop</b>). Tap it to switch.</li>
+ <li>Drive a different layout and a card asks <b>“This looks like FULL. Switch?”</b> Those runs don't count anywhere until you answer.</li>
+</ul>
+
+<h3>Every run</h3>
+<ol class="steps">
+ <li>Ready dots green.</li>
+ <li>The status line walks you through: <b>IN PIT → TO THE LINE → ARMED</b> “cross the start line — 94 m” <b>→ ● TIMING LAP 5</b> (autocross: <b>ON RUN 2</b>) with a thin progress bar and your gap to your best lap at this point <b>→ BACK TO PIT</b> “lap saved” (autocross: <b>RUN DONE</b>).</li>
+ <li>Under it: your last lap and its gap to today's best. Then today's laps.</li>
+ <li>When you're moving the drive page takes over: big <b>DELTA · LAST · BEST</b>. It steps aside a few seconds after you stop.</li>
+</ol>
+<div class="box tip"><span class="l">Phone locked or out of range?</span>The logger keeps recording on its own. When the phone is back the strip says RECONNECTING… then LIVE, and the missing laps catch up. Nothing is lost.</div>
+
+<h3>Between runs</h3>
+<ul>
+ <li><span class="key">REVIEW</span> on the last-lap card → the verdict and up to <b>3 places to find time</b>, biggest first.</li>
+ <li><b>GROUP</b> tab → the board: position, best, gap to the car ahead, gap to P1.</li>
+ <li>Tap a friend on the board → <b>COMPARE</b> your best lap with theirs.</li>
+</ul>
+
+<h3>End of the day</h3>
+<ol class="steps">
+ <li>Press and <b>HOLD</b> the red <span class="key">■ HOLD TO END</span> bar for about a second. A tap does nothing — on purpose.</li>
+ <li>The debrief opens: your best, PB or not, and one corner to work on.</li>
+ <li>Want to time again after END? Tap <span class="key">▶ START TIMING NOW</span>.</li>
+</ol>
+
+<h3>Packing up</h3>
+<ul>
+ <li><b>SESSIONS</b> tab. If a banner says a day's full recording is <b>only on the logger</b>, tap <span class="key">CONNECT &amp; COPY</span> (or <span class="key">COPY NOW</span>) before you switch the logger off. It copies over Bluetooth; nothing is deleted from the logger.</li>
+ <li>Each day shows where its data is: <b>ON LOGGER</b> · <b>PHONE: ALL / PART</b> · <b>SHARED</b>.</li>
+</ul>
+
+<div class="fig">
+ <div class="shot small top">
+  <img src="guide/sessions.webp" alt="The SESSIONS tab with a day still on the logger" width="393" height="851" loading="lazy">
+  <span class="co t" style="left:75%">1</span>
+  <span class="co g" style="top:10.5%">2</span>
+  <span class="co g" style="top:17%">3</span>
+  <span class="co g" style="top:54%">4</span>
+ </div>
+ <div class="cap">
+  <div class="ttl">SESSIONS tab</div>
+  <ol class="cl">
+   <li><span class="co">1</span>The strip says when something still needs copying.</li>
+   <li><span class="co">2</span>Which day is only on the logger.</li>
+   <li><span class="co">3</span><b>CONNECT &amp; COPY</b>.</li>
+   <li><span class="co">4</span>Where each day lives. PHONE: ALL = the full recording is on this phone.</li>
+  </ol>
+ </div>
+</div>
+
+<h3>At home</h3>
+<ul>
+ <li>SESSIONS → tap a day → the session view: map, verdict, laps, compare.</li>
+ <li><span class="key">EXPORT / SHARE</span>: <b>VBO</b> for RaceRender or Telemetry Overlay (video overlays), <b>CSV</b>, <b>GPX</b>, the raw <b>.BIN</b>, or a <b>SHARE LINK</b> a friend can open in any browser.</li>
+ <li>Have an official time from the event's timing beams? See “Times look off” in <a href="#trouble">Troubleshooting</a>.</li>
+</ul>
+
+<!-- ============================================================ 5 -->
+<h2 id="drive"><span class="n">5</span>Reading the screens</h2>
+
+<h3>Colours always mean the same thing</h3>
+<div class="chips">
+ <div class="chip c-pb">PURPLE<br>best / PB</div>
+ <div class="chip c-fast">GREEN<br>faster</div>
+ <div class="chip c-slow">AMBER<br>slower</div>
+ <div class="chip c-stop">RED<br>stop / problem</div>
+</div>
+<p>A gap with <b>+</b> means slower than your best, <b>−</b> means faster. Colours always come with a word or a sign.</p>
+
+<div class="fig">
+ <div class="shot top">
+  <img src="guide/drive-timing.webp" alt="The DRIVE tab while a lap is being timed" width="393" height="851" loading="lazy">
+  <span class="co t" style="left:9%">1</span>
+  <span class="co t" style="left:50%">2</span>
+  <span class="co t" style="left:92%">3</span>
+  <span class="co g" style="top:9.5%">4</span>
+  <span class="co g" style="top:15.8%">5</span>
+  <span class="co g" style="top:21.2%">6</span>
+  <span class="co g" style="top:27%">7</span>
+  <span class="co g" style="top:38%">8</span>
+  <span class="co g" style="top:84%">9</span>
+ </div>
+ <div class="cap">
+  <div class="ttl">DRIVE tab, timing a lap</div>
+  <ol class="cl">
+   <li><span class="co">1</span><b>Connection.</b> ● LIVE = connected. Tap for the Connection centre.</li>
+   <li><span class="co">2</span><b>Venue · layout.</b> Tap to pick another layout.</li>
+   <li><span class="co">3</span><b>Settings.</b></li>
+   <li><span class="co">4</span><b>Ready dots.</b> LOGGER recording · GPS fix · COURSE known · LINE armed. Green = good, amber = look, red = fix it. Tap a dot to go straight to its fix.</li>
+   <li><span class="co">5</span><b>Where you are</b> — one word, one line (table below).</li>
+   <li><span class="co">6</span><b>Progress</b> round the lap, and your gap to your best lap at this same point.</li>
+   <li><span class="co">7</span><b>Last lap</b> and its gap to today's best. REVIEW opens the analysis.</li>
+   <li><span class="co">8</span><b>Today</b> — a timeline of the day and your laps.</li>
+   <li><span class="co">9</span><b>HOLD TO END</b> — press and hold about a second.</li>
+  </ol>
+ </div>
+</div>
+
+<h3>The status words</h3>
+<table>
+ <tr><th>Word</th><th>Means</th></tr>
+ <tr><td class="w">PARKED / IN PIT</td><td>Standing still. At a new place: “just drive — the course is found from your first run”.</td></tr>
+ <tr><td class="w">ON RUN 1</td><td>First run at a new place — the course is being found from it.</td></tr>
+ <tr><td class="w">CONFIRM COURSE</td><td>Answer the run card below it.</td></tr>
+ <tr><td class="w">TO THE LINE</td><td>Rolling to the start; shows the distance.</td></tr>
+ <tr><td class="w">ARMED</td><td>Close to the line and ready. “launch when ready — 12 m to the line”.</td></tr>
+ <tr><td class="w">● TIMING LAP 5<br>● ON RUN 2</td><td>The clock is running (lap = loop, run = autocross / point-to-point).</td></tr>
+ <tr><td class="w">BACK TO PIT<br>RUN DONE</td><td>The lap or run is saved.</td></tr>
+ <tr><td class="w">COOLDOWN</td><td>Only if you set a lap cooldown: timing re-arms in a few seconds.</td></tr>
+ <tr><td class="w">CHOOSE LAYOUT</td><td>A run looks like a different layout — choose below (or tap DECIDE after END).</td></tr>
+ <tr><td class="w">LOGGER AWAY</td><td>No link right now. The logger keeps recording; laps catch up when it's back.</td></tr>
+ <tr><td class="w">NOT READY</td><td>Something red needs fixing — the line under it says what.</td></tr>
+ <tr><td class="w">DAY ENDED</td><td>You held END. Tap START to time again.</td></tr>
+</table>
+
+<div class="fig">
+ <div class="shot small">
+  <img src="guide/drive-armed.webp" alt="The DRIVE tab, armed at the start line" width="393" height="851" loading="lazy">
+  <span class="co g" style="top:15.8%">1</span>
+  <span class="co g" style="top:21.5%">2</span>
+ </div>
+ <div class="cap">
+  <div class="ttl">Armed at the line</div>
+  <ol class="cl">
+   <li><span class="co">1</span><b>ARMED</b> — green edge. The distance to the start line counts down.</li>
+   <li><span class="co">2</span>Lap 8 was 0.04 s slower than today's best — amber.</li>
+  </ol>
+ </div>
+</div>
+
+<div class="fig">
+ <div class="shot small top">
+  <img src="guide/drive-page.webp" alt="The drive page while moving" width="393" height="851" loading="lazy">
+  <span class="co t" style="left:12%">1</span>
+  <span class="co g" style="top:12%">2</span>
+  <span class="co g" style="top:45.5%">3</span>
+  <span class="co g" style="top:66.5%">4</span>
+  <span class="co g" style="top:88%">5</span>
+ </div>
+ <div class="cap">
+  <div class="ttl">Drive page (takes over when moving)</div>
+  <ol class="cl">
+   <li><span class="co">1</span>● REC = recording. <b>1/2</b> = page 1 of 2 — swipe sideways for the next page (g-force, group). ✕ closes it.</li>
+   <li><span class="co">2</span><b>DELTA</b> — this lap against your best, right now. Amber +2.00 = 2 s down. Green = up on it.</li>
+   <li><span class="co">3</span><b>LAST</b> lap.</li>
+   <li><span class="co">4</span><b>BEST TODAY</b> (purple when it's a PB).</li>
+   <li><span class="co">5</span>END, still press-and-hold.</li>
+  </ol>
+  <p class="muted">Autocross shows the run clock, best and speed instead. Parked, long-press this page to choose what it shows. You can't edit it while moving.</p>
+ </div>
+</div>
+
+<div class="fig">
+ <div class="shot small">
+  <img src="guide/debrief.webp" alt="The debrief after holding END" width="393" height="851" loading="lazy">
+  <span class="co g" style="top:20%">1</span>
+  <span class="co g" style="top:28.5%">2</span>
+  <span class="co g" style="top:67.5%">3</span>
+  <span class="co g" style="top:83.5%">4</span>
+ </div>
+ <div class="cap">
+  <div class="ttl">After END — the debrief</div>
+  <ol class="cl">
+   <li><span class="co">1</span><b>DAY ENDED</b>.</li>
+   <li><span class="co">2</span>Today's best — purple: a PB on this layout.</li>
+   <li><span class="co">3</span>The top opportunity: one corner, how much time, what to do.</li>
+   <li><span class="co">4</span>The full session view.</li>
+  </ol>
+ </div>
+</div>
+
+<div class="fig">
+ <div class="shot small">
+  <img src="guide/session-view.webp" alt="The session view with the verdict" width="393" height="851" loading="lazy">
+  <span class="co g" style="top:16%">1</span>
+  <span class="co g" style="top:53%">2</span>
+  <span class="co g" style="top:68%">3</span>
+  <span class="co g" style="top:80%">4</span>
+  <span class="co g" style="top:90%">5</span>
+ </div>
+ <div class="cap">
+  <div class="ttl">Session view — the verdict</div>
+  <ol class="cl">
+   <li><span class="co">1</span>Your line on the map: green = accelerating, red = braking, amber = cornering, blue-grey = coasting.</li>
+   <li><span class="co">2</span><b>PLAY</b> to replay the lap.</li>
+   <li><span class="co">3</span>Where this day's data is.</li>
+   <li><span class="co">4</span><b>Best</b>, gap to your PB, and the corner with the <b>most to find</b>.</li>
+   <li><span class="co">5</span>One sentence on what to try. The (up to 3) places to find time, laps, compare and EXPORT are further down.</li>
+  </ol>
+ </div>
+</div>
+
+<div class="fig">
+ <div class="shot small">
+  <img src="guide/group-board.webp" alt="The group board" width="393" height="851" loading="lazy">
+  <span class="co g" style="top:19%">1</span>
+  <span class="co g" style="top:33%">2</span>
+  <span class="co g" style="top:43%">3</span>
+  <span class="co g" style="top:55%">4</span>
+  <span class="co g" style="top:86%">5</span>
+ </div>
+ <div class="cap">
+  <div class="ttl">Group board</div>
+  <ol class="cl">
+   <li><span class="co">1</span>You, in one line: position, best, gap to P1.</li>
+   <li><span class="co">2</span>The leader (purple P1). Columns: BEST · TO CAR AHEAD · TO P1 · RUNS.</li>
+   <li><span class="co">3</span>Your row — green outline.</li>
+   <li><span class="co">4</span><b>COMPARE</b> — tap a driver to put their best lap against yours.</li>
+   <li><span class="co">5</span>Your sharing switches (see <a href="#privacy">Privacy</a>).</li>
+  </ol>
+  <p class="muted">Updates every 30 s or so, and says when it last did (“updated 10:06”). No signal? Your times wait on the phone and post when it's back.</p>
+ </div>
+</div>
+
+<!-- ============================================================ 6 -->
+<h2 id="trouble"><span class="n">6</span>Troubleshooting</h2>
+<dl class="fix">
+ <dt>Won't connect</dt>
+ <dd><ol>
+  <li>Is the logger powered? Its light should be on.</li>
+  <li>Bluetooth on. Chrome allowed Nearby devices / Location.</li>
+  <li>Use <b>Chrome</b> — not Samsung Internet, not an iPhone.</li>
+  <li>After reopening the app, tap <span class="key">CONNECT</span> (or <span class="key">TRY AGAIN NOW</span> in the Connection centre) and pick your logger. Some phones need that every time.</li>
+  <li>Pick the right <b>RaceLogger-XXXX</b>. Then <b>BLINK</b> to be sure.</li>
+  <li>Still nothing after a minute: Connection centre → <b>FORGET THIS LOGGER</b>, then connect and pick it again.</li>
+ </ol></dd>
+
+ <dt>Keeps dropping when the screen goes off</dt>
+ <dd><ol>
+  <li><span class="key">⚙</span> → <b>Keep timing with the screen off</b> → ON. (The app also asks “Screen off between runs?” on your first day — say YES.) You'll see a media notification; that's it working.</li>
+  <li>Either way the logger records on its own and the laps catch up. Nothing is lost.</li>
+ </ol></dd>
+
+ <dt>GPS dot amber or red</dt>
+ <dd><ol>
+  <li>The antenna needs open sky — roof, not under metal.</li>
+  <li>Give it 1–2 minutes after power-on. After that a fix takes seconds.</li>
+ </ol></dd>
+
+ <dt>“Which layout?” / CHOOSE LAYOUT</dt>
+ <dd><ol>
+  <li>Tap it and pick the layout you actually drove. Until you do, those runs aren't counted (no time, no PB).</li>
+ </ol></dd>
+
+ <dt>A run that wasn't a run</dt>
+ <dd><ol>
+  <li>On the run card: <span class="key">✕ NOT A RUN</span>.</li>
+  <li>Already saved? SESSIONS → the day → the lap's <span class="key">⋯</span> → DELETE. The logger's recording isn't touched.</li>
+ </ol></dd>
+
+ <dt>Times look off against the official timing</dt>
+ <dd><ol>
+  <li>Autocross / point-to-point: SESSIONS → the day → a run's <span class="key">⋯</span> → <span class="key">⏱ MATCH AN OFFICIAL TIME</span>.</li>
+  <li>Type the official time for that run. The app moves its line to match the event's beams and re-times every run on that layout.</li>
+ </ol></dd>
+
+ <dt>“Only on the logger”</dt>
+ <dd><ol>
+  <li>SESSIONS → <span class="key">CONNECT &amp; COPY</span>. Recording pauses while it copies and resumes by itself.</li>
+  <li>Copying waits until you've held END — do it in the pit, not on track.</li>
+ </ol></dd>
+
+ <dt>Memory and storage</dt>
+ <dd><ol>
+  <li>The logger holds roughly 20–25 minutes of recording; when it's full, the oldest recording makes room. The Connection centre shows how many minutes are left, and the strip warns when it's low and the phone hasn't caught up.</li>
+  <li>While connected, the phone keeps its own copy of every lap — so stay connected, and COPY before switching off.</li>
+  <li>The phone warns when it has room for only ~3 more days at full detail; lap times are always kept.</li>
+ </ol></dd>
+
+ <dt>The app looks broken after an update</dt>
+ <dd><ol>
+  <li>Hold END first if a day is running.</li>
+  <li><span class="key">⚙</span> → <b>▸ ADVANCED</b> → <span class="key">RUN SELF-TEST</span> (about 20 s; your data isn't touched).</li>
+  <li><span class="key">SHARE REPORT</span> and send it to the organiser.</li>
+ </ol></dd>
+</dl>
+
+<!-- ============================================================ 7 -->
+<h2 id="update"><span class="n">7</span>Updating the logger</h2>
+<p>Newer logger firmware adds BLINK and NAME THIS LOGGER, and fixes. It takes about 2 minutes with a computer and a USB-C cable; after this one, updates come through the app.</p>
+<p><a class="btn inv" href="update.html">UPDATE THE LOGGER →</a></p>
+<p class="muted">The Connection centre shows which firmware your logger has (e.g. “firmware v3”).</p>
+
+<!-- ============================================================ 8 -->
+<h2 id="privacy"><span class="n">8</span>Privacy</h2>
+<ul>
+ <li>Your laps and GPS traces stay on your phone and your logger. <b>Nothing is uploaded unless you join a group or share.</b></li>
+ <li><b>In a group</b> the members see your driver name (and car, if you set one), best time, sector times and number of runs.</li>
+ <li>With <b>“Share my lap at END so others can compare”</b> on (the default), your day's GPS trace at the venue is uploaded too, so friends can compare laps. Switch it, or <b>“Post my best time automatically”</b>, off in GROUP → MEMBERS.</li>
+ <li>A <b>SHARE LINK</b> uploads that day's trace and your name. Anyone with the link can open it, until you tap <b>REVOKE SHARE LINK</b>.</li>
+ <li>Every upload leaves out anything more than <b>2 km from the start line</b> — your drive to and from the venue never leaves the phone.</li>
+ <li>No accounts: your phone is recognised by a random code. Groups are deleted 14 days after their last activity.</li>
+ <li>The map pictures are loaded from an online map service.</li>
+</ul>
+
+<footer>
+ <p><a class="btn" href="./">OPEN THE APP</a> <a class="btn noprint" href="#" onclick="window.print();return false">PRINT</a></p>
+ <p class="muted">RaceLogger field guide · November 2026.</p>
+</footer>
+</div>
+</body>
+</html>

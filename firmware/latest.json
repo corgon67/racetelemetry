@@ -1,0 +1,21 @@
+{
+  "version": 3,
+  "build": 1,
+  "uf2": "racelogger-v3.uf2",
+  "bin": "racelogger-v3.bin",
+  "dat": "racelogger-v3.dat",
+  "sizes": {
+    "uf2": 354816,
+    "bin": 177340,
+    "dat": 14
+  },
+  "crc": {
+    "bin_crc32": "1e19d853",
+    "bin_crc16": 52555,
+    "uf2_crc32": "a0b02ec1"
+  },
+  "sd_req": [
+    291
+  ],
+  "device_type": 82
+}
