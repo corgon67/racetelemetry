@@ -502,6 +502,10 @@ main{scroll-padding-bottom:96px}
  .ds-word{font-size:22px}
 }
 
+/* logger performance line under the ready dots: live numbers, kept small */
+.ds-perf{flex-basis:100%;font-size:16px;font-weight:600;line-height:1.2;color:var(--muted);font-variant-numeric:tabular-nums;padding:0 2px}
+.ds-perf:empty{display:none}
+
 /* ===== fix-g2: paddock / run card / connection centre (review 2) ===== */
 /* a run waiting for an answer owns the paddock: hero, ready line and the
    RECORDING card step aside so the confirm buttons are on screen at once */
@@ -6100,6 +6104,14 @@ function render(){
   +(st.ci?` · ci ${st.ci}ms`:"")
   +(st.ha!=null?` · ±${st.ha.toFixed(0)}m`:"")
   +(bfNote?" "+bfNote:"");
+ // logger performance at a glance (owner: "that info was helpful for knowing performance"):
+ // satellites · accuracy · GPS fix rate · BLE link rate · connection interval — small, live
+ const perf=document.getElementById("dsPerf");
+ if(perf){ const live=!!(rxChar||demo) && st && st.ms!=null;
+  const t=live?[st.s!=null?`${st.s} sats`:"", st.ha!=null?`±${st.ha.toFixed(0)} m`:"",
+   st.gr!=null?`GPS ${st.gr}/s`:`fix ${(fixTimes.length/3).toFixed(1)}/s`,
+   `link ${(pktTimes.length/3).toFixed(1)}/s`, st.ci?`${st.ci} ms`:""].filter(Boolean).join(" · "):"";
+  if(perf._t!==t){ perf._t=t; perf.textContent=t; perf.style.display=t?"":"none"; } }
  updateSessBanner();   // state line above the START/END band
  noteTick();
  updateLinkPill(); updateConnectUI(); updateStrip();
@@ -6750,7 +6762,7 @@ function openSettings(){
   <button class="b" style="margin-top:6px" onclick="resetColors()">RESET COLOURS</button>
   ${typeof runSelfTest==="function"?`<button class="b" id="selfTestBtn" style="margin-top:6px" onclick="runSelfTest()">RUN SELF-TEST</button>
   ${note("about 20 s: demo days, imports, exports and the board through a sealed copy of the app — your data isn't touched")}`:""}`;
- html+=`<div class="muted" style="text-align:center;margin:10px 0">app build 2026-11-27 16:23 · pit board${st&&st.fw?" · logger firmware v"+st.fw:""}</div>`;
+ html+=`<div class="muted" style="text-align:center;margin:10px 0">app build 2026-11-27 16:24 · pit board${st&&st.fw?" · logger firmware v"+st.fw:""}</div>`;
  document.getElementById("sheetbtns").innerHTML=html;
  // 27-data "Data & storage": into the regrouped sheet's #dataSettings if it has one,
  // else appended under ADVANCED (fallback until the settings regroup lands)
@@ -13266,7 +13278,7 @@ function stClose(){ const el=document.getElementById("stOverlay"); if(el) el.rem
 function stReportText(){
  const r=stLast; if(!r) return "";
  const lines=[`RaceLogger self-test — ${r.failed?r.failed+" of "+r.rows.length+" FAILED":"all "+r.rows.length+" passed"} in ${r.secs.toFixed(1)} s`,
-  `app build 2026-11-27 16:23`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
+  `app build 2026-11-27 16:24`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
   `browser: ${navigator.userAgent}`, `when: ${new Date(r.at).toISOString()}`, ""];
  for(const x of r.rows) lines.push(`${x.ok?"PASS":"FAIL"}  ${x.name}${x.ms?" ("+(x.ms/1000).toFixed(1)+" s)":""} — ${x.why}`);
  return lines.join("\n");
@@ -13596,7 +13608,7 @@ function dsBuild(){
  const r=document.getElementById("dsReady"), g=document.getElementById("dsStage");
  if(r && !r._built){ r._built=true;
   r.innerHTML=DS_CHIPS.map(([k,w])=>`<button class="ds-chip unk" id="dsc-${k}" onclick="dsChipTap('${k}')" aria-label="${w}">
-   <span class="ds-g" aria-hidden="true">?</span><span class="ds-w">${w}</span><span class="ds-sub"></span></button>`).join(""); }
+   <span class="ds-g" aria-hidden="true">?</span><span class="ds-w">${w}</span><span class="ds-sub"></span></button>`).join("")+`<span class="ds-perf" id="dsPerf" aria-label="Logger performance"></span>`; }
  if(g && !g._built){ g._built=true;
   g.innerHTML=`<div class="ds-word" id="dsWord"></div><div class="ds-line" id="dsLine"></div>
    <div class="ds-prog" id="dsProg" style="display:none"><div class="ds-track" id="dsTrackEl"><div class="ds-fill" id="dsFill"></div><div class="ds-ticks" id="dsTicks"></div><div class="ds-car" id="dsCar"></div></div>
