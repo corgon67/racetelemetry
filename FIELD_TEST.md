@@ -80,7 +80,7 @@ strip on top. Everything below is desk-tested only; this is its first real outin
 | 0.6 | Next run, phone locked in the pocket the whole run | Unlock: pill RECONNECTING → LIVE, then "While you were away: N laps"; Today list has every lap |
 | 0.7 | Rallycross: cross the line, overlap, exit to the pit | No 2-minute "lap" appears; first lap of the next heat ≈ launch to line |
 | 0.8 | Autocross (v2 firmware): lock the phone for a whole run | The run is in the list on unlock (timed on the logger) |
-| 0.9 | END THE DAY, then drive out over the line | Debrief shows; no new day starts for 20 min |
+| 0.9 | END THE DAY, then drive out over the line | Debrief shows; crossing the line does not restart timing for 20 min. A real run 3+ min after END is still found by the day finder; a road drive out is dropped by itself |
 | 0.10 | Second visit to the same venue | First run is timed live, no card ("Recognised …" if the day began on the road) |
 | 0.11 | After END, open the day in HISTORY | One time per lap — same best on the History card, debrief, Today list and session view; nothing says "provisional" or shows a second figure |
 | 0.12 | Open an OLD day (from before this build) | Its laps now show the logger recording's times, one per lap, same best everywhere |

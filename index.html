@@ -2488,6 +2488,7 @@ function endSession(){
  if(tr().mode==="loop" || st.fw>=2) send("gate 0.000000,0.000000");
  gateSyncPending=null;
  autoStartBlockUntil=Date.now()+20*60*1000;   // you said END — crossing the line on the way out isn't a new session
+ dayWatchBlockUntil=Date.now()+3*60*1000;   // the recorded-day finder only pauses 3 min: a road drive out is dropped by itself (no run in 30 min), a real second session isn't missed
  conStatus("");   // "Session started itself…" / "leave the screen on" hints are over
  saveDb(true); renderSessionUI();
  keepAliveSync();
@@ -6790,7 +6791,7 @@ function openSettings(){
   <button class="b" style="margin-top:6px" onclick="resetColors()">RESET COLOURS</button>
   ${typeof runSelfTest==="function"?`<button class="b" id="selfTestBtn" style="margin-top:6px" onclick="runSelfTest()">RUN SELF-TEST</button>
   ${note("about 20 s: demo days, imports, exports and the board through a sealed copy of the app — your data isn't touched")}`:""}`;
- html+=`<div class="muted" style="text-align:center;margin:10px 0">app build 2026-11-27 19:52 · pit board${st&&st.fw?" · logger firmware v"+st.fw:""}</div>`;
+ html+=`<div class="muted" style="text-align:center;margin:10px 0">app build 2026-11-27 19:57 · pit board${st&&st.fw?" · logger firmware v"+st.fw:""}</div>`;
  document.getElementById("sheetbtns").innerHTML=html;
  // 27-data "Data & storage": into the regrouped sheet's #dataSettings if it has one,
  // else appended under ADVANCED (fallback until the settings regroup lands)
@@ -8806,7 +8807,7 @@ function renderAnalysis(laps,best,I,fname,accel){
  anaMsg(`Done — ${laps.length} ${laps.length===1?"lap":"laps"} analysed.`);
 }
 // ================= connection pill, screen-off recovery =================
-let autoStartBlockUntil=0, prevDevA=false, lastCheckpoint=Date.now(), connSyncPending=false;      // after END, crossing the line on the way out doesn't restart timing
+let dayWatchBlockUntil=0, autoStartBlockUntil=0, prevDevA=false, lastCheckpoint=Date.now(), connSyncPending=false;      // after END, crossing the line on the way out doesn't restart timing
 let gateSyncPending=null;       // {la,lo,t}: a new line was sent; the logger's lap list is stale until it shows it
 let prevStatusAt=0, statusGap=0, minArrOff=null, statusLag=0, lastHeal=0, lastStatusMs=null, curStatusMs=null;
 // How late is this status? Arrival time minus the logger's own clock, against
@@ -9217,7 +9218,7 @@ function dayWatch(s, fixOK, nowP){
  // start the day by itself once the car is properly moving
  if(!as){
   stillSince=null; fastSinceScan=false;
-  if(settings.justRecord===false || !fixOK || Date.now()<autoStartBlockUntil) { movingSince=null; return; }
+  if(settings.justRecord===false || !fixOK || Date.now()<dayWatchBlockUntil) { movingSince=null; return; }
   if(!(rxChar||demo||pg.watch!=null)) { movingSince=null; return; }
   if(v>8){ movingSince=movingSince||nowD; if(nowD-movingSince>3000){ movingSince=null; startSession({auto:true}); } }
   else movingSince=null;
@@ -13047,7 +13048,7 @@ async function stSim(X, secs, until){
 }
 // one short demo day: heat/run 1 found, confirmed, END. Returns the session.
 async function stDemoDay(X, kind){
- X.eval("autoStartBlockUntil=0");
+ X.eval("autoStartBlockUntil=0;dayWatchBlockUntil=0");
  X.settings.keepAlive=false; X.settings.autoSaveSession=false; X.settings.driverName="Self-test";
  X.startDemoDay(kind,{fw:2}); X.__w.clearInterval(X.demo.iv);
  await stSim(X, 400, D=>D.li===4); await stSim(X, 12);
@@ -13352,7 +13353,7 @@ function stClose(){ const el=document.getElementById("stOverlay"); if(el) el.rem
 function stReportText(){
  const r=stLast; if(!r) return "";
  const lines=[`RaceLogger self-test — ${r.failed?r.failed+" of "+r.rows.length+" FAILED":"all "+r.rows.length+" passed"} in ${r.secs.toFixed(1)} s`,
-  `app build 2026-11-27 19:52`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
+  `app build 2026-11-27 19:57`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
   `browser: ${navigator.userAgent}`, `when: ${new Date(r.at).toISOString()}`, ""];
  for(const x of r.rows) lines.push(`${x.ok?"PASS":"FAIL"}  ${x.name}${x.ms?" ("+(x.ms/1000).toFixed(1)+" s)":""} — ${x.why}`);
  return lines.join("\n");
