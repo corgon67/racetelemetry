@@ -23,7 +23,56 @@ export async function hashTok(t) {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(SALT + ":" + String(t)));
   return "h1:" + [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
-const tokOk = (stored, raw, h) => !!stored && (stored === h || (!/^h1:/.test(stored) && stored === raw));
+// constant-time compare
+function same(a, b) {
+  if (typeof a !== "string" || typeof b !== "string") return false;
+  let d = a.length ^ b.length;
+  for (let i = 0, n = Math.max(a.length, b.length); i < n; i++) d |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
+  return d === 0;
+}
+const tokOk = (stored, raw, h) => typeof stored === "string" && !!stored && (same(stored, h) || (!/^h1:/.test(stored) && same(stored, raw)));
+
+// Abuse limits: posts per client per hour (IPv6 per /64 — see session.mjs ipBucket), and
+// names per board (a flood of made-up names would otherwise push real drivers out of the
+// 500 entries a GET reads).
+export const LB_LIMITS = { postsPerHour: 120, namesPerBoard: 300, body: 8 * 1024 };
+const RATE_WIN = 60 * 60 * 1000;
+export function ipBucket(ip) {
+  ip = String(ip || "unknown").trim().toLowerCase();
+  const m4 = ip.match(/^(?:::ffff:)?(\d{1,3}(?:\.\d{1,3}){3})$/);
+  if (m4) return m4[1];
+  if (ip.includes(":")) {
+    const [h, t] = ip.split("::");
+    const hs = h ? h.split(":") : [], ts = t ? t.split(":") : [];
+    const full = t != null ? hs.concat(Array(Math.max(0, 8 - hs.length - ts.length)).fill("0"), ts) : hs;
+    return full.slice(0, 4).map((x) => (x.replace(/[^0-9a-f]/g, "") || "0").replace(/^0+(?=.)/, "")).join(":") + "::/64";
+  }
+  return ip.replace(/[^0-9a-z.]/g, "").slice(0, 64) || "unknown";
+}
+async function rateOk(req, context, getStore) {
+  try {
+    const rl = getStore("ratelimit"), now = Date.now();
+    const k = "lb/" + ipBucket((context && context.ip) || req.headers.get("x-nf-client-connection-ip"));
+    let rec = await rl.get(k, { type: "json" }).catch(() => null);
+    if (!rec || typeof rec.t0 !== "number" || now - rec.t0 > RATE_WIN) rec = { t0: now, n: 0 };
+    rec.n++;
+    await rl.setJSON(k, rec);
+    return rec.n <= LB_LIMITS.postsPerHour;
+  } catch { return true; }   // a broken limiter must never block a real post
+}
+async function readJson(req, cap) {
+  if (!/^application\/json\b/i.test(req.headers.get("content-type") || "")) return { bad: 415 };
+  if (+(req.headers.get("content-length") || 0) > cap) return { bad: 413 };
+  if (!req.body) return { j: null };
+  const rd = req.body.getReader(), parts = []; let n = 0;
+  for (;;) {
+    const { done, value } = await rd.read(); if (done) break;
+    n += value.length; if (n > cap) { try { await rd.cancel(); } catch {} return { bad: 413 }; }
+    parts.push(value);
+  }
+  const all = new Uint8Array(n); let o = 0; for (const p of parts) { all.set(p, o); o += p.length; }
+  try { return { j: JSON.parse(new TextDecoder().decode(all)) }; } catch { return { j: null }; }
+}
 
 // plausibility: a lap faster than 70 m/s average is not a car lap on a club
 // venue. Legacy keys end in the lap-length bucket (metres/100); a lid- key
@@ -41,7 +90,11 @@ export async function handle(req, context, getStore) {
   const parts = url.pathname.split("/").filter(Boolean); // ["api","lb",key?]
 
   if (req.method === "POST") {
-    const b = await req.json().catch(() => null);
+    if (parts.length > 2) return new Response("not found", { status: 404 });
+    const { j: b, bad } = await readJson(req, LB_LIMITS.body);
+    if (bad === 415) return new Response("send JSON", { status: 415 });
+    if (bad === 413) return new Response("too large", { status: 413 });
+    if (!(await rateOk(req, context, getStore))) return new Response("too many posts — try later", { status: 429 });
     if (!b || typeof b.key !== "string" || !KEY_RE.test(b.key)
         || typeof b.time !== "number" || !Number.isFinite(b.time) || b.time < 5 || b.time > 3600
         || typeof b.driver !== "string" || !NAME_RE.test(b.driver.trim())
@@ -55,6 +108,10 @@ export async function handle(req, context, getStore) {
     const th = await hashTok(b.token);
     if (cur && cur.token && !tokOk(cur.token, b.token, th))
       return new Response("name taken on this board", { status: 409 });
+    if (!cur) {   // a new name on this board: bounded
+      const { blobs } = await store.list({ prefix: b.key + "/" });
+      if (blobs.length >= LB_LIMITS.namesPerBoard) return new Response("board is full", { status: 409 });
+    }
     const time = +b.time.toFixed(2);
     if (cur && typeof cur.time === "number" && cur.time <= time) {
       if (cur.token !== th) await store.setJSON(slot, { ...cur, token: th });   // legacy raw token -> hash
@@ -68,7 +125,8 @@ export async function handle(req, context, getStore) {
   }
 
   if (req.method === "GET") {
-    const key = decodeURIComponent(parts[2] || "");
+    let key = "";
+    try { key = decodeURIComponent(parts[2] || ""); } catch { key = ""; }   // "%E0" etc: a 400, not a crash
     if (!KEY_RE.test(key)) return new Response("bad key", { status: 400 });
     const { blobs } = await store.list({ prefix: key + "/" });
     const got = await Promise.all(blobs.slice(0, 500).map(bl =>
@@ -83,9 +141,16 @@ export async function handle(req, context, getStore) {
   return new Response("method not allowed", { status: 405 });
 }
 
+// strong consistency (rate limits and name claims must see the latest write); a crash is a
+// plain 500, never a stack trace
 export default async (req, context) => {
-  const { getStore } = await import("@netlify/blobs");
-  return handle(req, context, getStore);
+  try {
+    const { getStore } = await import("@netlify/blobs");
+    return await handle(req, context, (name) => getStore({ name, consistency: "strong" }));
+  } catch (e) {
+    console.error("lb:", e);
+    return new Response("server error", { status: 500 });
+  }
 };
 
 export const config = { path: ["/api/lb", "/api/lb/*"] };

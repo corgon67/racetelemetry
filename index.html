@@ -948,6 +948,18 @@ button.b.mt-line{display:flex;align-items:center;gap:10px;text-align:left;min-he
 #stOverlay .st-ms{font-size:16px;white-space:nowrap;font-variant-numeric:tabular-nums}
 #stOverlay .st-btns{display:flex;flex-direction:column;gap:8px;margin-top:12px}
 
+/* 37-offline.js: map pictures missing (no signal) + the "updated — reopen" note */
+.leaflet-container.off-notiles{background:#2b2f33}
+.off-tiles{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:900;pointer-events:none;
+ background:rgba(20,20,20,.82);color:#fff;font-size:12px;line-height:1.3;padding:5px 10px;border-radius:6px;
+ max-width:86%;text-align:center}
+.off-upd{position:fixed;left:8px;right:8px;top:calc(8px + env(safe-area-inset-top,0px));z-index:5000;display:flex;
+ gap:8px;align-items:center;background:#1f3d2b;color:#fff;font-size:13px;padding:8px 10px;border-radius:8px;
+ box-shadow:0 2px 10px rgba(0,0,0,.35)}
+.off-upd span{flex:1}
+.off-upd-b{background:#fff;color:#1f3d2b;border:0;border-radius:6px;font-weight:700;padding:6px 10px;min-height:36px}
+.off-upd-x{background:transparent;color:#fff;border:0;font-size:20px;min-width:36px;min-height:36px}
+
 </style></head><body>
 <!-- STATUS STRIP: link state (word + dot) · venue/layout chip · data indicator · settings.
      Always visible. Tap the link part = Connection centre. -->
@@ -2708,10 +2720,11 @@ function startSession(opts){
  const t=tr();
  const s={id:"sess"+Date.now(), trackId:t.id, trackName:t.name, mode:t.mode, auto:!!opts.auto,
    startedAt:Date.now(), endedAt:null, attempts:[], track:[],
-   logger:(bleDev&&bleDev.name)||null};   // which physical unit recorded this
+   logger:(bleDev&&bleDev.name)||null, loggerId:(bleDev&&bleDev.id)||null};   // which physical unit recorded this
  db.sessions.push(s); db.activeSessionId=s.id;
  requestWakeLock();   // a session means racing means the screen must stay alive
  s.devN=null;          // logger lap count already accounted for (see deviceLapAccounting)
+ if(devClk.off) s.devClk={off:devClk.off};   // the logger's clock offset after a reboot (21): kept for a tab reload
  // arming: wipe any stale split/lap state so lap 1 starts clean, then push the
  // gate so the device (loop mode) begins timing on the next start-line crossing
  splitTimes={}; nextSplitIdx=0;
@@ -2798,7 +2811,7 @@ function endSessionNow(s0, pre){
  // we simply stop buffering it (see onTelemetry)
  // disarm the device lap timer — parking the gate far offshore means the car
  // never "crosses" it, so no laps are counted until you START TIMING again
- if(tr().mode==="loop" || st.fw>=2) send("gate 0.000000,0.000000");
+ if((tr().mode==="loop" || st.fw>=2) && !foreignLogger()) send("gate 0.000000,0.000000");   // (not to another unit: its timing is its own — 21)
  gateSyncPending=null;
  autoStartBlockUntil=Date.now()+20*60*1000;   // you said END — crossing the line on the way out isn't a new session
  dayWatchBlockUntil=Date.now()+3*60*1000;   // the recorded-day finder only pauses 3 min: a road drive out is dropped by itself (no run in 30 min), a real second session isn't missed
@@ -3022,7 +3035,7 @@ let sessMs0=null;       // device-ms base for the session trail's time axis
 function onTelemetry(hex){
  // parsed whenever connected: the newest fix drives the live map at the full
  // 25 Hz; records are BUFFERED (for replay/analysis) only during a session
- const _as=activeSession(), buffering=!!_as && _endingId!==_as.id;   // END pressed: the day takes no more records (endSession)
+ const _as=activeSession(), buffering=!!_as && _endingId!==_as.id && !foreignLogger();   // END pressed: the day takes no more records (endSession); nor from another unit (21)
  const n=hex.length>>1;
  if(n<1) return;
  const b=new Uint8Array(n);
@@ -3036,14 +3049,15 @@ function onTelemetry(hex){
   const ty=b[p];
   const gl=ty===71?41:ty===72?51:0;       // G (RTL1) / H (RTL2) GPS record
   if(gl && p+gl<=n){                      // GPS record: position + latched IMU
-   const ms=dv.getUint32(p+1,true);
+   const msRaw=dv.getUint32(p+1,true);
    const la=dv.getInt32(p+9,true)/1e7, lo=dv.getInt32(p+13,true)/1e7, fx=b[p+25];
    const ay=dv.getInt16(p+31,true)/1000;
    // sanity gate: pre-fix records carry garbage coordinates, and a desynced
    // parse can fabricate absurd values — buffering either poisons the saved
    // replay (a real session once drew its map across the whole planet)
    const sane=fx>=3 && fx<=6 && Math.abs(la)<=90 && Math.abs(lo)<=180
-     && Math.abs(ay)<8 && ms<0x7F000000;
+     && Math.abs(ay)<8 && msRaw<0x7F000000;
+   const ms=sane?devClkMap(msRaw, dv.getUint32(p+5,true), "g"):msRaw;   // across a logger reboot (21 devClkMap)
    if(ms>=liveMs && sane){ liveMs=ms; liveLa=la; liveLo=lo; liveFix=fx; }
    const tw=dv.getUint32(p+5,true);        // GPS time of the fix (exact epoch) — the clock lap timing uses
    if(!buffering && sane){ const r={ms, tw, pos:1, la, lo, ha:dv.getUint16(p+27,true)/100, v:dv.getUint16(p+21,true)/100, fix:fx, ax:dv.getInt16(p+29,true)/1000, ay};
@@ -3060,9 +3074,9 @@ function onTelemetry(hex){
    }
    p+=gl;
   }else if(ty===73 && p+17<=n){           // IMU-only record (between GPS fixes)
-   const ms=dv.getUint32(p+1,true);
+   const msRaw=dv.getUint32(p+1,true), ms=devClkMap(msRaw, null, "i");
    const ax=dv.getInt16(p+5,true)/1000, ay=dv.getInt16(p+7,true)/1000;
-   if(buffering && Math.abs(ax)<8 && Math.abs(ay)<8 && ms<0x7F000000){
+   if(buffering && Math.abs(ax)<8 && Math.abs(ay)<8 && msRaw<0x7F000000){
     if(hiResMs0===null) hiResMs0=ms;
     if(hiResLastMs===null||ms>hiResLastMs) hiResLastMs=ms;
     hiResBuf.push({ms, pos:0, ax, ay});
@@ -3085,8 +3099,9 @@ function onTelemetry(hex){
 // arrive as normal "#T" lines and merge into place by timestamp.
 let bfFullFrom=null;
 function requestBackfill(){
- if(!activeSession() || (!rxChar && !demo)) return;
- const from=hiResLastMs!==null?(hiResLastMs+1):0;
+ if(!activeSession() || (!rxChar && !demo) || foreignLogger()) return;   // never ask another unit for the day's data (21)
+ // (the logger's own clock: the day's runs on across a reboot — 21 devClkRaw)
+ const from=hiResLastMs!==null?devClkRaw(hiResLastMs+1):0;
  // firmware v2: positions first (~12 s for a 10-minute gap — enough to find
  // runs and laps), then the full-rate detail behind it
  if(st.fw>=2){ bfFullFrom=from; send("sum "+from); }
@@ -4073,7 +4088,7 @@ function lbHtml(top,count){
      <span style="width:1.8em;font-weight:700">${i+1}.</span>
      <span style="flex:1;overflow:hidden;text-overflow:ellipsis">${esc(e.driver)}</span>
      <span style="font-variant-numeric:tabular-nums;font-weight:700">${fmt(e.time)}</span>
-     ${e.sid?`<button class="minib" style="font-size:.75em" onclick="lbView('${e.sid}')">VIEW</button>`:""}
+     ${e.sid&&/^[a-z0-9]{1,80}$/.test(e.sid)?`<button class="minib" style="font-size:.75em" onclick="lbView('${e.sid}')">VIEW</button>`:""}
     </div>`).join("")
   :"No entries yet — set the first time.")
  +`<div class="muted" style="margin-top:4px;font-size:.78em">${count} entr${count===1?"y":"ies"} ·
@@ -5411,7 +5426,7 @@ function syncGate(force){
  // takes real directed lines for both, so every format survives screen-off.
  // Never call this before a status has arrived on a new connection: st would
  // describe the old one (see connSyncPending).
- if(!activeSession()) return;
+ if(!activeSession() || foreignLogger()) return;   // never arm another unit (a friend's) with the day's lines (21)
  const t=tr(), sg=startGate();
  if(!sg) return;
  const v2=st.fw>=2;
@@ -5635,10 +5650,16 @@ async function wireUpNow(dev){
  tx.removeEventListener("characteristicvaluechanged",onNotify);
  tx.addEventListener("characteristicvaluechanged",onNotify);
  notifyChar=tx;
+ if(bleDev && bleDev.name!==dev.name) devClkReset();   // another unit: its own clock (21 devClkMap)
  rxChar=rx; bleDev=dev; lastPktAt=performance.now(); reconAttempt=0;
  // several units exist now — remember which one is OURS so auto-connect never
- // grabs a friend's logger at a shared event, and show which unit we're on
- if(dev.name){ settings.lastLogger=dev.name; saveSettings(); }
+ // grabs a friend's logger at a shared event, and show which unit we're on.
+ // Not while a day recorded by another unit is running: a friend's logger picked by mistake
+ // from the chooser (they all read "RaceLogger-…") must not become the one auto-connect
+ // returns to — and it never feeds that day (21 foreignLogger)
+ const dayS=activeSession(), foreign=!!(dayS && dayS.logger && dev.name && dayS.logger!==dev.name && !(dayS.loggerId && dayS.loggerId===dev.id));
+ if(dev.name && !foreign){ settings.lastLogger=dev.name; if(dev.id) settings.lastLoggerId=dev.id; saveSettings(); }
+ if(foreign) setTimeout(()=>showStripNote(`Connected to ${dev.name} — not the logger recording today's day (${dayS.logger}). The day takes nothing from it; it carries on when ${dayS.logger} is back. END the day to time on this one instead.`), 0);
  stopDemo();
  keepAliveSync();
  stopPhoneGps();   // the logger's GPS takes over from the phone's
@@ -5652,7 +5673,12 @@ async function wireUpNow(dev){
  // status is in: until then `st` still describes the logger as it was before
  // (after a tab reload it is empty, and a v2 logger got sent v1 commands)
  lastLineSig=null; connSyncPending=true;
+ prevFix=null; lastGoodLa=null;    // a new connection is a new source: no crossing test against the last one's position
  gpsAidNewConnection();            // 35-gps-aid: help a cold GPS once per connection
+}
+// is this remembered device OUR logger? By its id (stable across a rename), else its name
+function isOurLogger(d){
+ return !!d && ((!!settings.lastLoggerId && d.id===settings.lastLoggerId) || (!!d.name && d.name===settings.lastLogger));
 }
 // Auto-reconnect to a logger already paired with THIS page — no picker, no tap.
 // Requires HTTPS, a prior manual CONNECT (the browser remembers the grant), the
@@ -5698,8 +5724,10 @@ async function autoConnect(){
  catch(e){ conStatus(AUTO_HINT, true); return; }
  // prefer the exact unit used last (7 loggers may be paired at a club event);
  // fall back to any RaceLogger, then anything remembered
- const dev=devices.find(d=>d.name&&d.name===settings.lastLogger)
-  ||devices.find(d=>d.name&&d.name.startsWith("RaceLogger"))||devices[0];
+ // only the unit used last (7 loggers may be paired at a club event). There used to be a
+ // fallback to "any RaceLogger, then anything remembered" — that joined a FRIEND's logger
+ // whenever ours wasn't in the list, and fed her laps into our day (messy.mjs)
+ const dev=devices.find(isOurLogger);
  if(!dev){ conStatus("This phone has forgotten the logger — tap CONNECT once and pick it again.", true); return; }
  const btn=document.getElementById("connect");
  conStatus("Reconnecting to "+(dev.name||"logger")+"…");
@@ -5736,8 +5764,7 @@ async function reconnect(why){
   let dev=bleDev;
   if(!dev && navigator.bluetooth && navigator.bluetooth.getDevices){
    const ds=await navigator.bluetooth.getDevices().catch(()=>[]);
-   dev=ds.find(d=>d.name&&d.name===settings.lastLogger)
-     ||ds.find(d=>d.name&&d.name.startsWith("RaceLogger"));
+   dev=ds.find(isOurLogger);   // ours only — never a friend's (autoConnect)
   }
   if(!dev && why!=="tick"){ connLog("reconnect ("+why+"): no device object and "+(navigator.bluetooth&&navigator.bluetooth.getDevices?"getDevices found none":"this Chrome has no getDevices")+" — needs one tap"); }
   if(dev){
@@ -6106,6 +6133,7 @@ function liveLatG(s){
  return Math.sin(al.th)*s.lx+Math.cos(al.th)*ay;
 }
 function onStatus(s){
+ if(s.ms!=null) s.ms=devClkMap(s.ms, null, "st");   // the day's clock runs on across a logger reboot (21)
  st=s;
  const nowD=performance.now();
  noteArrival(s, nowD);
@@ -6146,7 +6174,8 @@ function onStatus(s){
  // wall clock is a trap — Chrome replays queued BLE packets in bursts after
  // the screen was off, so minutes of driving got stamped ms apart and lap/
  // sector analysis on the trail came out nonsense (ARP field data).
- const as0=activeSession();
+ const foreign=foreignLogger();   // another unit than the day's (a friend's): shown live, feeds nothing (21)
+ const as0=foreign?null:activeSession();
  if(as0 && fixOK && _endingId!==as0.id){   // END pressed: the day takes no more trail (04 endSession)
   let t;
   if(s.ms!=null){
@@ -6184,8 +6213,9 @@ function onStatus(s){
    startSession({seed:true});   // seed: the launch onto the line is part of run 1's recording
   }
  }
- dayWatch(s, fixOK, nowD);
- if(tr().mode==="stage" && !(s.fw>=2)){     // firmware v1: point-to-point is timed on the phone
+ if(!foreign) dayWatch(s, fixOK, nowD);
+ if(foreign){}
+ else if(tr().mode==="stage" && !(s.fw>=2)){     // firmware v1: point-to-point is timed on the phone
   if(fixOK) checkStage();
  } else {
   // close a finished lap BEFORE pushing this tick's sample — on the status
@@ -6208,7 +6238,7 @@ function onStatus(s){
  if(fixOK){ prevFix=[s.la,s.lo]; prevFixT=stNow(); prevFixV=s.v!=null?s.v:null; if((s.v||0)>2 && s.hd!=null) lastMovingHd=s.hd; }   // update AFTER crossing checks used it as "last position"
  if(connSyncPending && s.ms!=null && !demo){         // first status on a new connection
   connSyncPending=false;
-  if(activeSession()){ syncGate(); requestBackfill(); }
+  if(activeSession() && !foreign){ syncGate(); requestBackfill(); }
  }
  gpsAidCheck(s);   // 35-gps-aid: phone-assisted start for a logger with no fix
  healGate(s);
@@ -6239,8 +6269,11 @@ function onLapComplete(times, fresh, count){
  // (rallycross: cross the line, overlap, exit, come back next heat) — the
  // logger can't tell, the phone can: never count it
  let pit=false;
- // (firmware v2 times from a directed line and cancels a stopped lap itself)
- if(fresh && t!=null && !(st.fw>=2) && stoppedFor(replaySamples, 3)){
+ // (firmware v2 times from a directed line and cancels a lap stopped for 20 s itself — but a
+ // shorter stop slips through: rolled over the line on the grid at 1.5 m/s, backed up, waited
+ // 10 s and launched = a 30 s "lap" from the creep to the launch, a fake best (messy.mjs).
+ // So v2 laps with a stop get the same treatment: re-measured from the launch, or dropped.)
+ if(fresh && t!=null && stoppedFor(replaySamples, 3)){
   // logger v1 times laps with a 15 m circle that also fires while creeping onto
   // the grid, so the first lap of a heat came out ~the grid wait too long, and
   // the trip back through the pit came out as a 2-minute lap
@@ -6918,7 +6951,9 @@ function osm(){
  // clutter — much easier to see the actual track surface than a street map.
  return L.tileLayer(
   "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-  {maxZoom:21,maxNativeZoom:19,attribution:"Esri World Imagery"});
+  {maxZoom:21,maxNativeZoom:19,attribution:"Esri World Imagery"})
+  .on("tileerror",e=>{ if(typeof offTileErr==="function") offTileErr(e); })
+  .on("load",e=>{ if(typeof offTilesOk==="function") offTilesOk(e); });
 }
 // splits used the same blue as the live trail line, so a split's gate line
 // was nearly invisible against your own driven path — amber stands out
@@ -6928,7 +6963,7 @@ function gateLabelIcon(g){
  return L.divIcon({className:"gatepin",
   html:`<div style="background:${gateColor(g)};color:#fff;font-weight:700;
    font-size:10px;padding:1px 4px;border-radius:4px;border:1px solid #fff;
-   white-space:nowrap;transform:translateY(-13px)">${g.code}</div>`,iconAnchor:[10,10]});
+   white-space:nowrap;transform:translateY(-13px)">${esc(g.code)}</div>`,iconAnchor:[10,10]});
 }
 function tapIcon(){
  return L.divIcon({className:"gatepin",
@@ -7546,7 +7581,7 @@ function openSettings(){
   ${typeof runSelfTest==="function"?`<button class="b" id="selfTestBtn" style="margin-top:6px" onclick="runSelfTest()">RUN SELF-TEST</button>
   ${note("about 20 s: demo days, imports, exports and the board through a sealed copy of the app — your data isn't touched")}`:""}`;
  // plain words (review4 F17): no design codename, the firmware as "3 (build 6)"
- html+=`<div class="muted" style="text-align:center;margin:10px 0">App ${"2026-11-28 13:16".split(" ")[0]}${st&&st.fw?" · logger firmware "+st.fw+(st.fb?" (build "+st.fb+")":""):""}</div>`;
+ html+=`<div class="muted" style="text-align:center;margin:10px 0">App ${"2026-11-28 14:26".split(" ")[0]}${st&&st.fw?" · logger firmware "+st.fw+(st.fb?" (build "+st.fb+")":""):""}</div>`;
  document.getElementById("sheetbtns").innerHTML=html;
  // Data & storage lives in ONE place — its own sheet (MANAGE); Settings carries the one-line
  // summary (review4 F16: it used to be rendered here AND as the DATA & STORAGE sheet)
@@ -7685,7 +7720,7 @@ function exportOutlineGpx(){
  if(!o||o.length<2){ alert("No saved track map yet — use RECORD TRACK (WALK) on the Map tab first."); return; }
  let g='<?xml version="1.0" encoding="UTF-8"?>\n'
   +'<gpx version="1.1" creator="RaceLogger" xmlns="http://www.topografix.com/GPX/1/1">\n'
-  +`<trk><name>${tr().name} track map</name><trkseg>\n`;
+  +`<trk><name>${esc(tr().name)} track map</name><trkseg>\n`;
  for(const p of o) g+=`<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}"/>\n`;
  g+="</trkseg></trk></gpx>\n";
  download(`trackmap_${tr().name}_${stamp()}.gpx`,g,"application/gpx+xml");
@@ -8420,9 +8455,9 @@ function gateCrossTimes(pts, g, minV){
  // from the first crossing at speed in a session), a crossing the WRONG way —
  // paddock return, reversing on the grid — is not a crossing at all
  const dv=gateDirVec(g);
- const out=[];
- for(let i=0;i<pts.length-1;i++){
-  const a=pts[i], b=pts[i+1];
+ const out=[], good=gpsGoodIdx(pts);
+ for(let k=0;k<good.length-1;k++){
+  const i=good[k], a=pts[i], b=pts[good[k+1]];
   const rx=b.x-a.x, ry=b.y-a.y, den=rx*sy-ry*sx;
   if(Math.abs(den)<1e-12) continue;
   const qx=A[0]-a.x, qy=A[1]-a.y;
@@ -8430,9 +8465,37 @@ function gateCrossTimes(pts, g, minV){
   if(!(u>=0&&u<1&&v>=0&&v<=1 && ((a.spd||0)>minV||(b.spd||0)>minV))) continue;   // crossed, at speed
   if(dv){ const md=dopDir(a,b); if(md[0]*dv[0]+md[1]*dv[1]<=0) continue; }      // ...the right way (Doppler heading when logged)
   const tl=a.t+u*(b.t-a.t);
-  out.push(a.vE!=null||b.vE!=null||pts[Math.max(0,i-1)].vE!=null ? dopplerCross(pts,i,tl,A,B) : tl);   // 36: RTL2 velocity
+  out.push(good[k+1]===i+1 && (a.vE!=null||b.vE!=null||pts[Math.max(0,i-1)].vE!=null) ? dopplerCross(pts,i,tl,A,B) : tl);   // 36: RTL2 velocity
  }
  return out;
+}
+// GPS outliers: multipath off a stand or a fence, a jump under trees. A fix further from the last
+// good one than the receiver's own (Doppler) speed allows is not where the car was. A 10 m
+// multipath jump across the start/finish line, 0.4 s before the car got there, ended the lap
+// early (−0.43 s: a fake best, and +0.48 on the next lap — messy.mjs). Crossings are tested
+// between GOOD fixes only. Rules: judged only when a speed is known (phone GPS may have none);
+// never further than the speed allows (+30 % + 4 m); within 0.5 s of the last good fix, within
+// 4 m (+30 % of the step) of where it was heading — a jump BACK across the line is as far off as
+// a jump forward. A run of rejects longer than 2 s is the receiver's new truth (it re-acquired
+// somewhere else) and is taken from there. Returns the good indices, cached per array.
+const _gpsGood=new WeakMap();
+function gpsGoodIdx(pts){
+ const c=_gpsGood.get(pts); if(c && c.n===pts.length) return c.idx;
+ const idx=[]; let g=-1, gp=-1, rejSince=null;
+ for(let i=0;i<pts.length;i++){
+  const p=pts[i];
+  if(g<0){ idx.push(i); g=i; continue; }
+  const q=pts[g], dt=Math.max(0,p.t-q.t), vmax=Math.max(q.spd||0, p.spd||0);
+  let ok=!(vmax>0.5) || Math.hypot(p.x-q.x, p.y-q.y)<=vmax*dt*1.3+4;
+  if(ok && vmax>0.5 && dt<=0.5 && gp>=0){
+   const ux=q.x-pts[gp].x, uy=q.y-pts[gp].y, ul=Math.hypot(ux,uy);
+   if(ul>0.5){ const st=((q.spd||0)+(p.spd||0))/2*dt; ok=Math.hypot(p.x-q.x-ux/ul*st, p.y-q.y-uy/ul*st)<=4+0.3*st; }
+  }
+  if(ok || (rejSince!=null && p.t-rejSince>2)){ idx.push(i); gp=g; g=i; rejSince=null; }
+  else if(rejSince==null) rejSince=p.t;
+ }
+ _gpsGood.set(pts, {n:pts.length, idx});
+ return idx;
 }
 // ---- standing starts: time the start from the speed, not the position ----
 // A standing start crosses its line a few metres from where the car sat, at
@@ -8462,8 +8525,18 @@ function refineLaunchCross(pts, t, g){
  // line — there the test is "moving toward the line from the staged side" instead
  const vq=pts[ic].vE!=null?pts[ic]:null;
  if(vq ? !(d0!==0 && (d0>0?-1:1)*(-uy*vq.vE+ux*vq.vN)>0) : !(d0*d1<0)) return t;
- const dist=Math.abs(d0);
+ let dist=Math.abs(d0);
  if(dist>40) return t;
+ // the car travels to the line along ITS launch direction, not square to the line: a line set
+ // square to where the course goes next (a start right before a bend: runLineAt looks 15 m ahead)
+ // sits skewed to the launch, and the square distance was short by 1 − cos(skew) — 70 ms early on
+ // a 28° skew (messy.mjs, the course driven backwards). Distance along the launch ray instead
+ // (staged spot → the first fix past the line, metres away: its direction is good to a few °).
+ if(!vq){
+  const lx=pts[ic].x-Px, ly=pts[ic].y-Py, ll=Math.hypot(lx,ly);
+  const c=ll>1?Math.abs((-uy*lx+ux*ly)/(L*ll)):1;            // cos(launch direction, line normal)
+  if(c>0.5) dist/=c;
+ }
  // RTL2: integrate the velocity TOWARD the line (36 dopLaunchCross); else the speed
  { const tv=dopLaunchCross(pts, e, dist, -uy/L, ux/L, d0>0?-1:1);
    if(tv!=null) return Math.abs(tv-t)<0.6?tv:t; }
@@ -8558,6 +8631,16 @@ function detectLaps(pts, t, opts){
   l.weak=ha>4;
  }
  for(let i=laps.length-1;i>=0;i--) if(laps[i].gap) laps.splice(i,1);
+ // a lap that went the short way round — a shortcut across the infield, a skipped chicane — is
+ // not a lap: under 0.85 × the course's length it is flagged `cut` and counts as nothing (out,
+ // never the best). The course's length: the median of these laps (3 or more), else the layout's
+ // reference line. (messy.mjs: a 12 % shortcut lap was the day's best and the PB.)
+ { const ds=laps.map(l=>{ const r=l.rows||[]; return r.length>1 && r[0].d!=null?r[r.length-1].d-r[0].d:null; });
+   laps.forEach((l,i)=>l.dist=ds[i]);
+   const ok=ds.filter(x=>x!=null).sort((a,b)=>a-b);
+   let base=ok.length>=3?ok[ok.length>>1]:null;
+   if(base==null && typeof ensureRefLine==="function"){ try{ const ref=ensureRefLine(t,{cheap:true}); if(ref && ref.len) base=ref.len; }catch(_){} }
+   for(const l of laps) l.cut=base!=null && l.dist!=null && l.dist<0.85*base; }
  // a lap whose driven line is clearly ANOTHER layout at this venue (two courses
  // off one start line) is not a lap of this one: out of every number, returned
  // as `wrong` so the caller can ask "which layout?" (25-layouts)
@@ -8579,9 +8662,10 @@ function detectLaps(pts, t, opts){
   if(splits.length) l.sec.push(missed?null:l.b-last);
  }
  laps.forEach((l,i)=>l.n=i+1);
- const thr=outThreshold(laps.map(l=>l.time));
- const best=laps.length?laps.reduce((a,b)=>a.time<b.time?a:b):null;
- laps.forEach(l=>{ l.out=l.pit || (l.time>thr && l!==best); });
+ const thr=outThreshold(laps.filter(l=>!l.cut).map(l=>l.time));
+ const fair=laps.filter(l=>!l.cut);
+ const best=fair.length?fair.reduce((a,b)=>a.time<b.time?a:b):null;
+ laps.forEach(l=>{ l.out=l.pit || l.cut || (l.time>thr && l!==best); });
  return {laps, best, crossesSF, stage, wrong};
 }
 // unit vector (east, north) of the direction a gate is driven, or null when
@@ -9668,6 +9752,50 @@ function noteArrival(s, nowP){
  else minArrOff+=(off-minArrOff)*0.002;   // follow slow clock drift
  statusLag=off-minArrOff;
 }
+// ---- whose logger is this? ----
+// A day is recorded by ONE logger (s.logger, the unit that was connected when it started). Connected
+// to another one — a friend's, picked from the chooser by mistake at a shared event — the phone
+// still shows it live, but the day takes nothing from it: no trail, no records, no laps, no runs,
+// and none of the day's lines or backfill requests go to it (11 onStatus, 04 onTelemetry). The
+// day carries on (and catches up) when its own logger is back. (messy.mjs)
+function foreignLogger(){
+ const s=activeSession();
+ if(!s || !s.logger || !bleDev || !rxChar || demo) return false;
+ if(s.loggerId && bleDev.id===s.loggerId) return false;
+ return !!bleDev.name && bleDev.name!==s.logger;
+}
+// ---- the logger's clock across a reboot ----
+// millis() restarts at 0 when the logger power-cycles (a knocked lead, a brown-out). Every time
+// axis of the day — the trail, the full-rate buffer (sorted by ms), the run finder, lap truth —
+// then put the rest of the day BEFORE the morning: the afternoon's laps interleaved with the
+// first heat and came out in the wrong order, one of them 0.06 s off (messy.mjs). So every
+// logger timestamp goes through ONE offset as it arrives, and the day's clock simply runs on:
+//  - a status (always live) whose ms went back by more than 5 s = a reboot;
+//  - a GPS record whose ms went back while its GPS time (iTOW) went ON = a reboot too (a
+//    backfill of older records has older GPS time as well, and keeps the current offset);
+//  - motion-only records never decide (they have no GPS time).
+// The gap is bridged with the GPS time when the record has it, else the phone's clock. The
+// offset is kept with the day (s.devClk) so a tab reload carries on with it. Requests TO the
+// logger (bf / sum) go back to its raw clock (devClkRaw).
+let devClk={off:0, raw:null, tw:null, at:0};
+function devClkReset(off){ devClk={off:off||0, raw:null, tw:null, at:0}; }
+function devClkMap(raw, tw, kind){
+ const c=devClk, now=performance.now();
+ if(kind!=="i" && c.raw!=null && raw<c.raw-5000){
+  const dTw=(tw!=null && c.tw!=null)?tw-c.tw:null;
+  if(kind==="st" || (dTw!=null && dTw>-1000 && dTw<6*3600*1000)){
+   const gap=dTw!=null?Math.max(0,dTw):Math.max(0,now-c.at);
+   c.off+=c.raw+gap-raw; c.raw=raw; c.tw=tw!=null?tw:null; c.at=now;
+   const as=activeSession(); if(as){ as.devClk={off:c.off}; saveDb(); }
+   connLog("logger clock restarted (reboot) — the day's clock carries on");
+   return raw+c.off;
+  }
+  return raw+c.off;                                  // an older record (backfill): same clock
+ }
+ if(kind!=="i" && (c.raw==null || raw>=c.raw)){ c.raw=raw; if(tw!=null) c.tw=tw; c.at=now; }
+ return raw+c.off;
+}
+function devClkRaw(ms){ return Math.max(0, ms-devClk.off); }
 // The logger counts laps by itself (loop mode) and keeps going while the
 // phone sleeps. Account for EVERY lap it finished since we last looked —
 // the old code kept only the newest one (an 80 s screen-off lost a lap).
@@ -9698,7 +9826,7 @@ function deviceLapAccounting(s){
 // at most every 5 s. Never resend an identical line — that resets its lap
 // counter mid-lap (it did on every reconnect).
 function healGate(s){
- if(!activeSession() || demo || pg.watch!=null || gateSyncPending) return;
+ if(!activeSession() || demo || pg.watch!=null || gateSyncPending || foreignLogger()) return;
  if(tr().mode!=="loop" && !(s.fw>=2)) return;
  if(!startGate() || s.g) return;
  const now=performance.now();
@@ -9958,7 +10086,7 @@ async function ccTryNow(){
  let known=!!bleDev;
  if(!known && navigator.bluetooth && navigator.bluetooth.getDevices){
   const ds=await navigator.bluetooth.getDevices().catch(()=>[]);
-  known=ds.some(d=>d.name&&(d.name===settings.lastLogger||d.name.startsWith("RaceLogger")));
+  known=ds.some(isOurLogger);
  }
  if(known) reconnect("tap");
  else { connLog("TRY AGAIN: no remembered device — opening the picker"); hideSheet(); connect(); return; }
@@ -9967,7 +10095,7 @@ async function ccTryNow(){
 // forget = stop auto-connecting to it; pick = straight into the chooser
 function forgetLogger(pick){
  const dev=bleDev;
- settings.lastLogger=undefined; saveSettings();
+ settings.lastLogger=undefined; settings.lastLoggerId=undefined; saveSettings();
  bleDev=null;
  try{ if(dev && dev.gatt && dev.gatt.connected) dev.gatt.disconnect(); }catch(_){}
  if(rxChar) linkLost("");
@@ -10091,7 +10219,7 @@ function abandonDay(s){
  try{ localStorage.removeItem("rl_ckpt_"+s.id); }catch(_){}
  hiLiveClear(s.id);
  sessTrack=[]; hiResBuf=[]; hiResMs0=null; hiResLastMs=null; sessMs0=null;
- if(tr().mode==="loop" || st.fw>=2) send("gate 0.000000,0.000000");
+ if((tr().mode==="loop" || st.fw>=2) && !foreignLogger()) send("gate 0.000000,0.000000");
  saveDb(true); renderSessionUI(); keepAliveSync();
 }
 function scanRunsSoon(){
@@ -10529,15 +10657,41 @@ function reconcileFromRecording(s){
   return n>=(l.b-l.a)*8 && gap<=1; };
  const t0=pts[0].t*1000, t1=pts[pts.length-1].t*1000;
  let changed=held;
- // 1) laps reported after a gap are replaced by the recording of that gap
+ // does the full-rate recording cover [a0, a1] ms (≥ 8 points a second, no hole > 1 s)?
+ const covered=(a0,a1)=>{ let lo=0,hi=pts.length; while(lo<hi){ const m=(lo+hi)>>1; if(pts[m].t*1000<a0) lo=m+1; else hi=m; }
+  if(lo>=pts.length || pts[lo].t*1000-a0>1000) return false;
+  let n=0, prev=pts[lo].t, i=lo;
+  for(;i<pts.length && pts[i].t*1000<=a1;i++){ if(pts[i].t-prev>1) return false; prev=pts[i].t; if(pts[i].hr) n++; }
+  return i<pts.length && a1-prev*1000<=1000 && n>=(a1-a0)/1000*8; };
+ // 1) laps reported after a gap are replaced by the recording of that gap — when it has laps
+ // there, or covers the whole gap at full rate (then it has every lap there was: a "lap" the
+ // logger's timer made of rolling over the line on the grid while the phone slept is not one)
  const prov=(s.attempts||[]).filter(a=>a.prov && a.gapFrom!=null && a.gapTo!=null && a.gapFrom>=t0-1000 && a.gapTo<=t1+1000);
  const windows=[];
  for(const a of prov){
   const inGap=det.filter(l=>l.b*1000>=a.gapFrom-500 && l.b*1000<=a.gapTo+1500);
-  if(inGap.length){ windows.push([a.gapFrom-500, a.gapTo+1500]); a._drop=true; }
+  if(inGap.length || covered(a.gapFrom, a.gapTo)){ windows.push([a.gapFrom-500, a.gapTo+1500]); a._drop=true; }
  }
  if(prov.some(a=>a._drop)){ s.attempts=s.attempts.filter(a=>!a._drop); changed=true; }
  for(const a of s.attempts||[]) delete a._drop;
+ // 1b) times the recording says were NOT laps leave the list (kept in s.notLaps, never counted):
+ //  - "cut": the recording has that lap, and it went the short way round (detectLaps `cut`)
+ //  - "nolap": the recording covers the whole time at full rate and no lap of any kind ends
+ //    there — the logger's timer fired on something that wasn't one (rolled over the line on
+ //    the grid while the phone wasn't looking). The logger's own timer stays the truth wherever
+ //    the recording has a hole. (messy.mjs)
+ { const ends=dl.laps.map(l=>l.b*1000).concat((dl.wrong||[]).map(l=>l.b*1000));
+   const why=a=>{
+    if(a.src==="rec" || a.ms==null || a.prov || a.time==null) return null;
+    const c=dl.laps.find(l=>l.cut && Math.abs(l.b*1000-a.ms)<3000);
+    if(c) return "cut";
+    if(!ends.some(e=>Math.abs(e-a.ms)<3000) && covered(a.ms-a.time*1000-1000, a.ms+1000)) return "nolap";
+    return null; };
+   const out=(s.attempts||[]).map(a=>[a,why(a)]).filter(x=>x[1] && mine({b:x[0].ms/1000}));
+   if(out.length){
+    s.notLaps=(s.notLaps||[]).concat(out.map(([a,w])=>Object.assign(a,{why:w})));
+    s.attempts=s.attempts.filter(a=>!out.some(x=>x[0]===a)); changed=true;
+   } }
  // 2) every lap the recording has: confirm (overwrite) the matching entry, or add it
  for(const w of (s.runs||[])) if(w.status!=="rejected" && w.status!=="ask") windows.push([w.launchMs-6000, w.endMs+2000]);
  for(const l of det){
@@ -10693,6 +10847,12 @@ function confirmRun(key){
   t.name=autoLayoutName(t); t.autoName=t.name;
  }
  db.active=t.id;
+ // a NEW layout mid-day (the afternoon runs the course backwards, a different course off the
+ // same start): what was timed on the old layout before this run STAYS on it — a part of the
+ // day, counted there, its PB — exactly as a layout switch does (25 layoutSplitDay). Without
+ // this the morning's forward runs became the reversed layout's runs and its PB (messy.mjs).
+ if(s.trackId!==t.id && (s.attempts||[]).length && typeof layoutSplitDay==="function")
+  layoutSplitDay(s, t.id, {live:true, until:r.launchMs-6000});
  s.trackId=t.id; s.trackName=t.name; s.mode=t.mode;
  r.status="confirmed";
  // stop the run-detector from pushing a reset of the logger's lap count on reconnect
@@ -11050,6 +11210,10 @@ function demoDayLegs(kind){
    legs.push(lane([[end[0]+70,end[1]+8],[end[0]+90,-90],[-90,-90],pit],7,run<2?40:9999));
   }
  }
+ return demoLegCum(legs);
+}
+// distance along each leg (the demo drives legs by distance)
+function demoLegCum(legs){
  for(const l of legs){
   l.cum=[0]; for(let i=1;i<l.pts.length;i++) l.cum.push(l.cum[i-1]+Math.hypot(l.pts[i][0]-l.pts[i-1][0],l.pts[i][1]-l.pts[i-1][1]));
   l.len=l.cum[l.cum.length-1];
@@ -11062,12 +11226,21 @@ function startDemoDay(kind, opt){
  if(demo) stopDemo();
  showLive("DEMO");
  const LAT0=-33.9645, LON0=18.6017;
- const legs=demoDayLegs(kind);
+ // scenario hooks (tests/app/messy.mjs; none of them change the plain demo day):
+ //   opt.legs   the day's legs instead of the built-in ones ({pts, vf(s,L), stop, launch})
+ //   opt.gps    (D, fix{t,la,lo,v,hd}) → null (no fix: a dropout) or the fix the receiver
+ //              reports ({la,lo,ha}: a jump under trees, multipath) — what the logger records and sends
+ //   opt.resume a saved emulator state (after a tab reload the logger kept going)
+ //   D.out      (line) → where the logger's lines go (a fake Bluetooth link) instead of the app
+ //   D.reboot() the logger power-cycles: its clock restarts at 0, a new LOG file, no line
+ const legs=opt.legs?demoLegCum(opt.legs):demoDayLegs(kind);
  lastConMsg="";
  const D={kind, legs, li:0, s:0, v:0, stopLeft:8, t:0, hd:0, prevHd:null, rate:2,
   gate:null, cool:0, lap:{inside:false,minD:1e9,minT:0,active:false,start:0,armAt:0,times:[]},
   log:[], hires:true, asleepUntil:0, rec:true, fw:opt.fw||1, line:null, fin:null, prev:null, still:0,
-  fb:opt.fb, noFix:opt.noFix||0, aids:[]};   // fb 5+: GPS health (st/cn) + "aid"; fb 6+: RTL2 'H' records (Doppler velocity); noFix: seconds before the first fix
+  fb:opt.fb, noFix:opt.noFix||0, aids:[], gps:opt.gps||null, msOff:0, fn:"LOG0042.BIN", truth:opt.truth?[]:null};   // fb 5+: GPS health (st/cn) + "aid"; fb 6+: RTL2 'H' records (Doppler velocity); noFix: seconds before the first fix
+ if(opt.resume) Object.assign(D, opt.resume);
+ const emitLine=l=>D.out?D.out(l):handleLine(l), alive=()=>demo===D||!!D.out;
  const toLL=(x,y)=>metersToLL(LAT0,LON0,x,y);
  const posAt=(leg,s)=>{
   let i=1; while(i<leg.cum.length-1 && leg.cum[i]<s) i++;
@@ -11119,9 +11292,11 @@ function startDemoDay(kind, opt){
  const rnd=()=>{ D.rng=(D.rng*1103515245+12345)&0x7fffffff; return D.rng/0x7fffffff; };
  const readDelay=()=>17+(rnd()<0.2?Math.round(rnd()*25):0)*(D.jitter===0?0:1);
  // fb 6+ (RTL2): 'H' records = the G fields + the velocity vector along the path (heading hd)
- const gRec=(ms,la,lo,v,ay,dl,hd)=>{
+ // tw: the GPS time of the fix (it doesn't restart when the logger reboots); ha: its accuracy
+ const gRec=(ms,la,lo,v,ay,dl,hd,tw,ha)=>{
   const isH=D.fb>=6, b=new Uint8Array(isH?51:41), dv=new DataView(b.buffer);
-  b[0]=isH?72:71; dv.setUint32(1,ms+(dl||0),true); dv.setUint32(5,(D.tow0+ms)%GPS_WEEK_MS,true); dv.setInt32(9,Math.round(la*1e7),true); dv.setInt32(13,Math.round(lo*1e7),true);
+  b[0]=isH?72:71; dv.setUint32(1,ms+(dl||0),true); dv.setUint32(5,(D.tow0+(tw!=null?tw:ms))%GPS_WEEK_MS,true);
+  if(ha!=null) dv.setUint16(27,Math.round(ha*100),true); dv.setInt32(9,Math.round(la*1e7),true); dv.setInt32(13,Math.round(lo*1e7),true);
   dv.setUint16(21,Math.round(v*100),true); b[25]=3; b[26]=17; dv.setInt16(31,Math.round(ay*1000),true);
   if(isH){ const r=(hd||0)*Math.PI/180;   // (the first 41 bytes stay exactly the G record's)
    dv.setInt16(41,Math.round(v*Math.cos(r)*100),true); dv.setInt16(43,Math.round(v*Math.sin(r)*100),true);
@@ -11145,34 +11320,50 @@ function startDemoDay(kind, opt){
    }
   }
   const leg=D.legs[D.li], p=posAt(leg,D.s);
-  const [la,lo]=toLL(p.x,p.y);
+  let [la,lo]=toLL(p.x,p.y);
   let dh=D.prevHd==null?0:((p.hd-D.prevHd+540)%360-180);
   D.prevHd=p.hd;
   const ay=D.v*(dh*Math.PI/180)/dt/9.81;
-  const ms=Math.round(D.t*1000);
-  devLap(la,lo,D.v,ms);
-  const rec={ms,la,lo,v:D.v,ay:Math.max(-1.5,Math.min(1.5,ay)),dl:readDelay(),hd:p.hd};
-  D.log.push(rec); if(D.log.length>40000) D.log.shift();
+  const ms=Math.round(D.t*1000-D.msOff), tw=Math.round(D.t*1000);
+  if(D.truth){ D.truth.push([+D.t.toFixed(2),la,lo,+D.v.toFixed(2),D.li]); }
+  // what the receiver reports (scenario hook): the true position, a jump, or no fix at all
+  let ha=null, noGps=false;
+  if(D.gps){ const g=D.gps(D,{t:D.t,la,lo,v:D.v,hd:p.hd}); if(!g) noGps=true; else { la=g.la; lo=g.lo; if(g.ha!=null) ha=g.ha; } }
+  if(!noGps){
+   devLap(la,lo,D.v,ms);
+   const rec={ms,la,lo,v:D.v,ay:Math.max(-1.5,Math.min(1.5,ay)),dl:readDelay(),hd:p.hd,tw,ha};
+   D.log.push(rec); if(D.log.length>40000) D.log.shift();
+   D.lastFix=rec;
+  }
   if(D.t<D.asleepUntil) return;          // "screen off": the phone hears nothing
   if(D.woke){ D.woke=false; lastGoodLa=null; requestBackfill(); }
-  if(D.hires) handleLine("#T "+gRec(ms,la,lo,D.v,rec.ay,rec.dl,rec.hd));
+  const rec=noGps?null:D.log[D.log.length-1];
+  if(D.hires && rec) emitLine("#T "+gRec(ms,la,lo,D.v,rec.ay,rec.dl,rec.hd,tw,ha));
   const L=D.lap, b=L.times.length?Math.min.apply(null,L.times):0;
-  const fx=D.t>=D.noFix, hl=D.fb>=5;   // a cold logger: no fix yet, a few satellites heard
-  onStatus({f:fx?3:0,s:fx?17:0,st:hl?(fx?22:3):undefined,cn:hl?(fx?44:27):undefined,fb:D.fb,v:D.v,r:D.rec?1:0,sd:1,im:1,g:D.gate?1:0,a:L.active?1:0,
+  const fx=D.t>=D.noFix && !noGps, hl=D.fb>=5;   // a cold logger: no fix yet, a few satellites heard
+  if(noGps && D.lastFix){ la=D.lastFix.la; lo=D.lastFix.lo; }
+  const stj={f:fx?3:0,s:fx?17:0,st:hl?(fx?22:3):undefined,cn:hl?(fx?44:27):undefined,fb:D.fb,v:D.v,r:D.rec?1:0,sd:1,im:1,g:D.gate?1:0,a:L.active?1:0,
    c:L.active?(ms-L.start)/1000:0,b,n:L.times.length,l:L.times.slice(-8),
-   fn:"LOG0042.BIN",rw:Math.round(D.t*60),la,lo,hd:p.hd,ay:rec.ay,ha:1.5,
+   fn:D.fn,rw:Math.round(D.t*60),la,lo,hd:p.hd,ay:rec?rec.ay:0,ha:ha!=null?ha:1.5,
    gla:D.gate?D.gate[0]:0,glo:D.gate?D.gate[1]:0,ms, fw:D.fw>=2?D.fw:undefined, gr:D.fw>=3?25:undefined, md:D.fin?1:0,
-   lx:0, fk:D.fw>=2?Math.round(Math.max(0,1950-(D.t*1.45))):undefined});
+   lx:0, fk:D.fw>=2?Math.round(Math.max(0,1950-(D.t*1.45))):undefined};
+  if(D.out) D.out(JSON.stringify(stj)); else onStatus(stj);
  };
+ // power-cycle: millis() restarts at 0, the next LOG file, and the timer forgets its line
+ D.reboot=()=>{ D.msOff=Math.round(D.t*1000); D.log=[]; D.prev=null; D.still=0; D.line=null; D.fin=null; D.gate=null;
+  D.lap={inside:false,minD:1e9,minT:0,active:false,start:0,armAt:0,times:[]};
+  const n=(parseInt((D.fn.match(/\d+/)||["42"])[0],10)||42)+1; D.fn="LOG"+String(n).padStart(4,"0")+".BIN"; };
+ // the emulator's state, for a resume after a tab reload (legs/hooks are rebuilt by the caller)
+ D.state=()=>{ const o={}; for(const k of Object.keys(D)) if(typeof D[k]!=="function" && !["legs","iv","truth","gps"].includes(k)) o[k]=D[k]; return JSON.parse(JSON.stringify(o)); };
  D.sleep=(secs)=>{ D.asleepUntil=D.t+secs; D.woke=true; };
  D.cmd=c=>{
   if(c==="start") D.rec=true;
   else if(c==="stop") D.rec=false;
   else if(c.startsWith("hires")) D.hires=c.endsWith("1");
-  else if(c==="blink"){ if(D.fw>=3) setTimeout(()=>{ if(demo===D) handleLine("#BLINK"); },50); }      // fw 3: identify
-  else if(c.startsWith("name ")){ if(D.fw>=3) setTimeout(()=>{ if(demo===D) handleLine("#NAMED power-cycle to apply"); },50); }
-  else if(c.startsWith("aid ")){ D.aids.push(c); if(D.fb>=5) setTimeout(()=>{ if(demo!==D) return;
-    if(D.t>=D.noFix) handleLine("#AID skipped fix"); else { handleLine("#AID ok"); D.noFix=Math.min(D.noFix, D.t+3); } },50); }   // fw 3 build 5
+  else if(c==="blink"){ if(D.fw>=3) setTimeout(()=>{ if(alive()) emitLine("#BLINK"); },50); }      // fw 3: identify
+  else if(c.startsWith("name ")){ if(D.fw>=3) setTimeout(()=>{ if(alive()) emitLine("#NAMED power-cycle to apply"); },50); }
+  else if(c.startsWith("aid ")){ D.aids.push(c); if(D.fb>=5) setTimeout(()=>{ if(!alive()) return;
+    if(D.t>=D.noFix) emitLine("#AID skipped fix"); else { emitLine("#AID ok"); D.noFix=Math.min(D.noFix, D.t+3); } },50); }   // fw 3 build 5
   else if(c.startsWith("cooldown")) D.cool=parseFloat(c.split(" ")[1])||0;
   else if(c.startsWith("line ")||c.startsWith("fin ")){
    const a=c.split(" ")[1].split(",").map(Number), fin=c.startsWith("fin");
@@ -11183,10 +11374,10 @@ function startDemoDay(kind, opt){
   }
   else if(c.startsWith("sum ")){
    const from=parseInt(c.slice(4))||0;
-   const recs=D.log.filter(r=>r.ms>=from && r.ms<D.asleepUntil*1000+200);
+   const recs=D.log.filter(r=>r.ms>=from && (D.bfAll || r.ms<D.asleepUntil*1000-D.msOff+200));
    let lastG=-1e9; const sumRecs=recs.filter(r=>{ if(r.ms-lastG<190) return false; lastG=r.ms; return true; });
-   handleLine("#BF start sum");
-   setTimeout(()=>{ if(demo!==D) return; if(sumRecs.length) handleLine("#T "+sumRecs.map(r=>gRec(r.ms,r.la,r.lo,r.v,r.ay,r.dl,r.hd)).join("")); handleLine("#BF done sum"); }, 30);
+   emitLine("#BF start sum");
+   setTimeout(()=>{ if(!alive()) return; if(sumRecs.length) emitLine("#T "+sumRecs.map(r=>gRec(r.ms,r.la,r.lo,r.v,r.ay,r.dl,r.hd,r.tw,r.ha)).join("")); emitLine("#BF done sum"); }, 30);
   }
   else if(c.startsWith("gate")){
    const m=c.match(/gate\s+(-?[\d.]+),(-?[\d.]+)/);
@@ -11195,13 +11386,13 @@ function startDemoDay(kind, opt){
   }
   else if(c.startsWith("bf ")){
    const from=parseInt(c.slice(3))||0;
-   const recs=D.log.filter(r=>r.ms>=from && r.ms<D.asleepUntil*1000+200);
-   handleLine("#BF start");
+   const recs=D.log.filter(r=>r.ms>=from && (D.bfAll || r.ms<D.asleepUntil*1000-D.msOff+200));
+   emitLine("#BF start");
    let k=0;
-   const pump=()=>{ if(demo!==D) return;
+   const pump=()=>{ if(!alive()) return;
     const batch=recs.slice(k,k+40); k+=40;
-    if(batch.length) handleLine("#T "+batch.map(r=>gRec(r.ms,r.la,r.lo,r.v,r.ay,r.dl,r.hd)).join(""));
-    if(k<recs.length) setTimeout(pump,30); else { handleLine("#BF done"); }
+    if(batch.length) emitLine("#T "+batch.map(r=>gRec(r.ms,r.la,r.lo,r.v,r.ay,r.dl,r.hd,r.tw,r.ha)).join(""));
+    if(k<recs.length) setTimeout(pump,30); else { emitLine("#BF done"); }
    };
    setTimeout(pump,30);
   }
@@ -11227,6 +11418,7 @@ renderSplitsRow();
 // a day still open from a previous visit: restore its trail, or close it if stale
 (function restoreDay(){
  const s=activeSession(); if(!s) return;
+ if(s.devClk) devClkReset(s.devClk.off);   // the logger rebooted earlier today: its clock offset (21)
  try{ const c=JSON.parse(localStorage.getItem("rl_ckpt_"+s.id)||"null");
   if(c && c.track && c.track.length && c.ms0!=null){ sessTrack=c.track; sessMs0=c.ms0; } }catch(_){}
  // ...and its full-rate stream so far (02 hiLiveRestore: the 5-second batches in IndexedDB),
@@ -11262,11 +11454,7 @@ setTimeout(initMini,150);   // live dashboard (incl. minimap) shows from load no
   .catch(e=>alert("Couldn't load the shared session: "+(e.message||e)));
 })();
 autoConnect();   // silently re-link the last paired logger if it's in range
-// offline app shell: index.html + Leaflet cached by the service worker, so
-// "Add to Home screen" opens and times laps with zero signal
-if("serviceWorker" in navigator && location.protocol==="https:"){
- navigator.serviceWorker.register("sw.js").catch(()=>{});
-}
+// offline app shell (service worker registration + update note): 37-offline.js
 // ================= venues → layouts =================
 // A VENUE is a place (a geofence ~1.5 km across); a LAYOUT is a saved track
 // at it (its lines + a reference driven line). Several layouts often share a
@@ -11790,7 +11978,8 @@ function layoutSplitDay(s, id, opts){
  if(old===id) return;
  const A=s.attempts||[];
  let until=null;
- if(opts && opts.live){
+ if(opts && opts.until!=null) until=opts.until;            // the caller knows where the new layout's driving starts
+ else if(opts && opts.live){
   // the new layout's driving starts with the first run asked about for it after the
   // old layout's last timed lap; a plain pick from the list: now
   const lastOld=Math.max(-Infinity, ...A.map(a=>a.ms).filter(x=>x!=null));
@@ -12327,6 +12516,7 @@ function groupErrText(e){
  if(e && e.status===409) return "That name is already used in this group by another phone — change it below.";
  if(e && e.status===404) return "No group with that code (codes expire 14 days after the last activity).";
  if(e && e.status===429) return "Too many requests from this network — try again in a bit.";
+ if(navigator.onLine===false || (e && e.name==="TypeError")) return "No signal — creating or joining a group needs a connection. Laps still time offline.";
  return "Couldn't reach the server ("+((e&&e.message)||e)+"). Online?";
 }
 async function groupCreate(name){
@@ -12389,7 +12579,9 @@ async function groupRefresh(){
   groupCourseNameSync(v);
   if(groupQueue().length) groupFlush();
  }catch(e){
-  grpUi.msg=e&&e.status===404?"This group no longer exists (expired or wrong code).":"Offline — showing the board as last synced.";
+  const nq=groupQueue().length;
+  grpUi.msg=e&&e.status===404?"This group no longer exists (expired or wrong code).":"Offline — showing the board as last synced."
+   +(nq?" "+nq+" time"+(nq===1?"":"s")+" waiting to post — "+(nq===1?"it goes":"they go")+" up by itself when there's signal.":"");
  }
  groupRender();
  return groupView();
@@ -14810,7 +15002,7 @@ function stClose(){ const el=document.getElementById("stOverlay"); if(el){ el.re
 function stReportText(){
  const r=stLast; if(!r) return "";
  const lines=[`RaceLogger self-test — ${r.failed?r.failed+" of "+r.rows.length+" FAILED":"all "+r.rows.length+" passed"} in ${r.secs.toFixed(1)} s`,
-  `app build 2026-11-28 13:16`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
+  `app build 2026-11-28 14:26`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
   `browser: ${navigator.userAgent}`, `when: ${new Date(r.at).toISOString()}`, ""];
  for(const x of r.rows) lines.push(`${x.ok?"PASS":"FAIL"}  ${x.name}${x.ms?" ("+(x.ms/1000).toFixed(1)+" s)":""} — ${x.why}`);
  return lines.join("\n");
@@ -15024,7 +15216,16 @@ function dsTrack(){
   const fresh=(a.ms!=null && st.ms!=null)?Math.abs(st.ms-a.ms)<5000:(Date.now()-(a.ts||0)<5000);
   if(fresh) dsT.done={at:now, n:a.n, t:a.time, wall:Date.now()}; }
  // no lines yet: a launch is a run once it gets properly fast (the run finder's own 12 m/s)
- if(dayLaunchMs!=null && v>12) dsT.fastLaunch=dayLaunchMs;
+ if(dayLaunchMs!=null && v>12 && dsT.overL!==dayLaunchMs) dsT.fastLaunch=dayLaunchMs;
+ // ...and it is over once the car is off the pace — under 0.45 × the run's top speed (the run
+ // finder's own end rule) for 4 s. Without this, the drive back through the paddock read
+ // "ON RUN 1" until the car had been parked for 3 s (messy.mjs).
+ if(dayLaunchMs!=null && dsT.fastLaunch===dayLaunchMs){
+  if(dsT.vmaxL!==dayLaunchMs){ dsT.vmaxL=dayLaunchMs; dsT.vmax=0; dsT.slowSince=null; }
+  dsT.vmax=Math.max(dsT.vmax, v);
+  if(v<0.45*dsT.vmax){ if(dsT.slowSince==null) dsT.slowSince=now; else if(now-dsT.slowSince>4000){ dsT.overL=dayLaunchMs; dsT.fastLaunch=null; } }
+  else dsT.slowSince=null;
+ }
  if(!s || dsT.sid!==s.id) dsT.done=null;
  dsT.sid=s?s.id:null; dsT.n=at.length;
  if(still>20000) dsT.done=null;                                   // parked again: the result is old news
@@ -15035,7 +15236,18 @@ function dsTrack(){
  if(dsT.pitN!=null && (!raw || dsLapKey()!==dsT.pitN)) dsT.pitN=null;
  // course progress, monotonic within a lap and back to 0 at the line
  const key=raw?dsLapKey():null;
- if(key!==dsT.lapKey){ dsT.lapKey=key; dsT.idx=0; dsT.pct=0; dsT.offSince=null; dsT.off=false; }
+ if(key!==dsT.lapKey){ dsT.lapKey=key; dsT.idx=0; dsT.pct=0; dsT.offSince=null; dsT.off=false; dsT.keyAt=now; dsT.keyVmax=0; dsT.lapSlow=null; }
+ // a lap that isn't being driven isn't being timed (messy.mjs: "TIMING LAP 5" while trundling
+ // round the paddock). The logger starts a lap on ANY crossing ≥ 1 m/s — rolling over the line in
+ // the grid queue, pulling off it after parking on it: a launch is past 7 m/s within 1.5 s, a
+ // crawl isn't. And a lap that has dropped under 0.3 × its top speed for 4 s, or stopped for 2 s,
+ // is over (the overlap and the exit, a red flag) — no corner is that slow for that long.
+ dsT.crawl=false;
+ if(raw){
+  dsT.keyVmax=Math.max(dsT.keyVmax||0, v);
+  if(v<0.3*dsT.keyVmax){ if(dsT.lapSlow==null) dsT.lapSlow=now; } else dsT.lapSlow=null;
+  dsT.crawl=(dsT.keyVmax<7 && now-dsT.keyAt>1500) || (dsT.lapSlow!=null && now-dsT.lapSlow>4000) || still>=2000;   // (stopped 2 s: a red flag)
+ }
  if(raw && dsT.pitN==null && st.f>=3 && st.la!=null){
   const R=dsRef(), sg=startGate();
   if(R && sg){
@@ -15081,7 +15293,7 @@ function driveStage(){
   const e=typeof endedToday==="function"?endedToday():null, held=e&&typeof heldRuns==="function"?heldRuns(e):[];
   if(held.length) return {key:"choose", word:"CHOOSE LAYOUT", line:"tap DECIDE below", tone:"wait"};   // the card below says how many and which layout
  }
- const raw=dsRawTiming(), timing=raw && dsT.pitN==null && !dsT.off;
+ const raw=dsRawTiming(), timing=raw && dsT.pitN==null && !dsT.off && !dsT.crawl;
  if(timing){
   const at=dsCounted(s), n=at.length+1;
   if(!sg) return {key:"run", word:`ON RUN ${(s.runs||[]).filter(r=>r.status!=="rejected").length+1}`, line:"the course is found from this run", tone:"live"};
@@ -15125,6 +15337,7 @@ function driveStage(){
   return {key:"ended", word:"DAY ENDED", line:`${e?"ended "+clockTime(e.endedAt)+" · ":""}tap START to time again`, tone:"calm"};
  }
  if(!sg){
+  if(s && rolling && dayLaunchMs!=null && dsT.overL===dayLaunchMs) return {key:"pit", word:"BACK TO PIT", line:"run over — park, and the course is found from it", tone:"calm"};
   if(s) return {key:"pit", word:"IN PIT", line:"drive a run — the course is found from it", tone:"calm"};
   return {key:"parked", word:"PARKED", line:"just drive — the course is found from your first run", tone:"calm"};
  }
@@ -16533,5 +16746,96 @@ function dopTickFrac(u, v0, v1){
  const S=(v0+v1)/2, tau=dopQuadRoot(-u*S, v0, 0.5*(v1-v0), 1);
  return tau==null ? u : tau;
 }
+
+// ---------------- offline + updates ----------------
+// Tracks often have no signal. The service worker (dashboard/sw.js) keeps the app shell,
+// Leaflet, the field guide and the updater page cached, so the home-screen icon opens and
+// times laps with zero signal. This file:
+//  - registers it (https, or http://localhost for the tests — a secure context either way);
+//  - a deploy reaches phones: the SW checks for a new sw.js on every open, and again when a
+//    long-open app comes back to the foreground (reg.update, at most every 30 min). A new SW
+//    takes over at once (skipWaiting + clients.claim); if THIS page was already open on the
+//    older build, a gentle "updated — reopen" note says so (never an automatic reload: a day
+//    may be running). Builds are compared by stamp (sw.js VERSION = rl-<build digits>).
+//  - map pictures (satellite tiles) need signal: when they fail, the map keeps the lines and
+//    trail on a plain background and says "Map pictures need signal" instead of looking broken.
+const OFF_BUILD="2026-11-28 14:26".replace(/\D/g,"");
+let offSwReg=null, offUpdNoted=false, offLastCheck=Date.now();
+function offSwVersion(){
+ return new Promise(res=>{
+  try{
+   const c=navigator.serviceWorker && navigator.serviceWorker.controller;
+   if(!c || typeof MessageChannel==="undefined") return res(null);
+   const ch=new MessageChannel(), t=setTimeout(()=>res(null),3000);
+   ch.port1.onmessage=e=>{ clearTimeout(t); res(String(e.data||"").replace(/\D/g,"")||null); };
+   c.postMessage("GET_VERSION",[ch.port2]);
+  }catch(_){ res(null); }
+ });
+}
+function offUpdateNote(){
+ if(offUpdNoted || document.getElementById("offUpd")) return;
+ offUpdNoted=true;
+ const d=document.createElement("div");
+ d.id="offUpd"; d.className="off-upd"; d.setAttribute("role","status");
+ d.innerHTML=`<span>RaceLogger was updated — reopen the app to use the new version.</span>
+  <button class="off-upd-b" onclick="location.reload()">REOPEN</button>
+  <button class="off-upd-x" aria-label="dismiss" onclick="this.parentNode.remove()">×</button>`;
+ document.body.appendChild(d);
+}
+async function offCheckVersion(){
+ const v=await offSwVersion();
+ if(v && OFF_BUILD && v>OFF_BUILD) offUpdateNote();
+}
+if("serviceWorker" in navigator && /^https?:$/.test(location.protocol) && window.isSecureContext!==false
+   && typeof navigator.serviceWorker.register==="function"){
+ const hadController=!!navigator.serviceWorker.controller;
+ navigator.serviceWorker.register("sw.js").then(r=>{ offSwReg=r; }).catch(()=>{});
+ // a new build took over while this page was open (or this page came from an older copy)
+ if(navigator.serviceWorker.addEventListener)
+  navigator.serviceWorker.addEventListener("controllerchange",()=>{ if(hadController) offCheckVersion(); });
+ if(hadController) offCheckVersion();
+ document.addEventListener("visibilitychange",()=>{
+  if(document.visibilityState!=="visible" || !offSwReg || navigator.onLine===false) return;
+  if(Date.now()-offLastCheck<30*60*1000) return;
+  offLastCheck=Date.now();
+  try{ offSwReg.update().catch(()=>{}); }catch(_){}
+ });
+}
+// ---- map pictures (tiles) ----
+const offTileState=new WeakMap();   // tile layer -> {err, cont}
+function offTileNote(cont, on){
+ if(!cont) return;
+ let n=cont.querySelector(":scope > .off-tiles");
+ if(on && !n){
+  n=document.createElement("div"); n.className="off-tiles";
+  n.textContent=navigator.onLine===false
+   ?"Map pictures need signal — no signal now. Lines and your trail still show."
+   :"Map pictures need signal — they didn't load. Lines and your trail still show.";
+  cont.appendChild(n);
+ } else if(!on && n) n.remove();
+ cont.classList.toggle("off-notiles", !!on);
+}
+function offTileErr(e){
+ const layer=e&&e.target; if(!layer) return;
+ const cont=(e.tile && e.tile.closest && e.tile.closest(".leaflet-container")) || null;
+ const s=offTileState.get(layer)||{err:0, cont:null};
+ s.err++; if(cont) s.cont=cont;
+ offTileState.set(layer, s);
+ offTileNote(s.cont, true);
+}
+function offTilesOk(e){
+ const layer=e&&e.target; if(!layer) return;
+ const s=offTileState.get(layer);
+ if(!s) return;
+ // "load" = every tile in view settled; errors since the last pass keep the note up
+ if(s.err===0) offTileNote(s.cont, false);
+ s.err=0;
+}
+window.addEventListener("online", ()=>{
+ // signal is back: let the maps try their pictures again
+ document.querySelectorAll(".off-notiles").forEach(c=>{ const n=c.querySelector(":scope > .off-tiles"); if(n) n.remove(); c.classList.remove("off-notiles"); });
+ try{ for(const m of [typeof map!=="undefined"?map:null, typeof mini!=="undefined"?mini:null, typeof replayMap!=="undefined"?replayMap:null])
+  if(m && m.eachLayer) m.eachLayer(l=>{ if(l.redraw && l._url) l.redraw(); }); }catch(_){}
+});
 
 </script></body></html>

@@ -4,3 +4,13 @@
   Cache-Control: no-cache
 /update.html
   Cache-Control: no-cache
+# the service worker and the app shell: always revalidate, so a deploy reaches phones on
+# their next open (the SW itself then re-caches the shell, see sw.js)
+/sw.js
+  Cache-Control: no-cache
+/
+  Cache-Control: no-cache
+/index.html
+  Cache-Control: no-cache
+/guide.html
+  Cache-Control: no-cache

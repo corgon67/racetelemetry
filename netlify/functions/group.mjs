@@ -59,8 +59,31 @@ export async function hashTok(t) {
   return "h1:" + [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 // stored = what a blob holds (a hash, or a legacy raw token); raw = what the phone sent; h = hashTok(raw)
-export const tokOk = (stored, raw, h) => typeof stored === "string" && !!stored && (stored === h || (!/^h1:/.test(stored) && stored === raw));
-export const clean = (v, max) => String(v == null ? "" : v).replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, max);
+// constant-time compare (token hashes / legacy raw tokens)
+export function same(a, b) {
+  if (typeof a !== "string" || typeof b !== "string") return false;
+  let d = a.length ^ b.length;
+  for (let i = 0, n = Math.max(a.length, b.length); i < n; i++) d |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
+  return d === 0;
+}
+export const tokOk = (stored, raw, h) => typeof stored === "string" && !!stored && (same(stored, h) || (!/^h1:/.test(stored) && same(stored, raw)));
+// keys that must never become object properties from client input (sessions map)
+const RESERVED = new Set(["__proto__", "constructor", "prototype", "hasOwnProperty", "toString", "valueOf"]);
+// IPv6 per /64 (one connection owns a whole /64 — per-address limits would be free to dodge)
+export function ipBucket(ip) {
+  ip = String(ip || "unknown").trim().toLowerCase();
+  const m4 = ip.match(/^(?:::ffff:)?(\d{1,3}(?:\.\d{1,3}){3})$/);
+  if (m4) return m4[1];
+  if (ip.includes(":")) {
+    const [h, t] = ip.split("::");
+    const hs = h ? h.split(":") : [], ts = t ? t.split(":") : [];
+    const full = t != null ? hs.concat(Array(Math.max(0, 8 - hs.length - ts.length)).fill("0"), ts) : hs;
+    return full.slice(0, 4).map((x) => (x.replace(/[^0-9a-f]/g, "") || "0").replace(/^0+(?=.)/, "")).join(":") + "::/64";
+  }
+  return ip.replace(/[^0-9a-z.]/g, "").slice(0, 64) || "unknown";
+}
+// strings and numbers only: String() of a deeply nested array recurses until the stack blows
+export const clean = (v, max) => (typeof v === "string" || typeof v === "number" ? String(v) : "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, max);
 
 // ---- pure helpers (exported for tests) ----
 export function genCode(rand) {
@@ -167,14 +190,14 @@ export function validateLap(b, course, courseKey, legacyKey) {
   if (b.sectors != null && (!Array.isArray(b.sectors) || b.sectors.length > LIMITS.sectors
       || b.sectors.some((x) => x != null && !(isNum(x) && x >= 0 && x <= 3600)))) return "bad sectors";
   if (b.sid != null && !(typeof b.sid === "string" && SID_RE.test(b.sid))) return "bad sid";
-  if (b.sess != null && !(typeof b.sess === "string" && SESS_RE.test(b.sess))) return "bad session";
+  if (b.sess != null && !(typeof b.sess === "string" && SESS_RE.test(b.sess) && !RESERVED.has(b.sess))) return "bad session";
   if (b.runs != null && !(Number.isInteger(b.runs) && b.runs >= 0 && b.runs < 10000)) return "bad runs";
   if (!validCar(b.car)) return "bad car";
   return null;
 }
 const entryBest = (e) => {
   let best = null;
-  for (const [k, s] of Object.entries((e && e.sessions) || {}))
+  for (const [k, s] of Object.entries((e && e.sessions && typeof e.sessions === "object" && e.sessions) || {}))
     if (s && isNum(s.best) && (!best || s.best < best.best)) best = { ...s, sess: k };
   return best;
 };
@@ -185,8 +208,8 @@ export function mergeLap(cur, b, now) {
   const before = entryBest(cur);
   const e = { driver: clean(b.driver, 24), car: b.car ? clean(b.car, 24) : (cur && cur.car) || "",
     token: b.token, sessions: { ...((cur && cur.sessions) || {}) } };
-  const k = b.sess || "_";
-  const prev = e.sessions[k];
+  const k = b.sess && !RESERVED.has(b.sess) ? b.sess : "_";
+  const prev = Object.prototype.hasOwnProperty.call(e.sessions, k) ? e.sessions[k] : undefined;
   const time = +b.time.toFixed(3);
   const sid = b.sid || (prev && Math.abs(prev.best - time) < 0.0005 ? prev.sid : null) || null;
   e.sessions[k] = { best: time, runs: b.runs != null ? b.runs : Math.max(1, (prev && prev.runs) || 0),
@@ -226,7 +249,7 @@ export function rankBoard(entries) {
 // ---- storage-backed handler (store injected so tests can use an in-memory fake) ----
 async function rateOk(rl, ip, max, kind) {
   try {
-    const k = "grp" + kind + "/" + String(ip || "unknown").replace(/[^0-9a-f.:]/gi, "");
+    const k = "grp" + kind + "/" + ipBucket(ip);
     const now = Date.now();
     let rec = await rl.get(k, { type: "json" }).catch(() => null);
     if (!rec || now - rec.t0 > RATE_WIN) rec = { t0: now, n: 0 };
@@ -237,12 +260,28 @@ async function rateOk(rl, ip, max, kind) {
 }
 const json = (o, status, headers) => Response.json(o, { status: status || 200, headers: headers || {} });
 const err = (msg, status) => new Response(msg, { status });
+// writes must be JSON (a cross-site text/plain "simple" POST, which skips the CORS preflight,
+// is refused) and at most cap bytes — read in chunks, so a chunked body can't run past it
 async function readBody(req, cap) {
+  if (!/^application\/json\b/i.test(req.headers.get("content-type") || "")) return { notJson: true };
   const len = +(req.headers.get("content-length") || 0);
   if (len > cap) return { tooBig: true };
-  const t = await req.text();
-  if (t.length > cap) return { tooBig: true };
-  try { return { j: JSON.parse(t) }; } catch { return { j: null }; }
+  if (!req.body) return { j: null };
+  const rd = req.body.getReader(), parts = []; let n = 0;
+  for (;;) {
+    const { done, value } = await rd.read(); if (done) break;
+    n += value.length; if (n > cap) { try { await rd.cancel(); } catch {} return { tooBig: true }; }
+    parts.push(value);
+  }
+  const all = new Uint8Array(n); let o = 0; for (const p of parts) { all.set(p, o); o += p.length; }
+  try { return { j: JSON.parse(new TextDecoder().decode(all)) }; } catch { return { j: null }; }
+}
+// GET by code: misses are counted per client — 32^6 codes are only ~1e9, so an unlimited
+// GET would let anyone walk the code space for live groups (names, members, boards)
+const MISS_MAX = 40;
+async function missesOver(rl, ip) {
+  const rec = await rl.get("grpmiss/" + ipBucket(ip), { type: "json" }).catch(() => null);
+  return !!rec && typeof rec.t0 === "number" && Date.now() - rec.t0 <= RATE_WIN && Array.isArray(rec.codes) && rec.codes.length >= MISS_MAX;
 }
 async function loadAll(store, prefix) {
   const { blobs } = await store.list({ prefix });
@@ -323,7 +362,8 @@ export async function handle(req, context, getStore) {
   if (parts.length === 2) {   // POST /api/group — create
     if (req.method !== "POST") return err("method not allowed", 405);
     if (!(await rateOk(rl, ip, RATE_CREATE, "c"))) return err("too many groups — try later", 429);
-    const { j, tooBig } = await readBody(req, LIMITS.body);
+    const { j, tooBig, notJson } = await readBody(req, LIMITS.body);
+    if (notJson) return err("send JSON", 415);
     if (tooBig) return err("too large", 413);
     const name = clean(j && j.name, LIMITS.groupName);
     if (!name || !j || !validName(j.driver) || typeof j.token !== "string" || !TOKEN_RE.test(j.token) || !validCar(j.car))
@@ -334,7 +374,8 @@ export async function handle(req, context, getStore) {
       if (!(await store.get(c, { type: "json" }).catch(() => null))) code = c;
     }
     if (!code) return err("try again", 503);
-    const adminToken = [...crypto.getRandomValues(new Uint8Array(20))].map((b) => "abcdefghjkmnpqrstuvwxyz23456789"[b & 31]).join("").slice(0, 20);
+    // 32 symbols (the old 31-symbol alphabet with `& 31` put "undefined" into 1 in 32 positions)
+    const adminToken = [...crypto.getRandomValues(new Uint8Array(20))].map((b) => "abcdefghijkmnpqrstuvwxyz23456789"[b & 31]).join("");
     const meta = { name, created: now, adminToken: await hashTok(adminToken), course: null, courseKey: null, courseRev: 0 };
     await store.setJSON(code, meta);
     const driver = j.driver.trim();
@@ -347,9 +388,22 @@ export async function handle(req, context, getStore) {
   if (!code) return err("bad code", 400);
   const action = parts[3] || "";
 
+  const notFound = async () => {
+    try {   // count the miss — DISTINCT codes only: a phone polling its own expired group
+      // (every 30 s) must not lock out everyone behind the venue's shared IP
+      const k = "grpmiss/" + ipBucket(ip);
+      let rec = await rl.get(k, { type: "json" }).catch(() => null);
+      if (!rec || typeof rec.t0 !== "number" || now - rec.t0 > RATE_WIN || !Array.isArray(rec.codes)) rec = { t0: now, codes: [] };
+      if (!rec.codes.includes(code)) { rec.codes.push(code); rec.n = rec.codes.length; await rl.setJSON(k, rec); }
+    } catch {}
+    return err("group not found (codes expire 14 days after the last activity)", 404);
+  };
+  if (await missesOver(rl, ip)) return err("too many wrong codes — try later", 429);
+
   if (req.method === "GET" && !action) {
+    if (parts.length > 3) return err("not found", 404);
     const meta = await getGroup(store, code, now);
-    if (!meta) return err("group not found (codes expire 14 days after the last activity)", 404);
+    if (!meta) return notFound();
     return json(await view(store, code, meta, url.searchParams.get("layout")), 200, { "cache-control": "no-store" });
   }
 
@@ -357,11 +411,13 @@ export async function handle(req, context, getStore) {
   if ((action === "course" && req.method !== "PUT") || (action !== "course" && req.method !== "POST"))
     return err("method not allowed", 405);
   if (!(await rateOk(rl, ip, RATE_MAX, "w"))) return err("too many requests — try later", 429);
-  const { j, tooBig } = await readBody(req, action === "course" ? LIMITS.courseBody : LIMITS.body);
+  if (parts.length > 4) return err("not found", 404);
+  const { j, tooBig, notJson } = await readBody(req, action === "course" ? LIMITS.courseBody : LIMITS.body);
+  if (notJson) return err("send JSON", 415);
   if (tooBig) return err("too large", 413);
-  if (!j || typeof j !== "object") return err("bad request", 400);
+  if (!j || typeof j !== "object" || Array.isArray(j)) return err("bad request", 400);
   const meta = await getGroup(store, code, now);
-  if (!meta) return err("group not found (codes expire 14 days after the last activity)", 404);
+  if (!meta) return notFound();
 
   if (action === "course") {
     if (typeof j.adminToken !== "string" || !ADMIN_RE.test(j.adminToken) || !tokOk(meta.adminToken, j.adminToken, await hashTok(j.adminToken)))
@@ -441,9 +497,17 @@ export async function handle(req, context, getStore) {
   return json({ ok: true, improved, best });
 }
 
+// strong consistency: with the default (eventual, up to ~60 s stale) a JOIN followed by a lap
+// post could read "not a member", and a burst of requests all read one old rate-limit count.
+// A crash answers a plain 500 — never a stack trace.
 export default async (req, context) => {
-  const { getStore } = await import("@netlify/blobs");
-  return handle(req, context, getStore);
+  try {
+    const { getStore } = await import("@netlify/blobs");
+    return await handle(req, context, (name) => getStore({ name, consistency: "strong" }));
+  } catch (e) {
+    console.error("group:", e);
+    return new Response("server error", { status: 500 });
+  }
 };
 
 export const config = { path: ["/api/group", "/api/group/*"] };
