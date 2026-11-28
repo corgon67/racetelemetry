@@ -48,7 +48,16 @@ export const UID_RE = /^[a-z0-9]{8,24}$/;   // a layout's stable id (the phone's
 export const EXPIRE_MS = 14 * 24 * 3600 * 1000;
 export const LIMITS = { members: 60, entriesPerLayout: 200, layouts: 20, sessionsPerEntry: 30,
   sectors: 20, body: 64 * 1024, courseBody: 1024 * 1024, outline: 5000, gates: 40, groupName: 40, courses: 8 };
-const RATE_MAX = 600, RATE_CREATE = 12, RATE_WIN = 60 * 60 * 1000;
+// Rate limits (per hour). A group day is 5-60 phones behind ONE public address (venue Wi-Fi,
+// a phone hotspot, mobile carrier NAT), so anything a member does is limited per member
+// TOKEN, never per address — a shared address must not run out mid-day, and someone else on
+// the same network can't use it up. Per-address limits are only for what is anonymous:
+// creating groups, a phone that isn't a member yet (new join, a wrong admin token, a lap or
+// leave with a token that isn't in the group) and guessing codes (MISS_MAX below).
+//   create  new groups per address          anon   anonymous writes per address
+//   token   writes per member token          course SET COURSE per group
+export const RATES = { create: 12, anon: 120, token: 300, course: 60, miss: 40 };
+const RATE_WIN = 60 * 60 * 1000;
 
 const isNum = (v) => typeof v === "number" && Number.isFinite(v);
 // salt: env RL_TOKEN_SALT (per deployment; set it once — changing it orphans every stored
@@ -247,9 +256,9 @@ export function rankBoard(entries) {
 }
 
 // ---- storage-backed handler (store injected so tests can use an in-memory fake) ----
-async function rateOk(rl, ip, max, kind) {
+// k = "grpc/<address>" (create), "grpa/<address>" (anonymous), "grpt/<token hash>", "grpk/<code>"
+async function rateOk(rl, k, max) {
   try {
-    const k = "grp" + kind + "/" + ipBucket(ip);
     const now = Date.now();
     let rec = await rl.get(k, { type: "json" }).catch(() => null);
     if (!rec || now - rec.t0 > RATE_WIN) rec = { t0: now, n: 0 };
@@ -278,7 +287,7 @@ async function readBody(req, cap) {
 }
 // GET by code: misses are counted per client — 32^6 codes are only ~1e9, so an unlimited
 // GET would let anyone walk the code space for live groups (names, members, boards)
-const MISS_MAX = 40;
+const MISS_MAX = RATES.miss;
 async function missesOver(rl, ip) {
   const rec = await rl.get("grpmiss/" + ipBucket(ip), { type: "json" }).catch(() => null);
   return !!rec && typeof rec.t0 === "number" && Date.now() - rec.t0 <= RATE_WIN && Array.isArray(rec.codes) && rec.codes.length >= MISS_MAX;
@@ -361,7 +370,7 @@ export async function handle(req, context, getStore) {
 
   if (parts.length === 2) {   // POST /api/group — create
     if (req.method !== "POST") return err("method not allowed", 405);
-    if (!(await rateOk(rl, ip, RATE_CREATE, "c"))) return err("too many groups — try later", 429);
+    if (!(await rateOk(rl, "grpc/" + ipBucket(ip), RATES.create))) return err("too many groups — try later", 429);
     const { j, tooBig, notJson } = await readBody(req, LIMITS.body);
     if (notJson) return err("send JSON", 415);
     if (tooBig) return err("too large", 413);
@@ -398,10 +407,27 @@ export async function handle(req, context, getStore) {
     } catch {}
     return err("group not found (codes expire 14 days after the last activity)", 404);
   };
-  if (await missesOver(rl, ip)) return err("too many wrong codes — try later", 429);
+  // Paused for guessing codes: every address behind the venue's Wi-Fi shares the pause, so
+  // a phone that PROVES it is a member of this group (its token on its member slot — the
+  // phone already knew the code, so this leaks nothing) is let through: someone guessing
+  // codes on the same network can't lock the group out of its own board.
+  const locked = await missesOver(rl, ip);
+  const memberProof = async (driver, token) => {
+    if (!validName(driver) || typeof token !== "string" || !TOKEN_RE.test(token)) return false;
+    const m = await store.get(code + "/m/" + slotOf(driver.trim()), { type: "json" }).catch(() => null);
+    return !!m && tokOk(m.token, token, await hashTok(token));
+  };
+  const paused = () => err("too many wrong codes — try later", 429);
+  const anonOk = () => rateOk(rl, "grpa/" + ipBucket(ip), RATES.anon);
+  const tokenOk = (th) => rateOk(rl, "grpt/" + th.slice(3, 35), RATES.token);
+  const busy = () => err("too many requests — try later", 429);
 
   if (req.method === "GET" && !action) {
     if (parts.length > 3) return err("not found", 404);
+    if (locked) {   // the app sends its member proof on every GET (x-rl-driver / x-rl-token)
+      let d = ""; try { d = decodeURIComponent(req.headers.get("x-rl-driver") || ""); } catch { d = ""; }
+      if (!(await memberProof(d, req.headers.get("x-rl-token") || ""))) return paused();
+    }
     const meta = await getGroup(store, code, now);
     if (!meta) return notFound();
     return json(await view(store, code, meta, url.searchParams.get("layout")), 200, { "cache-control": "no-store" });
@@ -410,18 +436,22 @@ export async function handle(req, context, getStore) {
   if (!["join", "course", "lap", "leave"].includes(action)) return err("not found", 404);
   if ((action === "course" && req.method !== "PUT") || (action !== "course" && req.method !== "POST"))
     return err("method not allowed", 405);
-  if (!(await rateOk(rl, ip, RATE_MAX, "w"))) return err("too many requests — try later", 429);
   if (parts.length > 4) return err("not found", 404);
   const { j, tooBig, notJson } = await readBody(req, action === "course" ? LIMITS.courseBody : LIMITS.body);
   if (notJson) return err("send JSON", 415);
   if (tooBig) return err("too large", 413);
   if (!j || typeof j !== "object" || Array.isArray(j)) return err("bad request", 400);
+  const adminOk = async (m) => !!m && typeof j.adminToken === "string" && ADMIN_RE.test(j.adminToken) && tokOk(m.adminToken, j.adminToken, await hashTok(j.adminToken));
+  if (locked) {
+    const ok = action === "course" ? await adminOk(await store.get(code, { type: "json" }).catch(() => null)) : await memberProof(j.driver, j.token);
+    if (!ok) return paused();
+  }
   const meta = await getGroup(store, code, now);
-  if (!meta) return notFound();
+  if (!meta) { if (!(await anonOk())) return busy(); return notFound(); }
 
   if (action === "course") {
-    if (typeof j.adminToken !== "string" || !ADMIN_RE.test(j.adminToken) || !tokOk(meta.adminToken, j.adminToken, await hashTok(j.adminToken)))
-      return err("only the group's creator can set the course", 403);
+    if (!(await adminOk(meta))) { if (!(await anonOk())) return busy(); return err("only the group's creator can set the course", 403); }
+    if (!(await rateOk(rl, "grpk/" + code, RATES.course))) return busy();
     meta.adminToken = await hashTok(j.adminToken);   // a legacy raw admin token is rewritten as its hash
     const course = shapeCourse(j.course);
     if (!course) return err("not a course (needs a start line)", 400);
@@ -433,30 +463,40 @@ export async function handle(req, context, getStore) {
     return json({ ok: true, courseKey: meta.courseKey, courseRev: meta.courseRev, courses: meta.courses.length });
   }
 
-  if (typeof j.token !== "string" || !TOKEN_RE.test(j.token)) return err("bad token", 400);
+  if (typeof j.token !== "string" || !TOKEN_RE.test(j.token)) { if (!(await anonOk())) return busy(); return err("bad token", 400); }
   const th = await hashTok(j.token);
   const isMine = (stored) => tokOk(stored, j.token, th);
 
   if (action === "leave") {
+    // fast path: the phone says its name (its member slot); else (older phones) every
+    // member is checked — anonymous until a member matches, so that costs the address
+    const mKey = validName(j.driver) ? code + "/m/" + slotOf(j.driver.trim()) : null;
+    const m0 = mKey ? await store.get(mKey, { type: "json" }).catch(() => null) : null;
+    if (m0 && isMine(m0.token)) { if (!(await tokenOk(th))) return busy(); }
+    else if (!(await anonOk())) return busy();
     const mine = (await store.list({ prefix: code + "/m/" })).blobs;
     for (const bl of mine) {
-      const m = await store.get(bl.key, { type: "json" }).catch(() => null);
+      const m = bl.key === mKey ? m0 : await store.get(bl.key, { type: "json" }).catch(() => null);
       if (m && isMine(m.token)) await store.delete(bl.key);
     }
     await touch(store, code, now);
     return json({ ok: true });
   }
 
-  if (!validName(j.driver)) return err("bad driver name", 400);
+  if (!validName(j.driver)) { if (!(await anonOk())) return busy(); return err("bad driver name", 400); }
   const driver = j.driver.trim();
   const mKey = code + "/m/" + slotOf(driver);
   const member = await store.get(mKey, { type: "json" }).catch(() => null);
-  if (member && !isMine(member.token)) return err("that name is taken in this group by another phone", 409);
+  const proven = !!member && isMine(member.token);
+  // a member's writes count against its own token; anything else is anonymous (per address)
+  if (proven ? !(await tokenOk(th)) : !(await anonOk())) return busy();
+  if (member && !proven) return err("that name is taken in this group by another phone", 409);
 
   if (action === "join") {
     if (!validCar(j.car)) return err("bad car", 400);
     let prev = null;   // this phone under another name = a rename
     if (!member) {
+      if (!(await tokenOk(th))) return busy();   // a new join also counts against the token
       const { blobs } = await store.list({ prefix: code + "/m/" });
       for (const bl of blobs) {
         if (bl.key === mKey) continue;

@@ -7,12 +7,18 @@
 // Every upload carries the uploader's per-install token (never returned on
 // GET, stored only as a salted SHA-256 — see hashTok) so only that phone can
 // revoke the link. Bodies are shape-checked and
-// size-capped; uploads are rate-limited per IP so an open endpoint can't be
-// used to run up the storage bill.
+// size-capped; uploads are rate-limited (per phone, per address, site-wide —
+// UPLOAD_LIMITS) so an open endpoint can't be used to run up the storage bill.
 
 const MAX_BODY = 6 * 1024 * 1024;        // Netlify sync functions cap near 6 MB anyway
-const RATE_MAX = 30, RATE_WIN = 60 * 60 * 1000;   // uploads per IP (IPv6: per /64) per hour
-const RATE_ALL = 400;                    // uploads per hour site-wide: a ceiling on the storage bill
+// Upload limits per hour. A group day puts every phone behind ONE public address (venue
+// Wi-Fi, a hotspot, carrier NAT) and every END uploads that session, so the per-address limit
+// is sized for a venue (7+ drivers ENDing after every heat, plus share links), and each phone
+// (install token) has its own smaller one so a single phone stuck in a retry loop can't use up
+// the venue's. The token is self-chosen, so it is never the only limit: the per-address one
+// bounds a single abuser, the site-wide one bounds the storage bill.
+export const UPLOAD_LIMITS = { perToken: 30, perIp: 120, site: 400 };
+const RATE_WIN = 60 * 60 * 1000;
 const MAX_SAMPLES = 300000;              // samples per stored bundle, all arrays together
 // 32 symbols = 5 bits each. (It was 31 symbols with `& 31`, so 1 in 32 characters came
 // out as "undefined": ids grew to 24-40+ chars and the >32-char ones never loaded.)
@@ -63,11 +69,13 @@ async function bump(rl, k, max, now) {
   await rl.setJSON(k, rec);
   return rec.n <= max;
 }
-async function rateOk(req, context, getStore) {
+async function rateOk(req, context, getStore, token) {
   try {
     const rl = getStore("ratelimit"), now = Date.now();
-    if (!(await bump(rl, "ip/" + ipBucket(clientIp(req, context)), RATE_MAX, now))) return false;
-    return await bump(rl, "all/session", RATE_ALL, now);
+    // in order, and a refusal stops there: an over-limit phone doesn't eat the venue's budget
+    if (token && !(await bump(rl, "tok/" + (await hashTok(token)).slice(3, 35), UPLOAD_LIMITS.perToken, now))) return false;
+    if (!(await bump(rl, "ip/" + ipBucket(clientIp(req, context)), UPLOAD_LIMITS.perIp, now))) return false;
+    return await bump(rl, "all/session", UPLOAD_LIMITS.site, now);
   } catch { return true; }   // a broken limiter must never block a real upload
 }
 // writes must be JSON: a cross-site "simple" POST (text/plain, no CORS preflight) is refused,
@@ -144,11 +152,11 @@ export async function handle(req, context, getStore) {
     if (!jsonType(req)) return new Response("send JSON", { status: 415 });
     const len = +(req.headers.get("content-length") || 0);
     if (len > MAX_BODY) return new Response("session too large", { status: 413 });
-    if (!(await rateOk(req, context, getStore))) return new Response("too many uploads — try later", { status: 429 });
     const body = await readCapped(req, MAX_BODY);
     if (body == null) return new Response("session too large", { status: 413 });
     let j; try { j = JSON.parse(body); } catch { j = null; }
     const token = j && typeof j.token === "string" && /^[0-9a-f]{16,64}$/.test(j.token) ? j.token : null;
+    if (!(await rateOk(req, context, getStore, token))) return new Response("too many uploads — try later", { status: 429 });
     const bundle = shape(j);
     if (!bundle) return new Response("not a RaceLogger session", { status: 400 });
     const out = JSON.stringify(bundle);

@@ -4424,6 +4424,10 @@ function importTrackBundle(b, opts){
  const uid=b.layoutUid||null;
  let same=(uid && typeof layoutByUid==="function")?layoutByUid(uid):null;
  if(!same) same=(typeof matchImportLayout==="function")?matchImportLayout(nt):null;
+ // opts.notInto: layouts this bundle must never be merged into (a group's OTHER course — two
+ // courses off one grid can be close enough to look like one layout here, but the organiser
+ // made them two: merging put the second course's times on the first one's board)
+ if(same && opts && opts.notInto && opts.notInto.has(same.id) && !(uid && same.layoutUid===uid)) same=null;
  let merged=false;
  if(same){
   same.mode=nt.mode; same.gates=nt.gates;
@@ -7581,7 +7585,7 @@ function openSettings(){
   ${typeof runSelfTest==="function"?`<button class="b" id="selfTestBtn" style="margin-top:6px" onclick="runSelfTest()">RUN SELF-TEST</button>
   ${note("about 20 s: demo days, imports, exports and the board through a sealed copy of the app — your data isn't touched")}`:""}`;
  // plain words (review4 F17): no design codename, the firmware as "3 (build 6)"
- html+=`<div class="muted" style="text-align:center;margin:10px 0">App ${"2026-11-28 14:58".split(" ")[0]}${st&&st.fw?" · logger firmware "+st.fw+(st.fb?" (build "+st.fb+")":""):""}</div>`;
+ html+=`<div class="muted" style="text-align:center;margin:10px 0">App ${"2026-11-28 16:04".split(" ")[0]}${st&&st.fw?" · logger firmware "+st.fw+(st.fb?" (build "+st.fb+")":""):""}</div>`;
  document.getElementById("sheetbtns").innerHTML=html;
  // Data & storage lives in ONE place — its own sheet (MANAGE); Settings carries the one-line
  // summary (review4 F16: it used to be rendered here AND as the DATA & STORAGE sheet)
@@ -12509,8 +12513,11 @@ function groupInviteLink(code){
  return base+"#g="+code;
 }
 async function groupApi(method, path, body){
- const r=await fetch("/api/group"+path,{method, headers:body?{"content-type":"application/json"}:{},
-  body:body?JSON.stringify(body):undefined});
+ const headers=body?{"content-type":"application/json"}:{};
+ // reads carry this phone's member proof: behind a shared venue address someone guessing
+ // codes pauses the address, but never a member's own board (group.mjs memberProof)
+ if(!body && settings.installToken && settings.driverName){ headers["x-rl-token"]=settings.installToken; headers["x-rl-driver"]=encodeURIComponent(settings.driverName); }
+ const r=await fetch("/api/group"+path,{method, headers, body:body?JSON.stringify(body):undefined});
  const txt=await r.text();
  if(!r.ok){ const e=new Error(txt||("server "+r.status)); e.status=r.status; throw e; }
  try{ return JSON.parse(txt); }catch(_){ return {}; }
@@ -12569,7 +12576,7 @@ async function groupJoin(code){
 async function groupLeave(skipConfirm){
  const g=groupState(); if(!g) return;
  if(!skipConfirm && !confirm(`Leave “${g.name}”? Your times stay on its board.`)) return;
- try{ await groupApi("POST","/"+g.code+"/leave",{token:settings.installToken}); }catch(_){}
+ try{ await groupApi("POST","/"+g.code+"/leave",{token:settings.installToken, driver:settings.driverName||undefined}); }catch(_){}
  delete settings.group; delete settings.groupCourseTrackId; groupForgetCourses();
  saveSettings(); localStorage.removeItem("rl_group_cache"); localStorage.removeItem("rl_group_q");
  grpUi={screen:null, busy:false, msg:"", layout:null, coursePending:false}; groupRender();
@@ -12623,7 +12630,12 @@ function groupImportCourse(bundle, key, select){
  const prev=db.active;
  let id=null;
  const had=new Set(db.tracks.map(x=>x.id));
- try{ id=importTrackBundle(Object.assign({}, bundle, {kind:"track"}), {silent:true}); }
+ // never into the layout one of the group's OTHER courses was imported as (an afternoon
+ // course off the morning's grid can be geometrically close to it, but it is its own board)
+ // (only courses still listed: an old start-cell key re-sent with its layout uid is the SAME course)
+ const map=groupCourseMap(), listed=new Set((((groupView()||{}).courses)||[]).map(c=>c.key));
+ const notInto=new Set(Object.keys(map).filter(k=>k!==key && listed.has(k)).map(k=>map[k]));
+ try{ id=importTrackBundle(Object.assign({}, bundle, {kind:"track"}), {silent:true, notInto}); }
  catch(e){ console.warn("group course import failed", e); return null; }
  const t=db.tracks.find(x=>x.id===(id!=null?id:db.active));
  if(!t || !(t.gates||[]).length) return null;
@@ -12697,13 +12709,17 @@ function groupModeWord(mode){ return mode==="stage"?"POINT-TO-POINT":"LOOP"; }
 let grpRenaming=false;
 async function groupCourseNameSync(v){
  const g=groupState(), ct=groupCourseTrack();
- if(grpRenaming || !g || !g.adminToken || !v || !v.course || !ct || !ct.name || ct.name===v.course.track) return;
+ // the name as the server will store it (group.mjs clean(): no control chars or <>, trimmed,
+ // 40 chars) — compared raw, a longer name never matched, and every 30 s poll re-sent the
+ // course: a new courseRev each time, so every phone re-imported it all day
+ const want=ct&&ct.name?String(ct.name).replace(/[\u0000-\u001f<>]/g,"").trim().slice(0,40):"";
+ if(grpRenaming || !g || !g.adminToken || !v || !v.course || !ct || !want || want===v.course.track) return;
  // only the CURRENT course's name (this phone may be timing on another of the group's courses)
  const map=groupCourseMap(); if(v.courseKey && map[v.courseKey]!=null && map[v.courseKey]!==ct.id) return;
  if(/^New venue/.test(ct.name) && !/^New venue/.test(v.course.track||"")) return;
  grpRenaming=true;
  try{
-  const r=await groupApi("PUT","/"+g.code+"/course",{adminToken:g.adminToken, course:Object.assign({},v.course,{track:ct.name.slice(0,40)})});
+  const r=await groupApi("PUT","/"+g.code+"/course",{adminToken:g.adminToken, course:Object.assign({},v.course,{track:want})});
   settings.groupCourseRev=r.courseRev; saveSettings();
   const nv=await groupApi("GET","/"+g.code+groupLayoutQs());
   groupSaveView(nv); groupRender();
@@ -12860,6 +12876,7 @@ async function groupFlushRun(){
  if(navigator.onLine===false) return;
  const q=groupQueue(), done=new Set(), id=x=>x.code+"|"+x.sess+"|"+x.at;
  let posted=false;
+ const later=new Set();   // posted, but the lap trace upload waits (429): stays queued
  for(const item of q){
   if(item.code!==g.code){ done.add(id(item)); continue; }
   const s=db.sessions.find(x=>x.id===item.sess);
@@ -12868,10 +12885,17 @@ async function groupFlushRun(){
   if(!s || best==null || !key){ done.add(id(item)); continue; }
   try{
    if(item.final) await ensureHiRes(s);   // sectors come from the full recording (IndexedDB)
-   if(item.final && groupShareLaps() && !s.groupSid && s.id!==db.activeSessionId){
+   if(item.final && groupShareLaps() && !s.groupSid && s.id!==db.activeSessionId && !(item.upWait>Date.now())){
     try{ await groupUploadSession(s); }
-    catch(e){ if(!(e.status>=400 && e.status<500 && e.status!==429)) throw e; }   // too big etc: post the time anyway
+    catch(e){
+     // "too many uploads" (a busy shared venue address): the TIME still goes on the board now —
+     // it used to wait behind the upload — and the trace is retried in 5 min (the post that
+     // carries its id follows). Too big etc (other 4xx): post the time, no trace.
+     if(e.status===429){ later.add(id(item)); item.upWait=Date.now()+5*60000; }
+     else if(!(e.status>=400 && e.status<500)) throw e;
+    }
    }
+   if(item.final && groupShareLaps() && !s.groupSid && s.id!==db.activeSessionId && item.upWait>Date.now()) later.add(id(item));
    const body={driver:settings.driverName, token:settings.installToken, layoutKey:key, time:+best.toFixed(3),
     sectors:groupSectorsFor(s,item.final), runs:sessionLapCount(s), sess:String(s.id).slice(0,40),
     sid:(groupShareLaps()&&s.groupSid)||undefined, car:settings.carName||undefined};
@@ -12893,7 +12917,7 @@ async function groupFlushRun(){
      s.groupPostedParts[p.trackId]=psig; saveDb(); posted=true;
     }
    }
-   done.add(id(item));
+   if(!later.has(id(item))) done.add(id(item));
   }catch(e){
    if(e && e.status>=400 && e.status<500 && e.status!==429){   // won't succeed on retry
     done.add(id(item));
@@ -12902,7 +12926,8 @@ async function groupFlushRun(){
   }
  }
  // re-read: items queued while we were awaiting stay
- groupQueueSave(groupQueue().filter(x=>!done.has(id(x))));
+ const waits=new Map(q.filter(x=>x.upWait).map(x=>[id(x),x.upWait]));
+ groupQueueSave(groupQueue().filter(x=>!done.has(id(x))).map(x=>waits.has(id(x))?Object.assign(x,{upWait:waits.get(id(x))}):x));
  if(posted && groupTabVisible()) groupRefresh();
  else if(posted) groupRefreshQuiet();
 }
@@ -13066,7 +13091,11 @@ function groupTabVisible(){
  const t=document.getElementById("tab-group");
  return !!t && t.classList.contains("act") && document.visibilityState!=="hidden";
 }
-setInterval(()=>{ if(groupState() && groupTabVisible()) groupRefresh(); }, GROUP_POLL_MS);
+// every 30 s while the app is on screen — not only on the GROUP tab: DRIVE's P2 / gap line
+// reads this cache, and a new course from the organiser has to reach a phone sitting on DRIVE
+// (it loads at once between runs; mid-session it waits for END). groupRender only redraws
+// the tab when it is open.
+setInterval(()=>{ if(groupState() && document.visibilityState!=="hidden") groupRefresh(); }, GROUP_POLL_MS);
 function groupHhmm(t){ return fmtClock(t); }   // the ONE clock formatter (29-format): the phone's 12/24 h
 function groupGap(x){ return x==null?"":fmtDelta(x); }   // 29-format: one delta formatter
 function groupRender(){ const el=document.getElementById("groupRoot"); if(el && groupTabVisible()) renderGroupTab(el, true); }
@@ -15013,7 +15042,7 @@ function stClose(){ const el=document.getElementById("stOverlay"); if(el){ el.re
 function stReportText(){
  const r=stLast; if(!r) return "";
  const lines=[`RaceLogger self-test — ${r.failed?r.failed+" of "+r.rows.length+" FAILED":"all "+r.rows.length+" passed"} in ${r.secs.toFixed(1)} s`,
-  `app build 2026-11-28 14:58`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
+  `app build 2026-11-28 16:04`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
   `browser: ${navigator.userAgent}`, `when: ${new Date(r.at).toISOString()}`, ""];
  for(const x of r.rows) lines.push(`${x.ok?"PASS":"FAIL"}  ${x.name}${x.ms?" ("+(x.ms/1000).toFixed(1)+" s)":""} — ${x.why}`);
  return lines.join("\n");
@@ -16770,7 +16799,7 @@ function dopTickFrac(u, v0, v1){
 //    may be running). Builds are compared by stamp (sw.js VERSION = rl-<build digits>).
 //  - map pictures (satellite tiles) need signal: when they fail, the map keeps the lines and
 //    trail on a plain background and says "Map pictures need signal" instead of looking broken.
-const OFF_BUILD="2026-11-28 14:58".replace(/\D/g,"");
+const OFF_BUILD="2026-11-28 16:04".replace(/\D/g,"");
 let offSwReg=null, offUpdNoted=false, offLastCheck=Date.now();
 function offSwVersion(){
  return new Promise(res=>{

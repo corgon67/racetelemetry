@@ -1057,5 +1057,13 @@ going"): Android logs, iPhones view only; groups = QR + 6-char code, no accounts
   (clock_laps.cpp). Demo emulator mirrors it for fb ≥ 8; `FB=8` env runs app suites as build 8. Known gap:
   a slow lap that speeds past 8 m/s before the line still counts (phone backstop covers it).
 
+**DONE 2026-11-28 (c) — group day at scale** (tests/app/groupday.mjs: 7 phones + viewer on ONE address;
+tests/backend/groupday.test.mjs: a 6-hour day on a fake clock). Member writes are limited per TOKEN
+(300/h), anonymous actions per address (joins 120/h, create 12/h), uploads per token 30/h → per address
+120/h → site 400/h; members prove membership (headers on reads, body on writes) and skip the code-guess
+pause; a refused upload no longer holds the time back (trace retries in 5 min); the board polls every
+30 s on any tab (DRIVE position + course switch); course-name sync compares against the server-stored
+name; a group course never merges into a layout another listed course uses. Ship functions + app together.
+
 Deploy: upload `dashboard/index.html`, `dashboard/sw.js`, `dashboard/update.html`, `dashboard/guide.html`, `dashboard/guide/`, `dashboard/firmware/`, `dashboard/_headers`, `dashboard/netlify/functions/group.mjs`
 (new; same Blobs setup as the others) — or push the repo; + reflash firmware for v3.
