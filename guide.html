@@ -20,6 +20,8 @@
  html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
  body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--f-ui);font-size:18px;line-height:1.45}
  a{color:inherit}
+ /* review4 F35: links inside sentences keep the line but get a 48 px tall hit area */
+ p a:not(.btn),li a:not(.btn),.box a:not(.btn){padding:12px 2px;margin:-12px -2px}
  b,strong{font-weight:800}
  .wrap{max-width:680px;margin:0 auto;padding:0 16px 40px}
  /* top bar */

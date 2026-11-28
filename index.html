@@ -157,7 +157,7 @@
  .minib.bad{color:var(--bad)}
  select,input[type=text],input[type=number],input:not([type]){min-height:48px;background:var(--input);color:var(--fg);
    border:2px solid var(--ink);border-radius:0;padding:8px 10px;font-size:16px}
- input[type=range]{accent-color:var(--fg);min-height:40px}
+ input[type=range]{accent-color:var(--fg);min-height:48px}
  .foldhdr{display:block;width:100%;min-height:48px;text-align:left;background:none;border:0;border-top:2px solid var(--ink);
    padding:10px 2px;font-family:var(--f-lab);font-stretch:condensed;font-weight:800;font-size:15px;
    letter-spacing:.06em;text-transform:uppercase;color:var(--fg)}
@@ -429,11 +429,14 @@
    Nothing on DRIVE below 16 px except the ready-row detail words (14 px). */
 
 /* ---- 1. READY CHECK: one slim row of status dots — static info stays small ----
-   ● LOGGER  ● GPS  ● COURSE  ● LINE; the detail word only appears when something isn't OK */
-.ds-ready{display:flex;flex-wrap:wrap;align-items:center;column-gap:16px;row-gap:2px;margin:0 0 6px;padding:2px 2px 6px;
-  border-bottom:2px solid var(--ink)}
-.ds-chip{display:inline-flex;align-items:center;gap:6px;min-width:0;min-height:36px;margin:0;padding:0 2px;
+   ● LOGGER  ● GPS  ● COURSE  ● LINE — ALWAYS one line (r4a F01): at most one short detail word
+   (31-drive-status picks it); each dot a 48 px tall touch target, the gaps tap through to the
+   first thing that isn't OK. Under it: the logger performance line. */
+.ds-ready{display:block;margin:0 0 6px;padding:0 2px 4px;border-bottom:2px solid var(--ink)}
+.ds-dots{display:flex;flex-wrap:nowrap;align-items:center;column-gap:12px;min-width:0;overflow:hidden;margin-top:-4px}
+.ds-chip{display:inline-flex;align-items:center;gap:6px;flex:none;min-width:0;min-height:48px;margin:0;padding:0 2px;
   background:none;color:var(--fg);border:0;border-radius:0;text-align:left;font-family:var(--f-ui);box-shadow:none}
+.ds-chip.say{flex:0 1 auto}
 .ds-chip::before{content:"";flex:none;width:12px;height:12px;border-radius:50%;background:var(--border2);
   box-shadow:0 0 0 2px var(--card)}
 .ds-chip.ok::before{background:var(--faster)}
@@ -442,9 +445,9 @@
 .ds-chip.unk::before{background:transparent;box-shadow:inset 0 0 0 2px var(--muted)}
 .ds-chip:active{background:var(--ink);color:var(--bg)}
 .ds-g{display:none}
-.ds-w{font-family:var(--f-lab);font-stretch:condensed;font-weight:800;font-size:16px;letter-spacing:.04em;line-height:1}
-.ds-sub{display:none;font-size:14px;font-weight:700;line-height:1;white-space:nowrap}
-.ds-chip.warn .ds-sub,.ds-chip.bad .ds-sub{display:inline}
+.ds-w{flex:none;font-family:var(--f-lab);font-stretch:condensed;font-weight:800;font-size:16px;letter-spacing:.04em;line-height:1}
+.ds-sub{display:none;min-width:0;font-size:14px;font-weight:700;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ds-chip.say .ds-sub{display:inline}
 .ds-chip.bad .ds-w,.ds-chip.bad .ds-sub{color:var(--bad)}
 
 /* ---- 2. STAGE: one status line (word · instruction); a thin course-progress bar only while timing ---- */
@@ -475,6 +478,7 @@
 .rc-row .rc-main{flex:1;min-width:0;padding:6px 10px 6px 12px;display:flex;flex-direction:column;justify-content:center}
 .rc-row .rc-k{font-family:var(--f-lab);font-stretch:condensed;font-weight:800;font-size:16px;letter-spacing:.05em;
   text-transform:uppercase;line-height:1.15}
+.rc-row .rc-k{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rc-row .rc-t{flex:none;padding:0;font-size:36px;line-height:1.05}
 .rc-row .field{flex:none;min-width:0;max-width:none;flex-direction:column;justify-content:center;font-size:22px;line-height:1.05;padding:4px 10px}
 .rc-row .field small{font-size:16px;letter-spacing:.03em}
@@ -484,7 +488,9 @@
 #todayList .td-all{border-top:0;border-bottom:1px solid var(--border2);font-size:16px;text-transform:none;letter-spacing:.02em}
 
 /* ---- 5. END: a 76 px stop band — red outline + red word; red fill only while holding ---- */
-#sessBand{border-top:0;padding-top:8px}
+/* the band follows the content (r4a F05): no empty gap between the last card and START;
+   still sticky at the bottom once the page is longer than the screen */
+#sessBand{border-top:0;padding-top:8px;margin-top:8px;order:99}   /* always LAST: the live map's layout order (01 LIVE_WIDGETS) put it under the band (r4a F19) */
 #sessBand button.band.end{min-height:76px;font-size:26px;background-color:var(--card);color:var(--bad);
   box-shadow:inset 0 0 0 4px var(--stop);background-image:linear-gradient(90deg,var(--stop) calc(var(--hold,0) * 100%),transparent 0)}
 #sessBand button.band.end.holding{background-color:var(--stop);color:var(--stop-ink);
@@ -497,13 +503,22 @@ main{scroll-padding-bottom:96px}
 #tab-live .rcard-sl,#tab-live .lh-k,#tab-live .trow .field,#tab-live .note,#tab-live .sh-note,#tab-live [style*="font-size:.8"],
 #tab-live [style*="font-size:.9"]{font-size:16px!important}
 
-/* landscape: the status lines are already compact — nothing special needed */
+/* landscape (r4a F18): the START/END band becomes a right-hand column between the strip and
+   the nav, so the stage line AND the last result stay on screen beside it */
 @media (orientation: landscape) and (max-height: 560px){
  .ds-word{font-size:22px}
+ .ds-stage{margin-bottom:6px;padding:4px 10px}
+ .ds-prog{margin-top:2px}
+ #tab-live.act{padding-right:192px;padding-top:8px}
+ #sessBand{position:fixed;top:var(--strip-h,58px);bottom:64px;right:0;width:180px;margin:0;padding:0;
+   border-top:0;border-left:3px solid var(--ink);display:flex}
+ #sessBand button.band,#sessBand button.band.end{flex:1;min-height:0;height:auto;flex-direction:column;gap:8px;
+   padding:10px 8px;font-size:24px;line-height:1.1;text-align:center}
+ main{scroll-padding-bottom:16px}
 }
 
 /* logger performance line under the ready dots: live numbers, kept small */
-.ds-perf{flex-basis:100%;font-size:16px;font-weight:600;line-height:1.2;color:var(--muted);font-variant-numeric:tabular-nums;padding:0 2px}
+.ds-perf{display:block;margin-top:-4px;font-size:16px;font-weight:600;line-height:1.2;color:var(--muted);font-variant-numeric:tabular-nums;padding:0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ds-perf:empty{display:none}
 
 /* ===== fix-g2: paddock / run card / connection centre (review 2) ===== */
@@ -877,6 +892,62 @@ button.b.mt-line{display:flex;align-items:center;gap:10px;text-align:left;min-he
 /* DRIVE mini map: its camera buttons are icons — at the 16 px+ floor like everything on DRIVE */
 #minimap .mapfab{font-size:20px}
 
+/* review4 r4b: non-DRIVE fixes (MAP line sheets, sessions, data & storage, group, self-test) */
+
+/* F11 place-a-line / line editor: pit-board slabs — ink outlines, one filled primary, plain hints */
+#sheetbtns .r4-gbtn{min-height:56px;padding:10px 12px;margin-bottom:8px;font-size:18px}
+#sheetbtns .r4-grow{display:flex;gap:8px}
+#sheetbtns .r4-grow>.r4-gbtn{flex:1}
+#sheetbtns .r4-ghint{font-size:16px;color:var(--muted);margin:-2px 0 12px;line-height:1.3}
+#sheetbtns .r4-gfacts{font-size:16px;color:var(--fg);margin:6px 0 8px}
+#sheetbtns input.r4-slide{display:block;width:100%;min-height:48px;margin:2px 0 4px}
+
+/* F13 session cards: the three data pips on ONE full-width row under the name/best row */
+.sesscard.r4-scard{flex-wrap:wrap;row-gap:0;padding:10px 12px}
+.sesscard.r4-scard .r4-pips{flex:0 0 100%;min-width:0}
+.sesscard.r4-scard .r4-pips:empty{display:none}
+.sesscard.r4-scard .r4-pips .dpips{gap:5px;margin-top:8px}
+.sesscard.r4-scard .r4-pips .dpip{padding:2px 6px 2px 5px;border-left-width:6px}
+.sesscard.r4-scard .bestcol .g3-pb{margin:0 4px 0 0;vertical-align:1px}
+.sesscard.r4-scard .g3-layout.r4-inl{display:inline;font-family:var(--f-ui);font-stretch:normal;letter-spacing:0}
+.sesscard.r4-scard .sub{margin-top:2px}
+
+/* F30 compare header: the A/B labels wrap to two lines instead of clipping "JOSH · LAP 10 …" */
+.cmp-time-l{white-space:normal;overflow:visible;overflow-wrap:anywhere}
+
+/* F16 Settings → Data & storage: one line + MANAGE (the detail is its own sheet) */
+.r4-dsum{display:flex;align-items:center;gap:10px;font-size:16px;margin:4px 0 10px}
+.r4-dsum span{flex:1}
+
+/* F15 session view: title on two lines (layout, then date) instead of a truncated one-liner */
+#anaTitle{display:flex;flex-direction:column;align-items:flex-end;white-space:normal;line-height:1.2}
+#anaTitle .r4-t1,#anaTitle .r4-t2{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#anaTitle .r4-t1{font-weight:800;color:var(--fg);font-size:16px}
+#anaTitle .r4-t2{font-size:14px}
+/* F15 one pip row in the session view */
+#svData .dpips.big{flex-wrap:nowrap;gap:5px}
+#svData .dpips.big .dpip{padding:4px 6px 4px 5px;border-left-width:6px;font-size:14px;min-height:48px}
+.r4-vpick{min-height:48px;flex:1;min-width:0}
+
+/* F33 self-test: a normal sheet; verdict = a PASS (green) / FAIL (red) field with the word */
+#stOverlay{font-size:16px}
+#stOverlay .st-verdict{display:flex;align-items:center;gap:12px;border:3px solid var(--ink);margin:4px 0 10px;padding:0;font-size:22px;font-weight:800;line-height:1.2}
+#stOverlay .st-verdict .st-word{flex:none;align-self:stretch;display:flex;align-items:center;padding:10px 12px;font-size:22px;letter-spacing:.06em}
+#stOverlay .st-verdict #stHead{padding:10px}
+#stOverlay .st-verdict .st-word+#stHead{padding-left:0}
+#stOverlay .st-verdict.ok .st-word{background:var(--faster);color:var(--faster-ink)}
+#stOverlay .st-verdict.bad .st-word{background:var(--stop);color:var(--stop-ink)}
+#stOverlay .st-verdict.wait .st-word{background:var(--ink);color:var(--bg)}
+#stOverlay .st-p{font-size:16px;margin:0 0 8px;line-height:1.35}
+#stOverlay .st-row{display:flex;gap:10px;align-items:flex-start;border-bottom:2px solid var(--ink);padding:9px 0}
+#stOverlay .st-pf{flex:0 0 56px;font-size:15px;text-align:center;padding:3px 0;border:2px solid var(--ink);border-left-width:8px}
+#stOverlay .st-pf.ok{border-left-color:var(--faster)}
+#stOverlay .st-pf.bad{background:var(--stop);color:var(--stop-ink);border-color:var(--stop)}
+#stOverlay .st-tx{flex:1;min-width:0}
+#stOverlay .st-why{display:block;font-size:16px;overflow-wrap:anywhere}
+#stOverlay .st-ms{font-size:16px;white-space:nowrap;font-variant-numeric:tabular-nums}
+#stOverlay .st-btns{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+
 </style></head><body>
 <!-- STATUS STRIP: link state (word + dot) · venue/layout chip · data indicator · settings.
      Always visible. Tap the link part = Connection centre. -->
@@ -918,6 +989,8 @@ button.b.mt-line{display:flex;align-items:center;gap:10px;text-align:left;min-he
        your PB here and how it went last time (13-render renderLayoutHero) -->
   <div id="layoutHero" style="display:none"></div>
   <div id="lastRun" class="note" style="display:none"></div>
+  <!-- the group moved to another course (26-groups groupCourseNotice) -->
+  <div id="groupNotice" class="note" style="display:none"></div>
   <div id="nvOffer" class="note" style="display:none">
    Somewhere new? <button class="minib" onclick="nvStart()">SET UP IN 60 SECONDS</button>
    <button class="minib" onclick="settings.nvDismissed=true;saveSettings();nvOffer(false)" aria-label="Dismiss">✕</button></div>
@@ -984,7 +1057,7 @@ button.b.mt-line{display:flex;align-items:center;gap:10px;text-align:left;min-he
       <option value="loop">LOOP — same line every lap</option>
       <option value="stage">POINT-TO-POINT — start + finish</option>
      </select>
-     <button class="b" id="mtAutoBtn" onclick="autoSplits()">✨ AUTO-PLACE SPLITS ALONG WALKED TRACK</button>
+     <button class="b" id="mtAutoBtn" onclick="autoSplits()">AUTO-PLACE SPLITS ON THE WALKED LINE</button>
      <button class="b" id="walkBtn" onclick="toggleWalk()">RECORD TRACK (WALK)</button>
     </div>
    </div>
@@ -1096,7 +1169,7 @@ button.b.mt-line{display:flex;align-items:center;gap:10px;text-align:left;min-he
     </div>
     <div class="card" style="margin-bottom:10px"><div class="l">Acceleration (best in this run)</div>
      <div id="anaaccel" style="font-size:.95em;margin-top:4px"></div></div>
-    <div class="card cmp-card" id="cmpCard" style="margin-bottom:10px"><div class="l">Compare laps</div>
+    <div class="card cmp-card" id="cmpCard" style="margin-bottom:10px"><div class="l" id="cmpCardL">Compare laps</div>
      <div id="cmpTitle" class="cmp-title"></div>
      <div id="cmpHead" class="cmp-head"></div>
      <div class="cmp-pick">
@@ -1367,6 +1440,10 @@ function applyTheme(){
   if(cc[k]) document.body.style.setProperty("--"+k, cc[k]);
   else document.body.style.removeProperty("--"+k);
  }
+ // canvases read the theme's colours when they are drawn: redraw the compare views (map
+ // legend, speed, gap) so a Sun→Night switch — or AUTO at sunset with a session open —
+ // never leaves black labels on a black card (review4 F36)
+ try{ if(typeof drawCompare==="function" && typeof cmp!=="undefined" && cmp && cmp.A) drawCompare(); }catch(_){}
 }
 try{
  if(window.matchMedia) matchMedia("(prefers-color-scheme: light)")
@@ -2320,12 +2397,11 @@ function renderGettingStarted(){
    <button class="gs-x" aria-label="Hide getting started" onclick="settings.gsDone=true;saveSettings();renderGettingStarted()">✕</button></div>
   <div style="margin-top:6px;line-height:1.6;font-size:.95em">
    <div>${tick(c1)} <b>Connect your logger</b> — tap CONNECT above and pick your unit.
-    <span class="muted">No logger with you? Try DEMO, or ⚙ → USE PHONE GPS.</span></div>
+    <span class="muted">No logger with you? Tap DEMO for a simulated rallycross day, or ⚙ → USE PHONE GPS.</span></div>
    <div>${tick(c2)} <b>Your name</b> — on your shared laps and boards.
     ${c2?"":`<button class="minib" onclick="setDriverName();renderGettingStarted()">SET</button>`}</div>
    <div>${tick(c3)} <b>Your track</b> — nothing to set up. Drive a run; between runs
     the app shows what it found and you confirm it with one tap.</div>
-   <div style="margin-top:4px" class="muted">Want to see it first? Tap DEMO for a simulated rallycross day.</div>
    ${typeof openGuide==="function"?`<div style="margin-top:8px"><button class="minib" onclick="openGuide()">FIELD GUIDE</button> mounting, a day at the track, what the screens mean</div>`:""}
   </div>`;
 }
@@ -2954,18 +3030,19 @@ function renderHistoryList(){
   const d=new Date(s.startedAt), live=s.id===db.activeSessionId, nm=sessionNames(s);
   const no=s.layoutNo||[], held=(s.held||[]).filter(a=>!a.heldFrom && !(a.wl && no.includes(a.wl.id))).length;   // still waiting for an answer
   // venue, then the layout on its OWN line in sentence case (titles used to truncate "NOV 2…")
-  return `<div class="sesscard g3-card" onclick="openSessionView('${s.id}')">
+  // the shape word only when the layout's name doesn't already say it ("760 m loop · … · loop", review4 F13)
+  const saysShape=typeof layoutNameSaysShape==="function" && layoutNameSaysShape(null, nm.layout||nm.venue);
+  return `<div class="sesscard g3-card r4-scard" onclick="openSessionView('${s.id}')">
     <div class="meta">
-     <div class="g3-venue">${esc(nm.venue)}${s.imported&&s.driver?` <span class="g3-who">· ${esc(s.driver)}</span>`:""}</div>
-     ${nm.layout?`<div class="g3-layout">${esc(nm.layout)}</div>`:""}
+     <div class="g3-venue">${esc(nm.venue)}${nm.layout?` <span class="g3-layout r4-inl">· ${esc(nm.layout)}</span>`:""}${s.imported&&s.driver?` <span class="g3-who">· ${esc(s.driver)}</span>`:""}</div>
      <div class="sub">${d.toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'})}
       · ${fmtClock(s.startedAt)}
-      ${(n||!held)?`· ${n} ${word}${n===1?'':'s'} `:''}· ${stage?'point-to-point':'loop'}</div>
+      ${(n||!held)?`· ${n} ${word}${n===1?'':'s'} `:''}${saysShape?'':`· ${stage?'point-to-point':'loop'}`}</div>
      <div class="g3-chips">${live?'<span class="badge live">LIVE</span>':''}${held?`<span class="g3-chip ask">WHICH LAYOUT? · ${held} ${stage?'run':'lap'}${held===1?'':'s'} waiting</span>`:''}${(s.layoutParts&&typeof sessionLayoutsOf==="function"?sessionLayoutsOf(s):[]).map(p=>`<span class="g3-chip">${esc(p.name)} · ${p.n} ${p.mode==="stage"?'run':'lap'}${p.n===1?'':'s'} · best ${p.best!=null?fmt(p.best):'--'}</span>`).join("")}${s.imported?'<span class="g3-chip">SHARED WITH YOU</span>':''}</div>
-     ${typeof dataPips==="function"?dataPips(s):vintageBadge(s)}
     </div>
-    <div class="bestcol"><div class="k">Best</div><div class="t">${best!=null?fmt(best):'--'}</div>${best!=null&&sessionIsPb(s)?'<div class="g3-pb">PB</div>':''}</div>
+    <div class="bestcol"><div class="k">${best!=null&&sessionIsPb(s)?'<span class="g3-pb">PB</span> ':''}Best</div><div class="t">${best!=null?fmt(best):'--'}</div></div>
     <div class="chev">›</div>
+    <div class="r4-pips">${typeof dataPips==="function"?dataPips(s,false,true):vintageBadge(s)}</div>
    </div>`;
  };
  const importBtn=`<button class="b" style="background:var(--card2);font-size:.9em;margin:8px 0"
@@ -3020,7 +3097,12 @@ function openSessionViewNow(sessId){
  openAna(title);
  try{ svFoldExtras(); }catch(_){}
  // someone else's laps: say whose, up top (review2 §16)
- { const tl=document.getElementById("anaTitle"); if(tl && s.imported) tl.textContent=(s.driver?s.driver+"'s session · ":"Shared session · ")+title; }
+ // the title on two lines (review4 F15 — it was truncated "…Nov 27 8:14 …"): the layout, then
+ // the date; someone else's session leads with whose it is (F29: said once, here)
+ { const tl=document.getElementById("anaTitle");
+   if(tl){ const l1=s.imported?(s.driver?s.driver+"'s session":"Shared session"):sessionLayoutName(s);
+    const l2=s.imported?`${sessionLayoutName(s)} · ${fmtDay(s.startedAt)}`:`${fmtDay(s.startedAt)} · ${fmtClock(s.startedAt)}`;
+    tl.innerHTML=`<span class="r4-t1">${esc(l1)}</span><span class="r4-t2">${esc(l2)}</span>`; tl.title=l1+" · "+l2; } }
  // 27-data: where this session's data lives (pips + one ⓘ line) replaces the hint prose
  const dataHdr=typeof dataSvHeader==="function";
  if(dataHdr) try{ dataSvHeader(s); }catch(_){}
@@ -3673,15 +3755,20 @@ function renderTracksView(){
   const nSess=db.sessions.filter(s=>s.trackId===t.id && !s.imported).length;
   const trend=(v.pbHistory&&v.pbHistory.length>1)
    ? v.pbHistory.slice(-4).map(p=>fmt(p.time)).join(" → ") : null;
+  // header = the name only (the ✓ SELECTED button says which one is in use); the shape chip
+  // and length only when the name doesn't already say them — and then in the same rounding
+  // the auto name uses (review4 F09)
+  const lbl=(typeof layoutLabel==="function"&&t.venueId&&layoutLabel(t))||t.name;
+  const saysShape=typeof layoutNameSaysShape==="function"&&layoutNameSaysShape(t, lbl);
+  const lenTx=saysShape||typeof layoutLenText!=="function"?"":layoutLenText(layoutShapeLen(t));
+  const chips=(saysShape?"":`<span class="badge ${t.mode==="stage"?"stage":"loop"}">${t.mode==="stage"?"POINT-TO-POINT":"LOOP"}</span>`)
+   +(v.corners?`<span class="badge" style="background:#004225;color:#F4F1EA">${v.corners.length} CORNERS</span>`:"");
   return `<div class="card" style="margin-bottom:12px">
-   <div class="l g3-laytitle">${esc((typeof layoutLabel==="function"&&t.venueId&&layoutLabel(t))||t.name)}${t.id===db.active?" · ACTIVE":""}</div>
-   <div style="margin-top:6px">
-    <span class="badge ${t.mode==="stage"?"stage":"loop"}">${t.mode==="stage"?"POINT-TO-POINT":"LOOP"}</span>
-    ${v.corners?`<span class="badge" style="background:#004225;color:#F4F1EA">${v.corners.length} CORNERS</span>`:""}
-   </div>
+   <div class="l g3-laytitle">${esc(lbl)}</div>
+   ${chips?`<div style="margin-top:6px">${chips}</div>`:""}
    <div style="margin-top:6px;font-size:1.05em">
     ${v.pb?`PB <b>${fmt(v.pb.time)}</b>`:'<span class="muted">no PB yet</span>'}
-    · ${nSess} session${nSess===1?"":"s"}${(()=>{ const L=typeof layoutShapeLen==="function"?layoutShapeLen(t):(t.refLen||v.lapLen); return L>=20?` · ${Math.round(mOrFt(L))} ${ftOrMLabel()}`:""; })()}
+    · ${nSess} session${nSess===1?"":"s"}${lenTx?` · <span class="mt-len">${lenTx}</span>`:""}
    </div>
    ${(typeof layoutLastUsed==="function"&&layoutLastUsed(t))?`<div class="muted" style="font-size:.85em">last used ${fmtDay(layoutLastUsed(t))}</div>`:""}
    ${trend?`<div class="muted" style="font-size:.85em">PB trend: ${trend}</div>`:""}
@@ -3732,7 +3819,7 @@ function sessLabel(s){
 function renderSvActions(s){
  const el=document.getElementById("svActions"); if(!el) return;
  el.innerHTML=`
-  <button class="b" style="background:var(--accent);color:var(--accent-ink);font-size:1em" onclick="openVideoView('${s.id}')">VIDEO OVERLAY (GOPRO / PHONE)</button>
+  <button class="b" style="font-size:1em" onclick="openVideoView('${s.id}')">VIDEO OVERLAY (GOPRO / PHONE)</button>
   ${typeof openExportSheet==="function"   /* 27-data: one EXPORT sheet holds every format + share */
    ?`<button class="b" style="min-height:76px;font-size:1em" onclick="openExportSheetId('${s.id}')">EXPORT / SHARE — CSV · VBO · GPX · .BIN · LINK</button>`
    :`<button class="b" style="background:var(--ok);color:#F9F9F9;font-size:1em" onclick="uploadSession('${s.id}')">${s.shareId?"RE-SHARE LINK":"SHARE LINK"}</button>
@@ -4944,7 +5031,10 @@ function linkLost(why){
  rxChar=null; sendQ.length=0;
  document.getElementById("dot-ble").classList.remove("on");
  liveDelta=null; deltaIdx=0;   // stale until fresh data arrives
+ if(typeof perfReset==="function") perfReset();
  updateConnectUI(); updateLinkPill();
+ // the DRIVE panel (ready dots, stage, performance line) says so now, not at the next packet
+ try{ if(typeof renderPerfLine==="function") renderPerfLine(); if(typeof renderDriveStatus==="function") renderDriveStatus(); }catch(_){}
  // a session in progress still needs the screen alive — the link dropping is
  // exactly when the phone must NOT be allowed to sleep on top of it
  if(!activeSession()) releaseWakeLock();
@@ -5433,6 +5523,52 @@ function resumeRecIfNeeded(){
 // bursty) from "the GPS is only producing X fixes a second" (low fix rate) —
 // the two look identical on the map but need opposite fixes.
 let pktTimes=[], fixTimes=[], diagLa=null, diagLo=null;
+// The rates SHOWN (DRIVE performance line, Details) are measured on the LOGGER's clock
+// (st.ms of each status), not on packet arrival: Android holds notifications back and
+// then delivers a burst, which on the wall clock read "fix 512.0/s · link 464.0/s".
+// perfWin: [{ms, fix}] for the last PERF_WIN_MS of logger time.
+const PERF_WIN_MS=3000;
+let perfWin=[];
+function perfNote(s, newFix){
+ if(s.ms==null) return;
+ const last=perfWin[perfWin.length-1];
+ if(last && s.ms<last.ms) perfWin=[];            // the logger restarted its clock
+ perfWin.push({ms:s.ms, fix:!!newFix});
+ while(perfWin.length && s.ms-perfWin[0].ms>PERF_WIN_MS) perfWin.shift();
+}
+function perfReset(){ perfWin=[]; }
+// {link, fix}: status packets and distinct fixes per second of logger time (null until
+// a second of it has been seen). link counts what ARRIVED, so a lossy link reads low.
+// The DRIVE line text: satellites · accuracy · GPS n/s · link n/s · connection interval.
+// Empty when nothing is arriving (link down, or no status for 3 s) — no stale live numbers.
+function perfLine(){
+ const live=!!(rxChar||demo) && st && st.ms!=null && (demo || performance.now()-prevStatusAt<3000);
+ if(!live) return "";
+ // no fix yet but satellites heard (fw 3 build 5): the count only — the stage line says what to do
+ const heard=!(st.f>=3) && st.st>0 ? `${st.st} sat${st.st===1?"":"s"} heard` : "";
+ const g=perfGpsRate(), r=perfRates();
+ return [heard||(st.s!=null?`${st.s} sats`:""), !heard&&st.f>=3&&st.ha!=null?`±${(+st.ha).toFixed(0)} m`:"",
+  g!=null?`GPS ${g}/s`:"", r.link!=null?`link ${Math.round(r.link)}/s`:"", st.ci?`${st.ci} ms`:""].filter(Boolean).join(" · ");
+}
+function renderPerfLine(){
+ const perf=document.getElementById("dsPerf"); if(!perf) return;
+ const t=perfLine();
+ if(perf._t!==t){ perf._t=t; perf.textContent=t; perf.style.display=t?"":"none"; }
+}
+function perfRates(){
+ if(perfWin.length<2) return {link:null, fix:null};
+ const span=perfWin[perfWin.length-1].ms-perfWin[0].ms;
+ if(span<1000) return {link:null, fix:null};
+ const n=perfWin.length-1, nf=perfWin.slice(1).filter(x=>x.fix).length;
+ return {link:n*1000/span, fix:nf*1000/span};
+}
+// the GPS rate to show: what the receiver itself reports producing (st.gr, firmware 3+);
+// else the distinct fixes that reached the phone — never more than the receiver makes
+function perfGpsRate(){
+ if(st && st.gr!=null && +st.gr>0) return Math.round(+st.gr);
+ const r=perfRates();
+ return r.fix!=null?Math.round(r.fix):null;
+}
 // ---- logger memory ----
 // The logger keeps ~24 min of DRIVING (parked time costs almost nothing) and
 // deletes its oldest file when full. That only loses data the phone hasn't
@@ -5466,11 +5602,13 @@ function onStatus(s){
  if(activeSession() && nowD-lastTlRender>30000){ lastTlRender=nowD; try{ renderTodayList(); }catch(_){} }   // keep the day strip current
  pktTimes.push(nowD);
  while(pktTimes.length && nowD-pktTimes[0]>3000) pktTimes.shift();
+ let newFix=false;
  if(s.la!=null && (s.la!==diagLa || s.lo!==diagLo)){
-  diagLa=s.la; diagLo=s.lo;
+  diagLa=s.la; diagLo=s.lo; newFix=true;
   fixTimes.push(nowD);
   while(fixTimes.length && nowD-fixTimes[0]>3000) fixTimes.shift();
  }
+ perfNote(s, newFix);
  if(pendingGetName) firePendingGet();   // waiting to pull a file once recording stops
  updateDrivingState();
  updateAccel();
@@ -6078,7 +6216,7 @@ function layoutHeroFacts(t, label){
  const mem=(db.venues||{})[t.id]||{}, len=t.refLen||mem.lapLen, ns=splitGates().length;
  const f=[t.mode==="stage"?"point-to-point":"loop"];
  const L=String(label||"").toLowerCase();
- if(len && !/\d\s*(m|ft|km)\b/.test(L)) f.push(Math.round(mOrFt(len))+" "+ftOrMLabel());   // an auto name already says "760 m loop"
+ if(len && !/\d\s*(m|ft|km|mi)\b/.test(L)) f.push(typeof layoutLenText==="function"?layoutLenText(len):Math.round(mOrFt(len))+" "+ftOrMLabel());   // an auto name already says "760 m loop"; same rounding as it (review4 F09)
  if(ns) f.push(ns+" split"+(ns===1?"":"s"));
  return f.filter(x=>!L.includes(x.toLowerCase()));
 }
@@ -6115,19 +6253,9 @@ function renderLayoutHero(){
  const dayUp=!!(rc && rc.style.display==="block");
  const hide=()=>{ if(h.style.display!=="none") h.style.display="none"; h._h=""; };
  if(!t || activeSession()) return hide();
- if(noTrackYet()){
-  // somewhere new: what the first run will do (the strip chip already says there's no track;
-  // the getting-started list says the same on a first launch)
-  const gs=document.getElementById("gettingStarted");
-  if(dayUp || settings.justRecord===false || (gs && gs.style.display!=="none")) return hide();
-  const html=`<div class="lh-k">Your first run here</div>
-   <ol class="lh-steps"><li>Just drive a run — there are no lines to set.</li>
-    <li>Between runs the app shows the course it found: confirm it with one tap.</li>
-    <li>From then on every lap or run is timed live, with your PB here.</li></ol>`;
-  if(h._h!==html){ h._h=html; h.innerHTML=html; }
-  if(h.style.display!=="block") h.style.display="block";
-  return;
- }
+ // somewhere new: nothing to show — the stage line already says "just drive — the course is
+ // found from your first run", and the run card explains itself (r4a F05: said once)
+ if(noTrackYet()) return hide();
  const mem=(db.venues||{})[t.id]||{}, pb=mem.pb?mem.pb.time:null;
  const facts=layoutHeroFacts(t, stripLabel());
  const W=t.mode==="stage"?"run":"lap";
@@ -6253,20 +6381,14 @@ function render(){
   +(st.r?` · recording ${st.fn} · ${st.rw} rows`:" · not recording")
   +(stage&&!(st.fw>=2)?" · point-to-point (worked out from the logger's live data)":(st.g?" · line armed on the logger":" · line not armed"))
   +(st.im?"":" · NO IMU")
-  +` · link ${(pktTimes.length/3).toFixed(1)}/s`
-  +(st.gr!=null?` · gps ${st.gr}/s`:` · fix ${(fixTimes.length/3).toFixed(1)}/s`)
+  +(()=>{ const r=perfRates(), g=perfGpsRate();   // logger-clock rates (11-status), never a burst
+    return (r.link!=null?` · link ${Math.round(r.link)}/s`:"")+(g!=null?` · gps ${g}/s`:""); })()
   +(st.ci?` · ci ${st.ci}ms`:"")
   +(st.ha!=null?` · ±${st.ha.toFixed(0)}m`:"")
   +(bfNote?" "+bfNote:"");
  // logger performance at a glance (owner: "that info was helpful for knowing performance"):
- // satellites · accuracy · GPS fix rate · BLE link rate · connection interval — small, live
- const perf=document.getElementById("dsPerf");
- if(perf){ const live=!!(rxChar||demo) && st && st.ms!=null;
-  const trk=live?gpsTrackingText(st):"";   // no fix yet but satellites heard (fw 3 build 5): say so, not "0 sats · ±99 m"
-  const t=live?[trk||(st.s!=null?`${st.s} sats`:""), !trk&&st.ha!=null?`±${st.ha.toFixed(0)} m`:"",
-   st.gr!=null?`GPS ${st.gr}/s`:`fix ${(fixTimes.length/3).toFixed(1)}/s`,
-   `link ${(pktTimes.length/3).toFixed(1)}/s`, st.ci?`${st.ci} ms`:""].filter(Boolean).join(" · "):"";
-  if(perf._t!==t){ perf._t=t; perf.textContent=t; perf.style.display=t?"":"none"; } }
+ // satellites · accuracy · GPS rate · link rate · connection interval — small, live, true
+ renderPerfLine();
  updateSessBanner();   // state line above the START/END band
  noteTick();
  updateLinkPill(); updateConnectUI(); updateStrip();
@@ -6554,25 +6676,23 @@ function showSheet(){
  // always offer BOTH timing styles — placing a mark switches the track's
  // mode automatically (one line = loop laps, separate lines = stage runs)
  document.getElementById("sheettrack").textContent=tr().name;
+ // pit-board slabs (review4 F11): one filled primary (the line a loop needs), the rest ink
+ // outlines — no red (red means a problem) or green fields; plain-English hints at 16 px
+ const stage=tr().mode==="stage";
  document.getElementById("sheetbtns").innerHTML=`
-  <button class="b" style="background:#004225;color:#F9F9F9;padding:12px"
-   onclick="placeGate('startfinish')">START / FINISH — same line every lap</button>
-  <div style="display:flex;gap:8px;margin-bottom:2px">
-   <button class="b" style="flex:1;background:#004225;color:#F9F9F9;padding:12px"
-    onclick="placeGate('start')">START LINE</button>
-   <button class="b" style="flex:1;background:#CC0000;color:#F9F9F9;padding:12px"
-    onclick="placeGate('finish')">FINISH LINE</button>
+  <button class="b ${stage?"":"inv"} r4-gbtn" onclick="placeGate('startfinish')">START / FINISH LINE</button>
+  <div class="r4-ghint">Laps: one line you cross every lap.</div>
+  <div class="r4-grow">
+   <button class="b ${stage?"inv":""} r4-gbtn" onclick="placeGate('start')">START LINE</button>
+   <button class="b r4-gbtn" onclick="placeGate('finish')">FINISH LINE</button>
   </div>
-  <div class="muted" style="text-align:center;margin-bottom:8px">
-   separate start + finish = point-to-point runs (autocross/stage)</div>
-  <button class="b" style="background:var(--accent);color:var(--accent-ink);padding:12px"
-   onclick="placeGate('split')">ADD SPLIT</button>`
+  <div class="r4-ghint">Runs (autocross): a start line here and a finish line somewhere else.</div>
+  <button class="b r4-gbtn" onclick="placeGate('split')">ADD SPLIT</button>`
   +((tr().outline&&tr().outline.length>2)
-   ?`<button class="b" style="background:var(--card2);padding:12px"
-      onclick="hideSheet();autoSplits()">✨ AUTO-PLACE SPLITS ALONG WALKED TRACK</button>
-     <div class="muted" style="text-align:center;margin-bottom:6px">taps near the walked line snap onto it</div>`
+   ?`<button class="b r4-gbtn" onclick="hideSheet();autoSplits()">AUTO-PLACE SPLITS ON THE WALKED LINE</button>
+     <div class="r4-ghint">A tap near the walked line snaps onto it.</div>`
    :"");
- sheetUp("Place mark on");
+ sheetUp("Place a line on");
 }
 // the bottom sheet is one back-stack layer: pushed when it first opens,
 // consumed when it fully closes (content swaps in between don't count)
@@ -6747,9 +6867,9 @@ function renderEditSheet(){
  const o=tr().outline;
  const slide=(o && o.length>10)?`
   <div class="l muted" style="margin:0 0 3px">Slide along your driven line</div>
-  <input type="range" min="0" max="${o.length-1}" value="${nearestOutlineIdx(g.la,g.lo,o).i}"
-   style="display:block;width:100%;margin:2px 0 10px" oninput="slideGateTo(+this.value)">
-  <div class="muted" style="font-size:.8em;margin:-6px 0 10px">the line stays square to the track as it moves</div>`:"";
+  <input type="range" class="r4-slide" min="0" max="${o.length-1}" value="${nearestOutlineIdx(g.la,g.lo,o).i}"
+   aria-label="Slide the line along your driven line" oninput="slideGateTo(+this.value)">
+  <div class="r4-ghint">The line stays square to the track as it moves.</div>`:"";
  document.getElementById("sheetbtns").innerHTML=slide+`
   <div class="l muted" style="margin:0 0 3px">Rotate</div>
   <div style="display:flex;gap:6px;margin-bottom:7px">
@@ -6763,19 +6883,16 @@ function renderEditSheet(){
    <button class="b" style="flex:1;padding:10px;margin-bottom:0" onclick="widthGate(-5)">– narrower</button>
    <button class="b" style="flex:1;padding:10px;margin-bottom:0" onclick="widthGate(5)">wider +</button>
   </div>
-  <div style="display:flex;gap:6px">
-   <button class="b" style="flex:1;padding:9px;font-size:.9em;margin-bottom:0;
-    background:${editMove?"var(--accent)":"var(--card2)"};${editMove?"color:var(--accent-ink)":""}"
-    onclick="toggleMove()">MOVE ${editMove?"▲":"▼"}</button>
-   <button class="b" style="flex:.5;padding:9px;font-size:1.05em;margin-bottom:0;
-    background:#c22" title="Delete this line" onclick="confirmRemoveGate('${g.id}')">🗑</button>
+  <div class="r4-grow">
+   <button class="b r4-gbtn${editMove?" inv":""}" aria-expanded="${editMove}" onclick="toggleMove()">MOVE ${editMove?"▲":"▼"}</button>
   </div>
   ${moveDrawer}
-  <div class="muted" style="text-align:center;margin-top:6px">
-   width ${Math.round(mOrFt(g.width||GATE_DEFAULT_WIDTH))} ${ftOrMLabel()}
-   · heading ${Math.round(g.heading??90)}°
-   · driven ${g.dir!=null?`→ ${Math.round(g.dir)}°`:"either way (learns on first crossing)"}
-   <button class="minib" style="margin-left:6px" onclick="flipGateDir()">${g.dir!=null?"⇄ FLIP":"SET ONE-WAY"}</button></div>`;
+  <div class="r4-gfacts">${Math.round(mOrFt(g.width||GATE_DEFAULT_WIDTH))} ${ftOrMLabel()} wide ·
+   ${g.dir!=null?"counts one way only":"counts either way until it's first driven"}</div>
+  <div class="r4-grow">
+   <button class="b r4-gbtn" onclick="flipGateDir()">${g.dir!=null?"⇄ FLIP DIRECTION":"COUNT ONE WAY ONLY"}</button>
+  </div>
+  <button class="b g3-danger r4-gbtn" onclick="confirmRemoveGate('${g.id}')">DELETE LINE</button>`;
 }
 // move the line being edited to point i of the driven/walked line, square to
 // it, keeping the way it is driven
@@ -6892,7 +7009,7 @@ function openSettings(){
   <button class="b" onclick="hideSheet();startPhoneGps()">USE PHONE GPS (NO LOGGER)</button>
   <button class="b" onclick="hideSheet();connectObd()">CONNECT OBD DONGLE (BLE)</button>
   ${H("Data &amp; storage")}
-  <div id="dataSettings"></div>
+  <div id="dataSummary">${typeof dataSummaryHtml==="function"?dataSummaryHtml():""}</div>
   ${tg(settings.autoSaveSession!==false,"Save a file at the end of each day","settings.autoSaveSession=settings.autoSaveSession===false;saveSettings();openSettings()")}
   <button class="b" onclick="exportLatestDay()">EXPORT A DAY — CSV · VBO · GPX · .BIN</button>
   ${note("the same EXPORT / SHARE as in each session — this opens your latest day")}
@@ -6911,25 +7028,18 @@ function openSettings(){
   ${CUSTOM_COLORS.map(([k,label])=>`<div style="display:flex;align-items:center;gap:8px;min-height:48px">
     <span style="flex:1">${label}</span>
     <input type="color" value="${(settings.colors&&settings.colors[k])||COLOR_DEFAULTS[k]}"
-     style="width:56px;height:44px;border:2px solid var(--ink);border-radius:0;background:none;padding:0"
+     style="width:56px;height:48px;border:2px solid var(--ink);border-radius:0;background:none;padding:0"
      onchange="setCustomColor('${k}',this.value)">
    </div>`).join("")}
   <button class="b" style="margin-top:6px" onclick="resetColors()">RESET COLOURS</button>
   ${typeof runSelfTest==="function"?`<button class="b" id="selfTestBtn" style="margin-top:6px" onclick="runSelfTest()">RUN SELF-TEST</button>
   ${note("about 20 s: demo days, imports, exports and the board through a sealed copy of the app — your data isn't touched")}`:""}`;
- html+=`<div class="muted" style="text-align:center;margin:10px 0">app build 2026-11-28 01:12 · pit board${st&&st.fw?" · logger firmware v"+st.fw:""}</div>`;
+ // plain words (review4 F17): no design codename, the firmware as "3 (build 6)"
+ html+=`<div class="muted" style="text-align:center;margin:10px 0">App ${"2026-11-28 03:07".split(" ")[0]}${st&&st.fw?" · logger firmware "+st.fw+(st.fb?" (build "+st.fb+")":""):""}</div>`;
  document.getElementById("sheetbtns").innerHTML=html;
- // 27-data "Data & storage": into the regrouped sheet's #dataSettings if it has one,
- // else appended under ADVANCED (fallback until the settings regroup lands)
- if(typeof renderDataSettings==="function") try{
-  let ds=document.getElementById("dataSettings");
-  if(!ds && settingsAdv){ ds=document.createElement("div"); ds.id="dataSettings";
-   document.getElementById("sheetbtns").appendChild(ds); }
-  if(ds) renderDataSettings(ds);
- }catch(_){}
+ // Data & storage lives in ONE place — its own sheet (MANAGE); Settings carries the one-line
+ // summary (review4 F16: it used to be rendered here AND as the DATA & STORAGE sheet)
  sheetUp();
- const ds=document.getElementById("dataSettings");
- if(ds && typeof renderDataSettings==="function"){ try{ renderDataSettings(ds); }catch(e){ console.error(e); } }
 }
 function showAccelTab(){
  document.querySelectorAll("nav button").forEach(x=>x.classList.remove("act"));
@@ -8314,6 +8424,13 @@ function cmpSessB(){ return cmp.otherLaps?cmp.otherSess:cmpSess(); }
 // lap labels = the runs table's numbers (one lap truth), never the recomputed index
 function cmpNoA(n){ return sessLapNo(cmpSess(), anaLaps, n); }
 function cmpNoB(n){ return cmp.otherLaps?sessLapNo(cmp.otherSess, cmp.otherLaps, n):cmpNoA(n); }
+// the session's unit word — "run" on a point-to-point day, "lap" on a loop: the SAME word the
+// runs table, DRIVE and the run card use (review4 F21)
+function cmpW(){
+ const s=cmpSess();
+ const mode=s?(s.mode||((db.tracks.find(x=>x.id===s.trackId)||{}).mode)):(typeof tr==="function"&&tr()?tr().mode:"loop");
+ return mode==="stage"?"run":"lap";
+}
 function cmpCap(t){ t=String(t||""); return t.charAt(0).toUpperCase()+t.slice(1); }
 function cmpIs(n){ return n==="you"?"you're":n+" is"; }
 function cmpGains(n){ return n==="you"?"you gain":n+" gains"; }
@@ -8329,18 +8446,19 @@ function cmpNames(A,B){
  const people=!!cmp.otherLaps && (oA||"you").toLowerCase()!==(oB||"you").toLowerCase();
  const noA=A?cmpNoA(A.n):"", noB=B?cmpNoB(B.n):"";
  const dayB=cmp.otherLaps&&sB?fmtDay(sB.startedAt):"";
+ const w=cmpW(), W=cmpCap(w);
  if(people){
   const a=oA||"you", b=oB||"you";
   return {people, a, b, oA, oB, noA, noB, dayB,
    title:`${cmpCap(a)} vs ${cmpCap(b)}`,
-   btnA:`${cmpCap(cmpPoss(a))} lap ${noA}`, btnB:`${cmpCap(cmpPoss(b))} lap ${noB}`,
-   capA:`${a} · lap ${noA}`, capB:`${b} · lap ${noB}`};
+   btnA:`${cmpCap(cmpPoss(a))} ${w} ${noA}`, btnB:`${cmpCap(cmpPoss(b))} ${w} ${noB}`,
+   capA:`${a} · ${w} ${noA}`, capB:`${b} · ${w} ${noB}`};
  }
- const a="lap "+noA, b=(dayB?dayB+" lap ":"lap ")+noB;
+ const a=w+" "+noA, b=(dayB?dayB+" "+w+" ":w+" ")+noB;
  return {people, a, b, oA, oB, noA, noB, dayB,
-  title:`${oA?cmpPoss(oA)+" lap":"Lap"} ${noA} vs ${b}`,
-  btnA:`Lap ${noA}`, btnB:dayB?`${dayB} · lap ${noB}`:`Lap ${noB}`,
-  capA:`lap ${noA}`, capB:dayB?`${dayB} · lap ${noB}`:`lap ${noB}`};
+  title:`${oA?cmpPoss(oA)+" "+w:W} ${noA} vs ${b}`,
+  btnA:`${W} ${noA}`, btnB:dayB?`${dayB} · ${w} ${noB}`:`${W} ${noB}`,
+  capA:`${w} ${noA}`, capB:dayB?`${dayB} · ${w} ${noB}`:`${w} ${noB}`};
 }
 // ---- lap B's source ----
 function fillCmpSrc(){ cmp.srcId="this"; cmp.otherLaps=null; cmp.otherLabel=""; cmp.otherSess=null; }
@@ -8369,16 +8487,41 @@ function cmpApplySource(s,res,bN){
  cmp.otherLabel=s.imported?cmpOwner(s):"";
  fillCmpB(bN); renderCompare(); return true;
 }
-// default lap B: vs yourself the 2nd best (something to see), vs another session its best
+// default lap B — the pair that ANSWERS something (review4 F14).
+// Vs another session: its best (that is the question — "was I quicker than last time?").
+// Within this session the old default was the 2nd-best lap, which on a consistent day is
+// within a hundredth of the best: "even through every corner", four 0.00 chips and a flat
+// gap chart — 600 px that say nothing. Now:
+//  1. only laps at least CMP_INFORMATIVE_S slower than lap A qualify (never a near-twin);
+//  2. of those, the lap with the BIGGEST single-corner loss to lap A — the corner the
+//     driver can actually fix ("you lost 0.4 s in T3 on lap 6"), measured with the same
+//     distance-aligned corner split the strip shows;
+//  3. no corner split (no corners found, too few rows): the median qualifying lap — a
+//     typical lap, not the outlier;
+//  4. nothing qualifies (every lap within 0.05 s): the most different lap there is.
+var CMP_INFORMATIVE_S=0.05;
 function fillCmpB(bN){
  const laps=cmpLapsB();
  if(bN!=null && laps.some(l=>l.n==bN)){ cmp.bN=+bN; return; }
  if(!laps.length){ cmp.bN=null; return; }
  const sorted=[...laps].sort((a,b)=>a.time-b.time);
- if(!cmp.otherLaps){
-  const A=cmpCurA(), alt=sorted.filter(l=>l!==A);
-  cmp.bN=(alt[0]||sorted[0]).n;
- } else cmp.bN=sorted[0].n;
+ if(cmp.otherLaps){ cmp.bN=sorted[0].n; return; }
+ const b=cmpInformativeB(cmpCurA(), sorted);
+ cmp.bN=(b||sorted[0]).n;
+}
+function cmpInformativeB(A, sorted){
+ const alt=sorted.filter(l=>l!==A);
+ if(!A || !alt.length) return alt[0]||null;
+ const cand=alt.filter(l=>l.time-A.time>=CMP_INFORMATIVE_S);
+ if(!cand.length) return alt.reduce((p,q)=>Math.abs(q.time-A.time)>Math.abs(p.time-A.time)?q:p);
+ let best=null, bestLoss=0;
+ for(const l of cand){
+  const sp=cmpCornerSplit(A, l, l.rows);   // d > 0: lap B (this candidate) loses there
+  const loss=sp?Math.max(0, ...sp.map(c=>c.d==null?0:c.d)):0;
+  if(loss>bestLoss+1e-6){ bestLoss=loss; best=l; }
+ }
+ if(best && bestLoss>=cmpMinS()) return best;
+ return cand[Math.floor((cand.length-1)/2)];   // median of the qualifying laps (sorted by time)
 }
 function cmpCurA(){
  const la=cmpLapsA(); if(!la.length) return null;
@@ -8475,14 +8618,16 @@ function cmpRenderPickers(A,B){
  const a=document.getElementById("cmpBtnA"), b=document.getElementById("cmpBtnB");
  if(a) a.innerHTML=A?`<span>${esc(nm.btnA)}</span> <span class="cmp-caret">▾</span>`:"";
  if(b) b.innerHTML=B?`<span>${esc(nm.btnB)}</span> <span class="cmp-caret">▾</span>`
-  :`<span>Pick a lap</span> <span class="cmp-caret">▾</span>`;
+  :`<span>Pick a ${cmpW()}</span> <span class="cmp-caret">▾</span>`;
 }
 // corner chips: ±time for lap A in each corner (− = A quicker), with a word
 function cmpChip(c){
  if(c.d==null) return {cls:"", sign:"", word:"—", txt:"–"};
  const v=-c.d;   // lap A's time minus lap B's: negative = A gains (racing convention)
  const k=cmpEven(v)?"even":(v<0?"gain":"lose");
- return {cls:"cmp-chip-"+k, sign:v<0?"−":"+", word:k==="even"?"EVEN":k==="gain"?"GAIN":"LOSE", txt:(v<0?"−":"+")+lapSecs(Math.abs(v))};
+ // a zero as shown has no sign ("0.00", never "−0.00", review4 F14)
+ const sign=Math.round(Math.abs(v)*100)===0?"":(v<0?"−":"+");
+ return {cls:"cmp-chip-"+k, sign, word:k==="even"?"EVEN":k==="gain"?"GAIN":"LOSE", txt:sign+lapSecs(Math.abs(v))};
 }
 function cmpRenderStrip(A,B){
  const el=document.getElementById("cmpStrip"); if(!el) return;
@@ -8518,6 +8663,7 @@ function renderCompare(){
  const card=document.getElementById("cmpCard");
  if(!anaLaps || !anaLaps.length || !card) return;
  cmpWire();
+ { const l=document.getElementById("cmpCardL"); if(l) l.textContent=`Compare ${cmpW()}s`; }   // "Compare runs" on a point-to-point day (F21)
  const la=cmpLapsA();
  const others=cmpOtherSessions();
  card.classList.toggle("cmp-noother", !others.length && !cmpGroupRows().length);
@@ -8527,7 +8673,7 @@ function renderCompare(){
   cmp.A=cmp.B=cmp.dl=null; show(false); card.classList.remove("cmp-one");
   const t=document.getElementById("cmpTitle"); if(t) t.innerHTML="";
   cmpRenderPickers(null,null);
-  cmpMsg("No timed laps in this session to compare.");
+  cmpMsg(`No timed ${cmpW()}s in this session to compare.`);
   return;
  }
  const A=cmpCurA(); cmp.aN=A.n;
@@ -8539,12 +8685,12 @@ function renderCompare(){
   cmp.A=cmp.B=cmp.dl=null; show(false);
   const t=document.getElementById("cmpTitle"); if(t) t.innerHTML="";
   cmpRenderPickers(A,null);
-  cmpMsg("Drive another lap to compare."+(card.classList.contains("cmp-noother")?"":" Or pick another day or a friend's lap:"));
+  cmpMsg(`Drive another ${cmpW()} to compare.`+(card.classList.contains("cmp-noother")?"":` Or pick another day or a friend's ${cmpW()}:`));
   return;
  }
  const lb=cmpLapsB();
  const B=lb.find(l=>l.n===cmp.bN && (cmp.otherLaps || l!==A))||lb.find(l=>l!==A);
- if(!B){ cmp.A=cmp.B=cmp.dl=null; show(false); cmpRenderPickers(A,null); cmpMsg("Pick two different laps to compare."); return; }
+ if(!B){ cmp.A=cmp.B=cmp.dl=null; show(false); cmpRenderPickers(A,null); cmpMsg(`Pick two different ${cmpW()}s to compare.`); return; }
  cmp.bN=B.n;
  show(true);
  cmpAlign(A,B);
@@ -8817,19 +8963,19 @@ function cmpGroupRows(){
 }
 function cmpLapRows(laps, sess, curN, on, fn){
  const real=cmpReal(laps);
- if(!real.length) return `<div class="cmp-none">No timed laps.</div>`;
+ if(!real.length) return `<div class="cmp-none">No timed ${cmpW()}s.</div>`;
  return real.map(l=>{
   const no=sessLapNo(sess, laps, l.n), tag=cmpTag(l,laps,sess), sel=on && l.n===curN;
   return `<button class="cmp-row${sel?" on":""}" data-n="${l.n}" onclick="${fn}(${l.n})">`
-   +`<span class="cmp-row-n">Lap ${esc(no)}</span><span class="cmp-row-t">${fmtT(l.time)}</span>${tag?cmpTagHtml(tag):'<span class="cmp-tag cmp-tag-none"></span>'}`
+   +`<span class="cmp-row-n">${cmpCap(cmpW())} ${esc(no)}</span><span class="cmp-row-t">${fmtT(l.time)}</span>${tag?cmpTagHtml(tag):'<span class="cmp-tag cmp-tag-none"></span>'}`
    +`<span class="cmp-row-on">${sel?"✓":""}</span></button>`;
  }).join("");
 }
 function cmpSessRow(s, label){
- const b=sessionBest(s), n=sessionLapCount(s), on=cmp.srcId===s.id;
+ const b=sessionBest(s), n=sessionLapCount(s), on=cmp.srcId===s.id, w=s.mode==="stage"?"run":"lap";
  return `<button class="cmp-row cmp-srow${on?" on":""}" data-sid="${esc(s.id)}" onclick="cmpPickSession('${esc(s.id)}')">`
   +`<span class="cmp-row-n">${esc(label)}</span><span class="cmp-row-t">${b!=null?"best "+fmtT(b):"--"}</span>`
-  +`<span class="cmp-row-x">${n} lap${n===1?"":"s"}</span><span class="cmp-row-on">${on?"✓":"›"}</span></button>`;
+  +`<span class="cmp-row-x">${n} ${w}${n===1?"":"s"}</span><span class="cmp-row-on">${on?"✓":"›"}</span></button>`;
 }
 function cmpOpenPicker(side){
  const sb=document.getElementById("sheetbtns"), st=document.getElementById("sheettrack"); if(!sb||!st) return;
@@ -8837,7 +8983,7 @@ function cmpOpenPicker(side){
  const nm=cmpNames(A, cmp.B||A);
  let h="";
  if(side==="A"){
-  st.textContent=nm.people?`${cmpCap(cmpPoss(nm.a))} lap`:(nm.oA?`${cmpPoss(nm.oA)} lap`:"Your lap");
+  st.textContent=nm.people?`${cmpCap(cmpPoss(nm.a))} ${cmpW()}`:(nm.oA?`${cmpPoss(nm.oA)} ${cmpW()}`:`Your ${cmpW()}`);
   h=`<div class="cmp-sec">${esc(s?sessLabel(s):"This recording")}</div>`+cmpLapRows(anaLaps, s, cmp.aN, true, "cmpPickA");
  }else{
   st.textContent="Compare with";
@@ -8857,7 +9003,7 @@ function cmpOpenPicker(side){
   if(rest.length) h+=`<details class="cmp-more"><summary>Other tracks (${rest.length})</summary>`
    +rest.map(x=>cmpSessRow(x, sessLabel(x))).join("")+`</details>`;
  }
- sb.innerHTML=`<div class="cmp-sheet">${h}</div><button class="b sheetback" onclick="hideSheet()">CLOSE</button>`;
+ sb.innerHTML=`<div class="cmp-sheet">${h}</div>`;   // the sheet's own sticky CLOSE closes it (review4 F22)
  sheetUp();
 }
 function cmpPickA(n){ cmp.aN=+n; if(!cmp.otherLaps && cmp.bN===+n) fillCmpB(); hideSheet(); renderCompare(); }
@@ -9153,7 +9299,7 @@ function openLinkSheet(){
                          : "Connected. The logger is waiting for a GPS fix.")
   : settings.lastLogger && lastConMsg===AUTO_HINT ? "The logger keeps recording on its own. This phone's Chrome can't reconnect by itself — tap TRY AGAIN NOW and pick your logger; it catches up on anything it missed."
   : settings.lastLogger ? "The logger keeps recording on its own. This phone keeps retrying quietly and catches up on anything it missed — you don't need to do anything."
-  : "Not connected yet. Tap CONNECT once and pick your logger; after that it reconnects by itself.";
+  : "Not connected yet. Pick your logger once; after that it reconnects by itself.";
  const fixes = demo||pg.watch!=null ? []
   : connected ? (st.f>=3 ? [] : ["The GPS antenna needs open sky — on the roof, not under a metal bonnet.",
      "A cold start takes 30–60 s; after that a fix is a few seconds."])
@@ -9161,7 +9307,7 @@ function openLinkSheet(){
      "Bring the phone within about 10 m of the car.",
      "Bluetooth on? Chrome needs the Nearby devices / Location permission.",
      "Still nothing after a minute: tap TRY AGAIN NOW, or FORGET and pick it again."]
-  : ["Turn on Bluetooth and the logger.", "Tap CONNECT TO LOGGER and choose RaceLogger-… from the list."];
+  : ["Turn on Bluetooth and the logger, then choose RaceLogger-… from the list."];   // review4 F06: the button is right above — no "tap CONNECT" step
  const kv=[];
  if(name) kv.push(["Logger", esc(name)+(st.fw&&connected?` <span class="muted">firmware v${st.fw}</span>`:"")]);
  if(connected){
@@ -9171,7 +9317,7 @@ function openLinkSheet(){
  if(name || drops.length) kv.push(["Drops today", drops.length?`${drops.length} · last at ${hhmm(drops[drops.length-1].at)}`:"none"]);
  if(connected||demo||pg.watch!=null){
   // the rate in plain words — the raw "/s" figure lives in Details (a burst read "777.7/s")
-  const hz=st.gr!=null?+st.gr:fixTimes.length/3;
+  const hz=perfGpsRate()||0;   // logger-clock rate (11-status)
   const feel=hz>=5?"smooth":hz>=1?"steady":"patchy";
   kv.push(["GPS", st.f>=3?`<b>${st.s}</b> satellites${st.ha!=null?` · ±${(+st.ha).toFixed(0)} m`:""} · ${feel}`
    :st.st>0?`no fix yet · hearing <b>${st.st}</b> satellite${st.st===1?"":"s"}${st.cn?` (best ${st.cn} dB)`:""} — needs open sky`:`no fix yet (${st.s??0} satellites)`]);
@@ -9188,6 +9334,7 @@ function openLinkSheet(){
  document.getElementById("sheetbtns").innerHTML=`
   <div class="cc-state ${s.cls}"><span class="dot"></span>${esc(s.word)}</div>
   <div style="margin-bottom:10px">${esc(explain)}</div>
+  ${demo?`<button class="b" onclick="hideSheet();stopDemo();updateConnectUI();updateLinkPill()">STOP DEMO</button>`:""}
   ${failing&&settings.lastLogger?`<button class="b big primary cc-go" onclick="ccTryNow()">TRY AGAIN NOW</button>`:""}
   ${failing&&!settings.lastLogger?`<button class="b big primary cc-go" onclick="hideSheet();connect()">CONNECT TO LOGGER</button>`:""}
   ${demo||pg.watch!=null?`<button class="b big cc-go" onclick="hideSheet();connect()">CONNECT TO LOGGER</button>`:""}
@@ -9217,7 +9364,6 @@ function openLinkSheet(){
   <div class="sh-note">keeps live lap times and run cards coming while the phone screen is off (you'll see a media notification)</div>
   ${failing&&settings.lastLogger?`<button class="b" onclick="hideSheet();connect()">PICK ANOTHER LOGGER</button>`:""}
   ${name?`<button class="b" onclick="forgetLogger(false)">FORGET THIS LOGGER</button>`:""}
-  ${demo?`<button class="b" onclick="hideSheet();stopDemo();updateConnectUI();updateLinkPill()">STOP DEMO</button>`:""}
   ${connected?"":ccOtherWays(failing&&!!settings.lastLogger)}
   <button class="foldhdr" onclick="ccDiagOpen=!ccDiagOpen;openLinkSheet()">${ccDiagOpen?"▾":"▸"} Details &amp; connection log</button>
    ${ccDiagOpen?`${diag?`<div class="diag">${esc(diag)}</div>`:""}
@@ -9985,7 +10131,7 @@ function renderTodayList(){
    const isB=a.time===best;
    return `<div class="trow"><span class="n">${word} ${a.n}${a.src==="live"?' <span class="muted">provisional</span>':""}</span>
    <span class="tt">${fmt(a.time)}</span>
-   <span class="field ${isB?"pb":"neutral"}">${isB?"BEST":fmtDelta(a.time-best)}</span></div>`; }).join("");
+   <span class="field ${isB?"pb":"slower"}">${isB?"BEST":fmtDelta(a.time-best)}</span></div>`; }).join("");   // one delta colour code with the result card (r4a F04): amber = slower than best
  el.style.display="block";
  // the count lives here; today's best is the BEST chip below (and the result card's footer)
  el.innerHTML=`<div class="l">Today · ${at.length} ${wl}</div>${tlHtml}${rows}
@@ -10114,7 +10260,7 @@ function renderDayResult(el){
   const isPb=!!((s.debrief&&s.debrief.newPb) || (vpb!=null&&Math.abs(vpb-best)<0.0015));
   // each fact once: count in the header, best in the body, the standing PB only when today wasn't it
   // one row: today's best · PB/BEST · REVIEW (the standing PB only when today wasn't it)
-  html=`<div class="rc rc-row rc-day"><div class="rc-main"><div class="rc-k">Today · ${at.length} ${W}${at.length===1?"":"s"}</div>
+  html=`<div class="rc rc-row rc-day"><div class="rc-main"><div class="rc-k">${at.length} ${W}${at.length===1?"":"s"} today</div>
    <div class="rc-t">${fmt(best)}</div></div>
    <div class="field ${isPb?"pb":"neutral"}">${isPb?"PB":"BEST"}<small>${isPb?"this layout":vpb!=null?"PB "+fmt(vpb):"today"}</small></div>
    <button class="minib rc-rev" onclick="openSessionView('${esc(s.id)}')">REVIEW</button></div>`;
@@ -10339,7 +10485,7 @@ function startDemoDay(kind, opt){
   onStatus({f:fx?3:0,s:fx?17:0,st:hl?(fx?22:3):undefined,cn:hl?(fx?44:27):undefined,fb:D.fb,v:D.v,r:D.rec?1:0,sd:1,im:1,g:D.gate?1:0,a:L.active?1:0,
    c:L.active?(ms-L.start)/1000:0,b,n:L.times.length,l:L.times.slice(-8),
    fn:"LOG0042.BIN",rw:Math.round(D.t*60),la,lo,hd:p.hd,ay:rec.ay,ha:1.5,
-   gla:D.gate?D.gate[0]:0,glo:D.gate?D.gate[1]:0,ms, fw:D.fw>=2?D.fw:undefined, md:D.fin?1:0,
+   gla:D.gate?D.gate[0]:0,glo:D.gate?D.gate[1]:0,ms, fw:D.fw>=2?D.fw:undefined, gr:D.fw>=3?25:undefined, md:D.fin?1:0,
    lx:0, fk:D.fw>=2?Math.round(Math.max(0,1950-(D.t*1.45))):undefined});
  };
  D.sleep=(secs)=>{ D.asleepUntil=D.t+secs; D.woke=true; };
@@ -11123,16 +11269,19 @@ function openLayoutPicker(){
  const ls=v?layoutsAt(v.id):db.tracks.filter(t=>!isShareCopy(t));
  ls.sort((a,b)=>layoutLastUsed(b)-layoutLastUsed(a));
  const row=t=>{
-  const mem=(db.venues||{})[t.id]||{}, len=t.refLen||mem.lapLen, used=layoutLastUsed(t);
-  const sel=t.id===db.active;
+  const mem=(db.venues||{})[t.id]||{}, used=layoutLastUsed(t);
+  const sel=t.id===db.active, lbl=layoutLabel(t)||t.name;
+  // the same shape word + rounded length as the MAP drawer — and none when the name says it (review4 F12)
+  const f=[layoutNameSaysShape(t, lbl)?"":layoutShapeFacts(t), mem.pb?"PB "+fmt(mem.pb.time):"", used?"used "+fmtDay(used):"not used yet"].filter(Boolean);
   return `<button class="b" style="min-height:76px;text-align:left;display:block;width:100%;${sel?"border-width:4px":""}" onclick="pickLayout(${t.id})">
-   <div style="font-weight:800;font-size:1.1em">${sel?"▸ ":""}${esc(layoutLabel(t)||t.name)}</div>
-   <div style="font-size:.9em">${t.mode==="stage"?"Point-to-point":"Circuit"}${len?` · ${Math.round(mOrFt(len))} ${ftOrMLabel()}`:""}${mem.pb?` · PB ${fmt(mem.pb.time)}`:""}${used?` · used ${fmtDay(used)}`:" · not used yet"}</div></button>`;
+   <div style="font-weight:800;font-size:1.1em">${sel?"▸ ":""}${esc(lbl)}</div>
+   <div style="font-size:.9em">${esc(f.join(" · "))}</div></button>`;
  };
  document.getElementById("sheettrack").textContent=v?"Choose layout at "+venueName(v):"Choose layout";
+ // choosing an existing layout is the common action: NEW is an outline button at the bottom;
+ // RENAME lives on the layout's card in the MAP drawer
  document.getElementById("sheetbtns").innerHTML=(ls.length?ls.map(row).join(""):`<div class="muted" style="margin-bottom:8px">No layouts saved here yet.</div>`)
-  +(cur&&ls.includes(cur)?`<button class="b" style="min-height:76px" onclick="renameLayoutPrompt(${cur.id})">RENAME “${esc(layoutLabel(cur)||cur.name)}”</button>`:"")
-  +`<button class="b" style="min-height:76px;background:var(--accent);color:var(--accent-ink)" onclick="nvStart()">+ NEW LAYOUT HERE</button>`;
+  +`<button class="b" style="min-height:76px;margin-top:8px" onclick="nvStart()">+ NEW LAYOUT HERE</button>`;
  sheetUp();
 }
 function pickLayout(id){
@@ -11240,13 +11389,28 @@ function layoutShapeLen(t){
  const pts=(t.outline||[]).map(llPt).filter(Boolean); if(pts.length<5) return 0;
  return polyLen(lineXY(pts,pts[0]));
 }
+// THE one way a layout's length is written (review4 F09): the auto name, the MAP drawer's
+// facts, the layout picker and DRIVE's layout card all say "760 m" — never 760 in the name
+// and 759 beside it. Rounded to 10 m / 10 ft, 0.1 km / 0.1 mi; "" when unknown.
+function layoutLenText(L){
+ if(!(L>=20)) return "";
+ if(settings.imperial){ const mi=L/1609.344; return mi>=0.2?mi.toFixed(1)+" mi":Math.round(L*3.28084/10)*10+" ft"; }
+ return L>=1000?(L/1000).toFixed(1)+" km":Math.round(L/10)*10+" m";
+}
+// does the layout's (auto) name already carry its shape + length ("760 m loop")?
+function layoutNameSaysShape(t, label){
+ const L=String(label||(t&&t.name)||"").toLowerCase();
+ return /\d\s*(m|ft|km|mi)\s+(loop|course)\b/.test(L) || / · (loop|course)$/.test(L);
+}
+// "Loop · 760 m" / "Point-to-point · 270 m" — the shape word + the one rounded length
+function layoutShapeFacts(t){
+ const len=layoutLenText(layoutShapeLen(t));
+ return (t.mode==="stage"?"Point-to-point":"Loop")+(len?" · "+len:"");
+}
 function layoutShapeWord(t){
  const L=layoutShapeLen(t), kind=t.mode==="stage"?"course":"loop";
  if(!(L>=20)) return t.mode==="stage"?"Course":"Loop";
- let d;
- if(settings.imperial){ const mi=L/1609.344; d=mi>=0.2?mi.toFixed(1)+" mi":Math.round(L*3.28084/10)*10+" ft"; }
- else d=L>=1000?(L/1000).toFixed(1)+" km":Math.round(L/10)*10+" m";
- return d+" "+kind;
+ return layoutLenText(L)+" "+kind;
 }
 // the venue part of an auto name: the town, else what the venue's other layouts call it
 function autoVenuePart(t){
@@ -11965,13 +12129,52 @@ function groupSharedBanner(){
  const s=anaSessionId?db.sessions.find(x=>x.id===anaSessionId):null;
  if(!s || !s.imported){ if(b) b.remove(); return; }
  if(!b){ b=document.createElement("div"); b.id="svSharedBanner"; b.className="sv-shared"; map.parentElement.insertBefore(b,map); }
- const who=s.driver||"Someone else";
- b.innerHTML=`<b>${esc(who)}'s session</b> — you're viewing ${esc(who)}'s laps, not yours. Every time and tip below is about ${esc(who)}'s driving.`;
+ // review4 F29: whose session it is is said ONCE — the title ("Josh's session") + the FROM JOSH
+ // pip. The banner paragraph that said it a third time is gone.
+ b.remove();
 }
 if(typeof openSessionView==="function"){
  const _groupOsv=openSessionView;
  openSessionView=function(){ const r=_groupOsv.apply(this,arguments); try{ groupSharedBanner(); }catch(_){} return r; };
 }
+
+// ---------- course names / "the group moved" (review4 F25/F27) ----------
+// a group course's SHORT name: this phone's own layout name for those lines ("760 m loop",
+// "Afternoon course") — the venue is already on the strip chip — else the group's name
+// without its "Venue · " part. ONE rule for the course list and the board switcher.
+function groupShortName(c){
+ if(!c) return "";
+ const id=groupCourseMap()[c.key], t=id!=null?db.tracks.find(x=>x.id===id):null;
+ let n="";
+ try{ if(t) n=(typeof layoutLabel==="function"&&layoutLabel(t))||t.name; }catch(_){ n=t&&t.name; }
+ if(!n){ const raw=String(c.name||""), i=raw.indexOf(" · "); n=i>0?raw.slice(i+3):raw; }
+ return n||"Course";
+}
+// is this phone's current layout already one of the group's courses? (then SET COURSE has
+// nothing to do — it would only re-send the same course)
+function groupTrackIsCourse(t){
+ t=t||tr(); const v=groupView(); if(!t || !v) return false;
+ const cs=(v.courses&&v.courses.length)?v.courses:(v.courseKey?[{key:v.courseKey}]:[]);
+ const keys=new Set([groupKeyOfTrack(t.id), groupGeomKey(t)].filter(Boolean));
+ return cs.some(c=>keys.has(c.key)) || (settings.groupCourseTrackId===t.id && !!v.course);
+}
+// A member still on an older course after the organiser moved the group to a new one — or a
+// new course waiting for END. For DRIVE (31-drive-status renders it) and the GROUP tab:
+// {text, action, onclick} (action/onclick null when nothing can be done right now) or null.
+function groupCourseNotice(){
+ const g=groupState(), v=groupView(); if(!g || !v || !v.courseKey) return null;
+ const cs=v.courses||[], cur=cs.find(c=>c.key===v.courseKey)||{key:v.courseKey, name:(v.course&&v.course.track)||""};
+ const name=groupShortName(cur);
+ if(grpUi.coursePending && activeSession()) return {text:`The group moved to ${name} — it loads when you END`, action:null, onclick:null};
+ const t=tr(); if(!t) return null;
+ const mine=groupKeyOfTrack(t.id);
+ if(!mine || mine===v.courseKey) return null;            // on the current course, or not on a group course at all
+ if(activeSession()) return {text:`The group moved to ${name} — switch after END`, action:null, onclick:null};
+ return {text:`The group moved to ${name}`, action:"SWITCH", onclick:`groupPickCourse('${String(v.courseKey).replace(/[^A-Za-z0-9_.:-]/g,"")}')`};
+}
+// a gap as the board SHOWS it: the difference of the two times rounded to hundredths, so
+// 0:38.21 + 1.23 always reads 0:39.44 — never 0:39.45 from the unrounded gap (review4 F26)
+function groupShownGap(a, b){ return (a==null||b==null)?null:(lapCs(a)-lapCs(b))/100; }
 
 // ---------- the GROUP tab ----------
 function groupTabVisible(){
@@ -12030,22 +12233,23 @@ function renderGroupTab(el, noFetch){
  // one row per driver: rank · name/car · best · gap to the car ahead · gap to P1 · runs.
  // The gap columns are labelled once (header); P1 reads LEADER across both, and
  // when the car ahead IS P1 the one gap spans both columns instead of repeating.
- const gapCells=r=>{
+ const gapCells=(r,i)=>{
   if(r.rank===1) return `<span class="grp-gap grp-span grp-lead">LEADER</span>`;
-  const ga=r.gapAhead, g1=r.gapFirst;
+  // gaps from the times as shown (hundredths), not the unrounded server gaps (review4 F26)
+  const ga=i>0?groupShownGap(r.best, board[i-1].best):r.gapAhead, g1=board.length?groupShownGap(r.best, board[0].best):r.gapFirst;
   if(ga!=null && g1!=null && Math.abs(ga-g1)<0.005) return `<span class="grp-gap grp-span">${esc(groupGap(g1))}</span>`;
   return `<span class="grp-gap">${esc(groupGap(ga))||"—"}</span><span class="grp-gap">${esc(groupGap(g1))||"—"}</span>`;
  };
  const rowHtml=(r,i)=>`<button class="grp-row${i===myI?" grp-me":""}${r.rank===1?" grp-p1":""}" data-driver="${esc(r.driver)}" onclick="groupCompare(${i})">
    <span class="grp-rk">P${+r.rank}</span>
    <span class="grp-main">
+    <span class="grp-cols"><span class="grp-bt">${esc(fmt(r.best))}</span>${gapCells(r,i)}<span class="grp-rn">${+r.runs||0}</span></span>
     <span class="grp-l1"><b class="grp-nm">${esc(r.driver)}</b>${r.car?`<span class="grp-car">${esc(r.car)}</span>`:""}
      <span class="grp-go">${i===myI?"YOU":(r.sid?"COMPARE ▸":"no lap to compare")}</span></span>
-    <span class="grp-cols"><span class="grp-bt">${esc(fmt(r.best))}</span>${gapCells(r)}<span class="grp-rn">${+r.runs||0}</span></span>
    </span>
   </button>`;
  const colHead=`<div class="grp-colhd" aria-hidden="true"><span class="grp-rk"></span><span class="grp-cols">
-   <span>BEST</span><span>TO CAR AHEAD</span><span>TO P1</span><span class="grp-rn">RUNS</span></span></div>`;
+   <span>BEST</span><span class="grp-gh">TO CAR AHEAD</span><span class="grp-gh">TO P1</span><span class="grp-rn">RUNS</span></span></div>`;
  const ct=groupCourseTrack(), selected=ct && db.active===ct.id;
  // ONE name for the course: this phone's own label for those lines (what the
  // strip chip shows), else the name the group's creator gave it
@@ -12054,40 +12258,54 @@ function renderGroupTab(el, noFetch){
  const cs=(v&&v.courses)||[], pk=groupPickedKey();
  const curC=cs.find(c=>c.current)||null, pc=cs.find(c=>c.key===pk)||curC;
  const cMode=(pc&&pc.mode)||(v&&v.course&&v.course.mode);
- const picker=cs.length>1?`<div class="grp-l">THE GROUP'S COURSES (${cs.length}) — TAP ONE TO TIME ON IT</div><div id="grpCourses">`
+ // the course card says the course name ONCE (review4 F25): one course = its name + status;
+ // several = the list IS the card (short names, NOW = the group's current one), no title block
+ const notice=groupCourseNotice();
+ const offCur=!!(cs.length>1 && selected && pc && !pc.current);
+ const noticeHtml=notice?`<div class="grp-notice" id="grpNotice"><span>${offCur?`<span class="grp-mode">NOT THE CURRENT COURSE</span>`:""}${esc(notice.text)}</span>${notice.action?`<button class="grp-mini" onclick="${notice.onclick}">${esc(notice.action)}</button>`:""}</div>`:"";
+ const status=selected?"✓ Timing on the group's lines."
+   :(grpUi.coursePending?"Loads when you END the current session."
+   :`<button class="grp-big grp-alt" onclick="groupUseCourse()">USE THE GROUP COURSE</button>`);
+ const picker=cs.length>1?`<div class="grp-l">TAP A COURSE TO TIME ON IT · NOW = THE GROUP'S CURRENT ONE</div><div id="grpCourses">`
    +cs.slice().reverse().map(c=>{ const on=!!(selected && c.key===pk);
     return `<button class="grp-crow${on?" on":""}" data-key="${esc(c.key)}" onclick="groupPickCourse('${esc(c.key)}')">
-     <span class="grp-cn">${esc(on&&ct?cName:(c.name||"Course"))}</span>
-     <span class="grp-cm">${groupModeWord(c.mode)}${c.current?" · CURRENT":""}</span>
+     <span class="grp-cn">${esc(groupShortName(c))}</span>
+     <span class="grp-cm">${groupModeWord(c.mode)}${c.current?` <span class="grp-now">NOW</span>`:""}</span>
      <span class="grp-go">${on?"✓ TIMING ON IT":"TIME ON THIS ▸"}</span></button>`; }).join("")+`</div>`:"";
  const course=v&&v.course
-  ? `<div class="grp-cname" id="grpCourseName">${esc(cName)}</div>
-     <div class="grp-mode">${groupModeWord(cMode)}${cs.length>1&&pc?(pc.current?" · CURRENT COURSE":" · NOT THE CURRENT COURSE"):""}</div>
-     <div class="grp-p">${selected?"✓ Selected on this phone — you're timing on the group's lines."
-       :(grpUi.coursePending?"Loads when you END the current session."
-       :`<button class="grp-big grp-alt" onclick="groupUseCourse()">USE THE GROUP COURSE</button>`)}</div>
-     ${picker}`
+  ? (cs.length>1
+    ? `${offCur&&!notice?`<div class="grp-mode" id="grpCourseState">NOT THE CURRENT COURSE</div>`:""}${noticeHtml}${picker}${selected?"":`<div class="grp-p">${status}</div>`}`
+    : `<div class="grp-cname" id="grpCourseName">${esc(cName)}</div>
+     <div class="grp-mode">${groupModeWord(cMode)}</div>${noticeHtml}
+     <div class="grp-p">${status}</div>`)
   : `<div class="grp-p">No course set yet${g.adminToken?"":" — the group's creator sets it"}. Times post to the layout each driver is on.</div>`;
- // the board shows the current course; a switcher opens the others (each its own board)
- const bKey=(v&&v.layout)||null, bC=cs.find(c=>c.key===bKey)||null;
- const boardSw=cs.length>1?`<div class="grp-bname" id="grpBoardName">${esc(bC?(bC.name||"Course"):"Another layout")}${bC&&bC.current?" · current course":""}</div>
-   <div class="grp-sw" id="grpBoardSw">${cs.slice().reverse().map(c=>`<button class="grp-swb${c.key===bKey?" on":""}" data-key="${esc(c.key)}" onclick="groupBoardShow('${esc(c.key)}')">${esc(c.name||"Course")}${c.current?" ★":""}</button>`).join("")}</div>`:"";
+ // admin: SET / ADD only when this phone's layout isn't already one of the group's courses — and
+ // then an outline button naming the layout (it's a deliberate act, confirmed in groupSetCourse)
+ const myT=tr(), hasLines=!!(myT && (myT.gates||[]).some(x=>x.role==="startfinish"||x.role==="start"));
+ const setBtn=g.adminToken && hasLines && !groupTrackIsCourse(myT)
+  ? `<button class="grp-big${v&&v.course?" grp-alt":""}" id="grpSetCourse" onclick="groupSetCourse()">${v&&v.course
+      ?`+ ADD “${esc(groupCourseLabel(myT)||myT.name)}” AS A COURSE`:`SET “${esc(groupCourseLabel(myT)||myT.name)}” AS THE COURSE`}</button>`:"";
+ // the board: with several courses a switcher (short names, NOW) — the selected button names
+ // the board, no title repeating it (review4 F27)
+ const bKey=(v&&v.layout)||null;
+ const boardSw=cs.length>1?`<div class="grp-sw" id="grpBoardSw" aria-label="whose board">${cs.slice().reverse().map(c=>`<button class="grp-swb${c.key===bKey?" on":""}" data-key="${esc(c.key)}" aria-pressed="${c.key===bKey}" onclick="groupBoardShow('${esc(c.key)}')">${esc(groupShortName(c))}${c.current?` <span class="grp-now">NOW</span>`:""}</button>`).join("")}</div>`:"";
  const live=groupLiveSummary();
  const syncedAt=grpLastSync||((groupCache()||{}).at);
  // own result as ONE summary line (the own row itself stays in the list, highlighted)
  let pin="";
- if(myI>=0){
+ // review4 F26: the summary repeated the own row right below it — only when that row is
+ // below the first screenful of the board (P5 and down) does it earn the line
+ if(myI>=4){
   const mr=board[myI], pos=live&&live.pos?live.pos:mr.rank, of=live&&live.of?live.of:board.length;
   const gl=live&&live.pos?live.gapLeader:mr.gapFirst;
   pin=`<div class="grp-pin" id="grpPin">YOU · P${+pos} of ${+of} · ${esc(fmt(mr.best))}${pos===1?" · leading":(gl!=null?` · ${esc(groupGap(gl))} to P1`:"")}</div>`;
- } else pin=`<div class="grp-p grp-small">No time from you yet — it posts itself after your first lap.</div>`;
+ } else if(myI<0 && board.length) pin=`<div class="grp-p grp-small">No time from you yet — it posts itself after your first lap.</div>`;
  const tgl=(on,label,click)=>`<button class="b tg grp-tgl ${on?"on":""}" onclick="${click}"><span>${label}</span><span class="st">${on?"ON":"OFF"}</span></button>`;
  el.innerHTML=`<div class="grp" id="grpIn">
   <div class="grp-h">${esc(g.name)} <button class="grp-codechip" onclick="grpUi.screen='invite';groupRender()">${esc(g.code)} ▸ INVITE</button></div>
   ${msg}
   <div class="grp-card"><div class="grp-tab">COURSE</div>${course}
-   ${g.adminToken?`<button class="grp-big" id="grpSetCourse" onclick="groupSetCourse()">SET COURSE FROM MY CURRENT TRACK</button>
-     <div class="grp-small">Current track: ${esc(groupCourseLabel(tr())||tr().name)}</div>`:""}
+   ${setBtn}
   </div>
   <div class="grp-card"><div class="grp-tab">BOARD</div>
    ${boardSw}
@@ -12096,11 +12314,11 @@ function renderGroupTab(el, noFetch){
    ${pin}
    ${board.length?colHead:""}
    <div id="grpBoard">${board.length?board.map((r,i)=>rowHtml(r,i)).join("")
-     :`<div class="grp-p">No times yet — the first lap anyone drives shows up here.</div>`}</div>
-   <div class="grp-small">Each driver's best time, as their own phone measured it. Tap a driver to compare their best lap with yours.</div>
+     :`<div class="grp-p">No times yet — laps post themselves.</div>`}</div>
+   ${board.length?`<div class="grp-small">Tap a driver to compare their best lap with yours.</div>`:""}
   </div>
   <div class="grp-card"><div class="grp-tab">MEMBERS</div>
-   <div class="grp-mem" id="grpMembers">${((v&&v.members)||[]).map(m=>`<span>${esc(m.driver)}${m.car?" · "+esc(m.car):""}${m.admin?" ★":""}</span>`).join("")||"—"}</div>
+   <div class="grp-mem" id="grpMembers">${((v&&v.members)||[]).map(m=>`<span>${esc(m.driver)}${m.car?" · "+esc(m.car):""}${m.admin?" · organiser":""}</span>`).join("")||"—"}</div>
    ${tgl(groupAutoPost(),"Post my best time automatically","settings.groupAutoSubmit=!groupAutoPost();saveSettings();groupRender()")}
    ${tgl(groupShareLaps(),"Share my lap at END so others can compare","settings.groupShareLaps=!groupShareLaps();saveSettings();groupRender()")}
    ${meLine}
@@ -12196,7 +12414,14 @@ function groupStyles(){
  .grp-bname{font-size:20px;font-weight:800;margin:2px 0 6px}
  .grp-sw{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
  .grp-swb{min-height:48px;padding:0 12px;border:2px solid var(--ink,#000);border-radius:0;background:var(--card,#fff);color:var(--fg,#000);font-weight:800;font-size:16px;cursor:pointer}
- .grp-swb.on{background:var(--ink,#000);color:var(--card,#fff)}`;
+ .grp-swb.on{background:var(--ink,#000);color:var(--card,#fff)}
+ .grp-now{display:inline-block;font-size:14px;font-weight:800;letter-spacing:.06em;padding:1px 6px;border:2px solid currentColor;margin-left:4px}
+ .grp-notice{display:flex;align-items:center;gap:10px;margin:8px 0;padding:8px 10px;border-left:8px solid var(--slower);font-weight:800;font-size:16px}
+ .grp-notice>span{flex:1}
+ .grp-notice .grp-mode{display:block;margin:0 0 2px}
+ .grp-cols .grp-gh,.grp-cols .grp-gap{text-align:right}
+ .grp-cols .grp-gap.grp-span{text-align:center}
+ .grp-l1{margin-top:2px}`;
  document.head.appendChild(s);
 }
 // Workstream A's shell provides #tab-group/#groupRoot + a GROUP nav button and
@@ -12304,6 +12529,25 @@ function dataStorage(){
  return _dataStorC={at:Date.now(), used, quota, est, ls, lsPct:Math.min(100,Math.round(100*ls/DATA_LS_QUOTA)),
   pct:Math.min(100,Math.round(100*used/quota))};
 }
+// ONE storage total (review4 F16): what this app's sessions hold on the phone — the SUM of the
+// per-session sizes the Data & storage rows show (live trail + full recording + raw .BIN), so
+// the headline always agrees with the rows. It is measured against the budget those copies
+// live in: the browser's real quota (IndexedDB) where it gives one, else localStorage's ~5 MB.
+// (The browser's own usage figure counted other things and disagreed with every row.)
+function dataPhoneTotal(S){
+ S=S||dataStorage();
+ let used=0;
+ for(const s of db.sessions){ const z=dataSizes(s); used+=z.trail+z.hires+z.bin; }
+ const quota=S.est?S.quota:DATA_LS_QUOTA;
+ return {used, quota, est:S.est, pct:Math.min(100,Math.round(100*used/quota))};
+}
+// Settings: the one-line summary; the detail is the DATA & STORAGE sheet
+function dataSummaryHtml(){
+ if(!_dataReady) return "";
+ const T=dataPhoneTotal();
+ return `<div class="r4-dsum"><span>Sessions on this phone: <b>${dataKB(T.used)}</b> · room for ${dataRoomTxt(dataRoomDays())}</span>
+  <button class="minib" onclick="openDataSheet()">MANAGE</button></div>`;
+}
 var dataKB=b=>b>=1048576?(b/1048576).toFixed(1)+" MB":Math.max(0,Math.round(b/1024))+" KB";
 
 // ---- THE model ----
@@ -12365,10 +12609,14 @@ function dataEraseCheck(){
 }
 
 // ---- pips ----
-function dataPips(s, big){
+// still=true: the list card's copy — the whole card is the tap target (opens the session, where
+// the 48 px pips open "where is this data?"), so no small nested target inside it (review4 F13)
+function dataPips(s, big, still){
  if(!_dataReady) return "";
  const L=dataLocation(s), id=esc(s.id);
- const pip=(cls,word,title)=>`<span class="dpip ${cls}" title="${esc(title)}">${word}</span>`;
+ // the list card's short words keep the three pips on one row: LOGGER ✓ · PHONE ALL · NOT SHARED
+ const SHORT={"ON LOGGER":"LOGGER ✓","NOT ON LOGGER":"LOGGER ✕","PHONE: ALL":"PHONE ALL","PHONE: PART":"PHONE PART","PHONE: NONE":"PHONE NONE"};
+ const pip=(cls,word,title)=>`<span class="dpip ${cls}" title="${esc(title)}">${still&&SHORT[word]?SHORT[word]:word}</span>`;
  // someone else's session: no logger pip (it never was on yours) and the share pip says
  // whose it is — it used to read NOT SHARED (review3 P3)
  const who=s.driver?esc(String(s.driver).toUpperCase().slice(0,14)):"A FRIEND";
@@ -12383,6 +12631,7 @@ function dataPips(s, big){
   : L.shared==="group" ? pip("ok","SHARED","shared with your group")
   : L.shared==="link" ? pip("ok","SHARED","a share link exists")
   : pip("dim","NOT SHARED","not shared");
+ if(still) return `<div class="dpips">${lg}${ph}${sh}</div>`;
  return `<div class="dpips${big?" big":""}" role="button" onclick="event.stopPropagation();dataWhere('${id}')">${lg}${ph}${sh}</div>`;
 }
 // ONE ⓘ line replaces the vintage badge / "~10 Hz trail" prose
@@ -12390,10 +12639,10 @@ function dataInfoLine(s){
  const L=dataLocation(s), v=sessionVintage(s);
  if(s.id===db.activeSessionId) return "ⓘ Recording now — the full recording is copied after the day ends.";
  if(v==="approx") return "ⓘ Recorded with old firmware: the clock was rebuilt from speed × distance, so times are ±1–2%.";
- if(s.imported) return `ⓘ ${s.driver?esc(s.driver)+"'s":"Someone else's"} session, shared with you — `
-  +(L.phone==="full"?"their full recording is here; these are their laps, not yours.":"only what they included is here; these are their laps, not yours.");
- if(L.phone==="full") return "ⓘ The full recording is on this phone — every number here comes from it."
-  +(s.binBytes?" The raw .BIN is kept too.":"");
+ // the title ("Josh's session") and the FROM JOSH pip already say whose it is; PHONE: ALL
+ // already says the full recording is here — no ⓘ line repeating them (review4 F15/F29)
+ if(s.imported) return L.phone==="full"?"":"ⓘ Only what they included is here — lap times are exact, the map may be coarse.";
+ if(L.phone==="full") return "";
  if(L.detail.shed) return "ⓘ This phone dropped its full copy to make room. Lap times are exact; the map is the coarser live trail."
   +(L.logger==="yes"?" The logger still has it — COPY FROM LOGGER.":"");
  if(L.logger==="yes") return "ⓘ Lap times are exact; the map is the coarser live trail. The full recording is still on the logger — COPY FROM LOGGER.";
@@ -12411,7 +12660,7 @@ function dataSvHeader(s){
  const L=dataLocation(s);
  const canCopy=L.phone!=="full" && !s.imported && dataFiles(s).length && s.id!==db.activeSessionId;
  el.innerHTML=dataPips(s,true)
-  +`<div class="dinfo muted" onclick="dataWhere('${esc(s.id)}')">${esc(dataInfoLine(s))}</div>`
+  +(dataInfoLine(s)?`<div class="dinfo muted" onclick="dataWhere('${esc(s.id)}')">${esc(dataInfoLine(s))}</div>`:"")
   +(canCopy && typeof rxChar!=="undefined" && rxChar && !dataCopy
     ?`<button class="b dbbig" style="background:var(--accent);color:var(--accent-ink)" onclick="dataCopyOne('${esc(s.id)}')">COPY FROM LOGGER</button>`:"");
 }
@@ -12488,7 +12737,7 @@ function dataBanner(){
  const warn=room<=3;
  h+=`<div class="dbstore${warn?" warn":""}"><span>${warn
     ?`<b>${room<1?"Phone storage is full":`Room for ~${room} more day${room===1?"":"s"} at full detail`}</b> — after that the oldest full copies are dropped`
-    :`Phone storage: ${dataQuotaTxt(S)} (${S.pct}%)`}</span>
+    :`Phone storage: ${dataQuotaTxt(dataPhoneTotal(S))} (${dataPhoneTotal(S).pct}%)`}</span>
    <button class="dbmanage" onclick="openDataSheet()">MANAGE</button></div>`;
  el.innerHTML=h;
 }
@@ -12544,6 +12793,7 @@ function dataRefresh(){
  const v=document.getElementById("anaView");
  if(v && v.classList.contains("up") && anaSessionId){ const s=db.sessions.find(x=>x.id===anaSessionId); if(s) dataSvHeader(s); }
  const ds=document.getElementById("dataSettings"); if(ds && ds.isConnected) renderDataSettings(ds);
+ const sm=document.getElementById("dataSummary"); if(sm && sm.isConnected) sm.innerHTML=dataSummaryHtml();
 }
 setInterval(()=>{ try{ dataAutoList(); }catch(_){} }, 15000);
 
@@ -12946,7 +13196,7 @@ function openDataSheet(){
 }
 function renderDataSettings(el){
  if(!el || !_dataReady) return;
- const S=dataStorage(), Lg=dataListing(), E=dataEraseCheck();
+ const S=dataStorage(), T=dataPhoneTotal(S), Lg=dataListing(), E=dataEraseCheck();
  const ss=[...db.sessions].sort((a,b)=>b.startedAt-a.startedAt);
  const dropHr=ss.filter(s=>s.id!==db.activeSessionId && s.hasHires && dataLocation(s).logger==="yes");
  const old=Date.now()-DATA_TRAIL_OLD_DAYS*86400000;
@@ -12956,14 +13206,14 @@ function renderDataSettings(el){
  const rows=ss.map(s=>{ const z=dataSizes(s), L=dataLocation(s), d=new Date(s.startedAt);
   const evict=s.id===db.activeSessionId?"in use":L.logger==="yes"&&s.hasHires?"can drop · on logger":s.startedAt<old&&z.trail?"old trail":"";
   const ph=L.phone==="full"?"ALL":L.phone==="trail"?"PART":"NONE";
-  return `<tr><td style="text-align:left">${esc(sessionLayoutName(s))}<br><span class="muted" style="font-size:14px">${fmtDay(s.startedAt)} · ${s.imported?"shared with you":L.logger==="yes"?"on logger":L.logger==="no"?"not on logger":"logger ?"}</span></td>
+  return `<tr data-bytes="${z.trail+z.hires+z.bin}"><td style="text-align:left">${esc(sessionLayoutName(s))}<br><span class="muted" style="font-size:14px">${fmtDay(s.startedAt)} · ${s.imported?"shared with you":L.logger==="yes"?"on logger":L.logger==="no"?"not on logger":"logger ?"}</span></td>
    <td><b>${ph}</b><br><span class="muted" style="font-size:14px">${dataKB(z.trail+z.hires+z.bin)}</span></td>
    <td class="muted" style="font-size:14px">${evict}</td></tr>`; }).join("");
  el.innerHTML=`<div class="l muted" style="margin:12px 0 6px;text-transform:uppercase;letter-spacing:.04em">Data &amp; storage</div>
-  <div>Phone storage: <b>${dataKB(S.used)}</b> of ${S.est?dataGB(S.quota):"~5 MB"} (${S.pct}%)</div>
-  <div class="dbbar"><div style="width:${S.pct}%;background:${S.pct>85?"var(--stop,#A8150F)":S.pct>65?"var(--slower,#F2A900)":"var(--faster,#19C266)"}"></div></div>
+  <div id="dataTotal" data-bytes="${T.used}">Phone storage: <b>${dataKB(T.used)}</b> of ${T.est?dataGB(T.quota):"~5 MB"} (${T.pct}%) — your sessions, added up below</div>
+  <div class="dbbar"><div style="width:${T.pct}%;background:${T.pct>85?"var(--stop,#A8150F)":T.pct>65?"var(--slower,#F2A900)":"var(--faster,#19C266)"}"></div></div>
   <div style="font-size:15px;margin-bottom:6px">Room for about <b>${dataRoomTxt(dataRoomDays(S))}</b> at full detail.</div>
-  ${S.est?`<div class="muted" style="font-size:14px;margin-bottom:6px">Lap history &amp; live trails: ${dataKB(S.ls)} of ~5 MB (${S.lsPct}%). Full-rate copies: ${dataKB(hiStore.bytes())}, kept apart from that.</div>`:""}
+  ${S.est&&S.lsPct>=70?`<div style="font-size:15px;margin-bottom:6px"><b>The lap list is ${S.lsPct}% full</b> — older live trails will be dropped to make room.</div>`:""}
   <div id="dataPersist" style="font-size:15px;margin-bottom:6px">${dataPersistTxt(_dataPersist)}</div>
   <div class="muted" style="font-size:14px;margin-bottom:6px">${S.est?"Only when the phone's storage is nearly full does":"When it's full"} the phone free${S.est?"":"s"} room in this order: the oldest full copies (their card then says PHONE: PART), then the oldest live trails. Lap times and sessions are never dropped — if even they don't fit, the app says so. The logger's own files are never touched.</div>
   ${bins.length?`<div class="muted" style="font-size:14px;margin-bottom:6px">Raw .BIN copies: ${bins.length} · ${dataKB(sum(bins,"bin"))} (kept separately, not in the 5 MB).</div>`:""}
@@ -13373,9 +13623,12 @@ function renderVerdict(s, laps, best, subject){
  const pick=laps.filter(l=>l.rows&&l.rows.length>=10&&!l.pit);
  const head=`<div style="display:flex;align-items:center;gap:8px;margin:10px 0 6px;flex-wrap:wrap">
    <div style="font-size:15px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;background:var(--ink);color:var(--bg);padding:3px 8px">Opportunities</div>
-   <select aria-label="lap to coach" onchange="coachPick(this.value)" style="min-height:48px;background:var(--input);color:var(--fg);border:2px solid var(--ink);border-radius:2px;padding:4px 6px;font-size:16px">
-    ${pick.map(l=>`<option value="${l.n}" ${l===subject?"selected":""}>Lap ${lapNo(ca,l.n)} — ${fmtT(l.time)}${l===best?" · best":(l.out?" · out":"")}</option>`).join("")}
-   </select></div>`;
+   ${(()=>{ // the lap picker is a button + bottom sheet like compare's, not a native <select> (review4 F15)
+     const W=s&&s.mode==="stage"?"Run":"Lap";
+     verdictPickRows=pick.map(l=>({n:l.n, t:`${W} ${lapNo(ca,l.n)}`, time:fmtT(l.time), tag:l===best?"BEST":(l.out?"OUT":""), on:l===subject}));
+     const cur=verdictPickRows.find(r=>r.on)||verdictPickRows[0];
+     return cur?`<button class="cmp-pickb r4-vpick" aria-label="lap to coach" onclick="verdictOpenPicker()"><span>${esc(cur.t)} · ${esc(cur.time)}</span> <span class="cmp-caret">▾</span></button>`:""; })()}
+   </div>`;
  const focus=v&&v.focus?v.focus:null;
  const canFocus=!!(s && !s.imported && v && ca.venueCorners);
  const rows=ops.map((o,i)=>`<div class="vop" role="button" tabindex="0" onclick="coachJump(${o.t.toFixed(2)})"
@@ -13410,6 +13663,15 @@ function renderVerdict(s, laps, best, subject){
    <div class="muted" style="font-size:14px;padding:4px 10px 8px">Each corner runs from its braking zone to the next corner's (its exit counts all the way down the straight), matched by distance along your best lap. "Best in corner" is the quickest any lap of this session went through it.</div></details>`:"";
  el.innerHTML=strip+`<div id="verdictLine" style="font-size:17px;font-weight:600;line-height:1.35;margin-bottom:4px">${sentence}</div>`
   +(ca.corners&&ca.corners.length&&nLaps>=2?head+less+rows+none:"")+table;
+}
+var verdictPickRows=[];
+function verdictOpenPicker(){
+ const sb=document.getElementById("sheetbtns"), st=document.getElementById("sheettrack"); if(!sb||!st) return;
+ st.textContent="Opportunities on";
+ sb.innerHTML=`<div class="cmp-sheet">`+verdictPickRows.map(r=>`<button class="cmp-row${r.on?" on":""}" data-n="${r.n}" onclick="hideSheet();coachPick(${r.n})">`
+  +`<span class="cmp-row-n">${esc(r.t)}</span><span class="cmp-row-t">${esc(r.time)}</span>${r.tag?`<span class="cmp-tag cmp-tag-${r.tag.toLowerCase()}">${r.tag}</span>`:'<span class="cmp-tag cmp-tag-none"></span>'}`
+  +`<span class="cmp-row-on">${r.on?"✓":""}</span></button>`).join("")+`</div>`;
+ sheetUp();
 }
 function verdictFocus(i){
  const o=verdictOps[i], c=verdictCtx; if(!o || !c || !c.s) return;
@@ -13627,12 +13889,12 @@ const ST_QR={text:"https://racelo", mask:0, rows:"18nzz.mx4x.wnrx.wq59.wrx9.mvr5
 // ---- the checks (run in order; later ones use the days built by the first two) ----
 function stChecks(){
  const C=[]; let rx=null, ax=null;
- C.push(["App starts in the sandbox", async X=>{
+ C.push(["App starts in a sealed copy", async X=>{
   stNeed(!X.__rlSandbox.errs.length, X.__rlSandbox.errs[0]||"");
   stNeed(Array.isArray(X.db.sessions) && X.db.sessions.length===0, "sandbox isn't empty");
   return "fresh copy loaded, storage in memory, no network, no Bluetooth";
  }]);
- C.push(["Rallycross day — one lap truth", async X=>{ rx=await stDemoDay(X,"rallycross"); return stOneTruth(X, rx, 3); }]);
+ C.push(["Rallycross day — lap times agree everywhere", async X=>{ rx=await stDemoDay(X,"rallycross"); return stOneTruth(X, rx, 3); }]);
  C.push(["Session view opens", async X=>{
   stNeed(rx, "needs the rallycross day");
   const D=X.document, runs=(D.getElementById("svRuns")||{}).textContent||"";
@@ -13676,7 +13938,7 @@ function stChecks(){
   stNeed(tp===fixes.length, `GPX ${tp} points, ${fixes.length} fixes`);
   return `${body.length} CSV rows, ${vrows.length} VBO rows, ${tp} GPX points`;
  }]);
- C.push(["Autocross day — one lap truth", async X=>{ ax=await stDemoDay(X,"autocross"); const r=await stOneTruth(X, ax, 1); X.closeAnaNow(); return r; }]);
+ C.push(["Autocross day — run times agree everywhere", async X=>{ ax=await stDemoDay(X,"autocross"); const r=await stOneTruth(X, ax, 1); X.closeAnaNow(); return r; }]);
  C.push(["Old-format session imports", async X=>{
   const b=stOldBundle(), want=b.laps;
   const n0=X.db.sessions.length;
@@ -13716,7 +13978,7 @@ function stChecks(){
   stNeed(nm(mf)==="ST FULL", "the full course matched "+nm(mf));
   stNeed(nm(ms)==="ST SHORT", "the short course matched "+nm(ms));
   stNeed(!mr.best, "the full course driven backwards matched "+nm(mr));
-  return "full → ST FULL, short → ST SHORT, reversed → none";
+  return "the full course and the short course each found their own layout; driven backwards, neither";
  }]);
  C.push(["Group board renders", async X=>{
   X.settings.driverName="Self-test";
@@ -13731,12 +13993,12 @@ function stChecks(){
   stNeed(/Ann/.test(rows[0].textContent) && rows[0].textContent.includes(X.fmt(41.234)), "P1 row wrong: "+rows[0].textContent.replace(/\s+/g," ").trim());
   const me=D.querySelector("#grpBoard .grp-row.grp-me");
   stNeed(me && me.dataset.driver==="Self-test", "own row not highlighted");
-  const pin=(D.getElementById("grpPin")||{}).textContent||"";
-  stNeed(/P2 of 3/.test(pin), "pinned summary: "+(pin||"missing"));
+  const gap=((me&&me.querySelector(".grp-gap"))||{}).textContent||"";
+  stNeed(/^\+0\.77$/.test(gap.trim()), "own row's gap: "+(gap.trim()||"missing"));
   X.showTab("live");
-  return "3 ranked rows, own row pinned (P2 of 3)";
+  return "3 ranked rows, own row highlighted (P2, +0.77)";
  }]);
- C.push(["QR code encodes", async X=>{
+ C.push(["QR codes scan", async X=>{
   const q=X.qrEncode(ST_QR.text, ST_QR.mask);
   const want=ST_QR.rows.split(".").map(x=>parseInt(x,36).toString(2).padStart(21,"0")).join("\n");
   stNeed(q.version===1 && q.modules.map(r=>r.map(x=>x?"1":"0").join("")).join("\n")===want, "matrix differs from the reference");
@@ -13744,7 +14006,7 @@ function stChecks(){
   stNeed(ec==="165,36,212,193,237,54,199,135,44,85", "Reed–Solomon differs from ISO 18004: "+ec);
   const svg=X.qrSvg(X.groupInviteLink("ST2345"),200);
   stNeed(/<svg/.test(svg) && /<path|<rect/.test(svg), "invite QR didn't draw");
-  return "reference matrix + ISO 18004 error correction match";
+  return "the code matches a reference QR code, error correction checked";
  }]);
  return C;
 }
@@ -13766,7 +14028,7 @@ async function runSelfTest(){
  let f=null, X=null, sandboxIdb=[];
  try{
   f=await stOpenFrame(); X=stScope(f.contentWindow);
- }catch(e){ rows.push({name:"App starts in the sandbox", ok:false, why:stFirst(e), ms:0}); }
+ }catch(e){ rows.push({name:"App starts in a sealed copy", ok:false, why:stFirst(e), ms:0}); }
  if(X){
   for(const [name,fn] of stChecks()){
    const c0=performance.now(), e0=X.__rlSandbox.errs.length;
@@ -13811,39 +14073,39 @@ async function runSelfTest(){
  return stLast;
 }
 
-// ---- the result screen ----
+// ---- the result screen: the app's own bottom sheet (black title tab, sticky CLOSE) ----
+// review4 F33: it used to be a full-screen overlay outside the design system. The verdict is a
+// PASS (green) / FAIL (red) field with the word; check names are plain ("Lap times agree
+// everywhere"), not developer shorthand.
 function stShow(o){
+ const sb=document.getElementById("sheetbtns"), stt=document.getElementById("sheettrack"); if(!sb||!stt) return;
+ stt.textContent="Self-test";
  let el=document.getElementById("stOverlay");
- if(!el){
-  el=document.createElement("div"); el.id="stOverlay";
-  el.style.cssText="position:fixed;inset:0;z-index:9000;background:var(--bg);color:var(--fg,var(--ink));overflow-y:auto;padding:14px 14px 28px;font-size:16px";
-  document.body.appendChild(el);
- }
- const row=r=>`<div class="st-row" data-ok="${r.ok?1:0}" style="display:flex;gap:10px;align-items:flex-start;border-bottom:2px solid var(--ink);padding:9px 0">
-   <b style="flex:0 0 52px;font-size:15px;text-align:center;padding:3px 0;${r.ok?"border:2px solid var(--ink)":"background:var(--ink);color:var(--bg)"}">${r.ok?"PASS":"FAIL"}</b>
-   <span style="flex:1;min-width:0"><b>${esc(r.name)}</b><br><span style="font-size:15px;overflow-wrap:anywhere">${esc(r.why||"")}</span></span>
-   <span class="muted" style="font-size:14px;white-space:nowrap">${r.ms?(r.ms/1000).toFixed(1)+" s":""}</span></div>`;
+ if(!el || !sb.contains(el)){ sb.innerHTML=""; el=document.createElement("div"); el.id="stOverlay"; sb.appendChild(el); }
+ const row=r=>`<div class="st-row" data-ok="${r.ok?1:0}">
+   <b class="st-pf ${r.ok?"ok":"bad"}">${r.ok?"PASS":"FAIL"}</b>
+   <span class="st-tx"><b>${esc(r.name)}</b><span class="st-why">${esc(r.why||"")}</span></span>
+   <span class="st-ms">${r.ms?(r.ms/1000).toFixed(1)+" s":""}</span></div>`;
  let head, btns="";
  if(o.refused){
-  head=`<div id="stHead" style="font-size:24px;font-weight:800;margin:6px 0 10px">Not now</div><p style="font-size:17px">${esc(o.refused)}</p>`;
-  btns=`<button class="b big" onclick="stClose()">OK</button>`;
+  // (the sheet's own CLOSE dismisses it — no second OK button)
+  head=`<div class="st-verdict wait"><div id="stHead">Not now</div></div><p class="st-p">${esc(o.refused)}</p>`;
  } else if(o.running){
-  head=`<div id="stHead" style="font-size:24px;font-weight:800;margin:6px 0 4px">Self-test running…</div>
-   <p class="muted" style="margin:0 0 8px">${esc(o.now?"Now: "+o.now:"Starting a sandboxed copy of the app")} — your own data isn't touched, nothing is sent to the logger or the internet.</p>`;
+  head=`<div class="st-verdict wait"><div id="stHead">Self-test running…</div></div>
+   <p class="st-p">${esc(o.now?"Now: "+o.now:"Starting a sealed copy of the app")} — your own data isn't touched, nothing is sent to the logger or the internet.</p>`;
  } else {
   const n=o.rows.length;
-  head=`<div id="stHead" data-failed="${o.failed}" style="font-size:26px;font-weight:800;margin:6px 0 10px;padding:10px;${o.failed?"background:var(--ink);color:var(--bg)":"border:3px solid var(--ink)"}">
-   ${o.failed?`${o.failed} of ${n} failed`:`All ${n} checks passed in ${o.secs.toFixed(1)} s`}</div>`;
-  btns=`<button class="b big" id="stShare" onclick="stShareReport()">SHARE REPORT</button>
-   <button class="b" onclick="stClose()">CLOSE</button>`;
+  head=`<div class="st-verdict ${o.failed?"bad":"ok"}"><span class="st-word">${o.failed?"FAIL":"PASS"}</span><div id="stHead" data-failed="${o.failed}">${o.failed?`${o.failed} of ${n} failed`:`All ${n} checks passed in ${o.secs.toFixed(1)} s`}</div></div>`;
+  btns=`<button class="b big" id="stShare" onclick="stShareReport()">SHARE REPORT</button>`;
  }
- el.innerHTML=`${head}<div id="stRows">${(o.rows||[]).map(row).join("")}</div><div style="display:flex;flex-direction:column;gap:8px;margin-top:12px">${btns}</div>`;
+ el.innerHTML=`${head}<div id="stRows">${(o.rows||[]).map(row).join("")}</div>${btns?`<div class="st-btns">${btns}</div>`:""}`;
+ sheetUp();
 }
-function stClose(){ const el=document.getElementById("stOverlay"); if(el) el.remove(); }
+function stClose(){ const el=document.getElementById("stOverlay"); if(el){ el.remove(); hideSheet(); } }
 function stReportText(){
  const r=stLast; if(!r) return "";
  const lines=[`RaceLogger self-test — ${r.failed?r.failed+" of "+r.rows.length+" FAILED":"all "+r.rows.length+" passed"} in ${r.secs.toFixed(1)} s`,
-  `app build 2026-11-28 01:12`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
+  `app build 2026-11-28 03:07`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
   `browser: ${navigator.userAgent}`, `when: ${new Date(r.at).toISOString()}`, ""];
  for(const x of r.rows) lines.push(`${x.ok?"PASS":"FAIL"}  ${x.name}${x.ms?" ("+(x.ms/1000).toFixed(1)+" s)":""} — ${x.why}`);
  return lines.join("\n");
@@ -13860,6 +14122,8 @@ async function stShareReport(){
 //   1. "Is everything ready?"  — four chips: LOGGER · GPS · COURSE · LINE.
 //      Green bar + ✓ = OK, amber + ! = attention, red + ! = blocker, ? = not knowable.
 //      Tapping one opens the ONE fix (Connection centre, layout picker, run card…).
+//      Each check: {lv, sub: the full detail (aria-label, tests), w: a one-word detail for the
+//      row, or none when the stage line / a card below already says it}.
 //   2. "Where am I?"           — one big STAGE word + one instruction line, and while a
 //      lap/run is timed a course-progress bar (sector ticks, "S2 OF 3", live gap).
 // Every value is derived from state that already exists — the logger's status JSON
@@ -13886,17 +14150,17 @@ function dsLoggerHasLine(sg){
 }
 function dsChipLogger(){
  const sess=!!activeSession();
- if(pg.watch!=null && !demo) return {lv:"warn", sub:"phone GPS · no logger", fix:"link"};
+ if(pg.watch!=null && !demo) return {lv:"warn", sub:"phone GPS · no logger", w:"phone", fix:"link"};
  if(rxChar || demo){
-  if(!st.r) return {lv:"bad", sub:"not recording", fix:"link", why:"the logger isn't recording — tap LOGGER"};
+  if(!st.r) return {lv:"bad", sub:"not recording", w:"stopped", fix:"link", why:"the logger isn't recording — tap LOGGER"};
   if(demo) return {lv:"ok", sub:"demo · recording", fix:"link"};
   const m=loggerMinutesLeft();
-  if(m!=null && m<5) return {lv:"warn", sub:`recording · ${Math.max(0,Math.round(m))} min left`, fix:"link"};
+  if(m!=null && m<5) return {lv:"warn", sub:`recording · ${Math.max(0,Math.round(m))} min left`, w:`${Math.max(0,Math.round(m))} min`, fix:"link"};
   return {lv:"ok", sub:m!=null?`recording · ${Math.round(m)} min`:"recording", fix:"link"};
  }
- if(settings.lastLogger) return {lv:sess?"warn":"bad", sub:sess?"away · retrying":"not connected", fix:"link",
+ if(settings.lastLogger) return {lv:sess?"warn":"bad", sub:sess?"away · retrying":"not connected", w:sess?"away":"offline", fix:"link",
   why:"the logger isn't connected — tap LOGGER"};
- return {lv:"bad", sub:"not connected", fix:"link", why:"no logger connected — tap LOGGER"};
+ return {lv:"bad", sub:"not connected", w:"offline", fix:"link", why:"no logger connected — tap LOGGER"};
 }
 function dsChipGps(){
  if(!dsLive()) return {lv:"unk", sub:"unknown · no link", fix:"link"};
@@ -13904,12 +14168,12 @@ function dsChipGps(){
  if(!(st.f>=3)){
   // fw 3 build 5 reports satellites HEARD (st): "tracking 3 · needs sky" = it is listening, the sky is the problem
   const trk=pg.watch==null?gpsTrackingText(st):"";
-  return {lv:"bad", sub:trk||("no fix"+(sats!=null?` · ${sats} sats`:"")), fix:"link",
+  return {lv:"bad", sub:trk||("no fix"+(sats!=null?` · ${sats} sats`:"")), w:"no fix", fix:"link",
    why:trk?`no GPS fix yet — the logger hears ${st.st} satellite${st.st===1?"":"s"} but needs open sky`:"no GPS fix yet — the logger needs open sky"};
  }
  const facts=[sats!=null?sats+" sats":null, ha!=null?"±"+Math.round(ha)+" m":null].filter(Boolean).join(" ")||"fix";
- if(ha!=null && ha>25) return {lv:"bad", sub:"too rough · "+facts, fix:"link", why:"GPS too rough to time on — needs open sky"};
- if((ha!=null && ha>5) || (sats!=null && sats<6)) return {lv:"warn", sub:"weak · "+facts, fix:"link"};
+ if(ha!=null && ha>25) return {lv:"bad", sub:"too rough · "+facts, w:"rough", fix:"link", why:"GPS too rough to time on — needs open sky"};
+ if((ha!=null && ha>5) || (sats!=null && sats<6)) return {lv:"warn", sub:"weak · "+facts, w:"weak", fix:"link"};
  return {lv:"ok", sub:facts, fix:"link"};
 }
 function dsChipCourse(){
@@ -13924,33 +14188,33 @@ function dsChipCourse(){
   if(e && typeof heldRuns==="function" && heldRuns(e).length) return {lv:"warn", sub:"which layout?", fix:"decide"};
  }
  if(!startGate()){
-  return settings.justRecord===false?{lv:"bad", sub:"no start line", fix:"picker", why:"no start line here — set one on the MAP tab"}
-   :{lv:"warn", sub:"none yet", fix:"picker"};
+  return settings.justRecord===false?{lv:"bad", sub:"no start line", w:"no line", fix:"picker", why:"no start line here — set one on the MAP tab"}
+   :{lv:"warn", sub:"none yet", fix:"picker"};   // the stage line says "just drive"
  }
- if(t.mode==="stage" && !gate("finish")) return {lv:"bad", sub:"no finish line", fix:"picker", why:"this layout has no finish line — set one on the MAP tab"};
+ if(t.mode==="stage" && !gate("finish")) return {lv:"bad", sub:"no finish line", w:"no finish", fix:"picker", why:"this layout has no finish line — set one on the MAP tab"};
  return {lv:"ok", sub:dsShortName(t), fix:"picker"};
 }
 function dsChipLine(){
  const s=activeSession(), sg=startGate(), stage=tr().mode==="stage";
- if(!sg) return settings.justRecord===false?{lv:"bad", sub:"no line", fix:"picker", why:"no start line here — set one on the MAP tab"}
+ if(!sg) return settings.justRecord===false?{lv:"bad", sub:"no line", w:"no line", fix:"picker", why:"no start line here — set one on the MAP tab"}
   :{lv:"unk", sub:"after run 1", fix:"picker"};
- if(stage && !gate("finish")) return {lv:"bad", sub:"no finish line", fix:"picker", why:"this layout has no finish line — set one on the MAP tab"};
+ if(stage && !gate("finish")) return {lv:"bad", sub:"no finish line", w:"no finish", fix:"picker", why:"this layout has no finish line — set one on the MAP tab"};
  if(!dsLive()) return {lv:"unk", sub:"unknown · no link", fix:"link"};
  const learn=sg.dir==null;
  if(!s){
   // no day running: the PHONE watches the line — crossing it at speed starts the day
-  if(Date.now()<autoStartBlockUntil) return {lv:"warn", sub:"off · day ended", fix:"start"};
-  return learn?{lv:"warn", sub:"armed · learning direction", fix:"dirhelp"}:{lv:"ok", sub:"armed", fix:"dirhelp"};
+  if(Date.now()<autoStartBlockUntil) return {lv:"unk", sub:"off · day ended", fix:"start"};   // expected after END: neutral, the stage says DAY ENDED
+  return learn?{lv:"warn", sub:"armed · learning direction", w:"learning", fix:"dirhelp"}:{lv:"ok", sub:"armed", fix:"dirhelp"};
  }
  // a day running: the logger times it (loop, or point-to-point on firmware ≥2),
  // else the phone does (point-to-point on v1, phone GPS)
  const phoneTimes=pg.watch!=null || (stage && !(st.fw>=2));
  if(!phoneTimes){
-  if(gateSyncPending) return {lv:"warn", sub:"sending to logger", fix:"resend"};
+  if(gateSyncPending) return {lv:"warn", sub:"sending to logger", w:"sending", fix:"resend"};
   if(st.g===undefined) return {lv:"unk", sub:"unknown · old logger", fix:"link"};
-  if(!dsLoggerHasLine(sg)) return {lv:"bad", sub:"not armed", fix:"resend", why:"the line isn't armed on the logger — tap LINE"};
+  if(!dsLoggerHasLine(sg)) return {lv:"bad", sub:"not armed", w:"not armed", fix:"resend", why:"the line isn't armed on the logger — tap LINE"};
  }
- if(learn) return {lv:"warn", sub:"armed · learning direction", fix:"dirhelp"};
+ if(learn) return {lv:"warn", sub:"armed · learning direction", w:"learning", fix:"dirhelp"};
  return {lv:"ok", sub:phoneTimes?"armed · phone times":"armed", fix:"dirhelp"};
 }
 const DS_CHIPS=[["logger","LOGGER",dsChipLogger],["gps","GPS",dsChipGps],["course","COURSE",dsChipCourse],["line","LINE",dsChipLine]];
@@ -13958,6 +14222,11 @@ function readyChecks(){
  return DS_CHIPS.map(([k,word,fn])=>{ let c; try{ c=fn(); }catch(e){ c={lv:"unk", sub:"unknown"}; } return Object.assign({k, word}, c); });
 }
 function dsGlyph(lv){ return lv==="ok"?"✓":lv==="unk"?"?":"!"; }
+// a tap on the row (not on a dot): the first thing that isn't OK, else the logger
+function dsRowTap(){
+ const c=readyChecks().find(x=>x.lv==="bad")||readyChecks().find(x=>x.lv!=="ok");
+ dsChipTap(c?c.k:"logger");
+}
 // the one fix behind each chip
 function dsChipTap(k){
  const c=readyChecks().find(x=>x.k===k); if(!c) return;
@@ -14099,13 +14368,13 @@ function driveStage(){
  // the run card / "which layout?" card are the action: the stage points at them
  if(s){
   const ask=typeof layoutAskRun==="function"?layoutAskRun():null;
-  if(ask) return {key:"choose", word:"CHOOSE LAYOUT", line:`run ${typeof layoutRunNo==="function"?layoutRunNo(s,ask):(ask.n||"")} looks like ${ask.ask.name} — choose below`, tone:"wait"};
+  if(ask) return {key:"choose", word:"CHOOSE LAYOUT", line:`run ${typeof layoutRunNo==="function"?layoutRunNo(s,ask):(ask.n||"")} — answer below`, tone:"wait"};   // the card below asks (and names the layout)
   const pr=typeof pendingRun==="function"?pendingRun():null;
-  if(pr) return {key:"confirm", word:"CONFIRM COURSE", line:`run ${pr.n||""} found — is it the course? answer below`, tone:"wait"};
+  if(pr) return {key:"confirm", word:"CONFIRM COURSE", line:`run ${pr.n||""} found — answer below`, tone:"wait"};   // the run card asks the question
   if(!live) return {key:"away", word:"LOGGER AWAY", line:"it keeps recording — laps catch up when it's back", tone:"wait"};
  } else {
   const e=typeof endedToday==="function"?endedToday():null, held=e&&typeof heldRuns==="function"?heldRuns(e):[];
-  if(held.length) return {key:"choose", word:"CHOOSE LAYOUT", line:`${held.length} run${held.length===1?" waits":"s wait"} for a layout — tap DECIDE`, tone:"wait"};
+  if(held.length) return {key:"choose", word:"CHOOSE LAYOUT", line:"tap DECIDE below", tone:"wait"};   // the card below says how many and which layout
  }
  const raw=dsRawTiming(), timing=raw && dsT.pitN==null && !dsT.off;
  if(timing){
@@ -14124,8 +14393,9 @@ function driveStage(){
    const sec=ns?`S${Math.min(ns+1,(nextSplitIdx||0)+1)} OF ${ns+1}`:"";
    bar={pct:dsT.pct, ticks:R.ticks, sec, where:[sec, dsWhere(dsT.pct, stage)].filter(Boolean).join(" · "), gap};
   }
+  // with a best lap the bar + live gap ARE the line (today's best is in the list below — once)
   return {key:"timing", word:stage?`ON RUN ${n}`:`TIMING LAP ${n}`,
-   line:best!=null?`best today ${fmt(best)}`:`first ${W} — it sets today's reference`, tone:"live", bar};
+   line:best!=null?"":`first ${W} — it sets today's reference`, tone:"live", bar};
  }
  if(!s && !live) return {key:"notready", word:"NOT READY", line:(bad&&bad.why)||"the logger isn't connected", tone:"stop"};
  if(bad) return {key:"notready", word:"NOT READY", line:bad.why, tone:"stop"};
@@ -14176,8 +14446,10 @@ let dsState=null;          // the last stage shown (tests read it)
 function dsBuild(){
  const r=document.getElementById("dsReady"), g=document.getElementById("dsStage");
  if(r && !r._built){ r._built=true;
-  r.innerHTML=DS_CHIPS.map(([k,w])=>`<button class="ds-chip unk" id="dsc-${k}" onclick="dsChipTap('${k}')" aria-label="${w}">
-   <span class="ds-g" aria-hidden="true">?</span><span class="ds-w">${w}</span><span class="ds-sub"></span></button>`).join("")+`<span class="ds-perf" id="dsPerf" aria-label="Logger performance"></span>`; }
+  // one line of dots (never wraps: at most ONE short detail word, see renderDriveStatus);
+  // a tap between the dots opens the first thing that isn't OK
+  r.innerHTML=`<div class="ds-dots" id="dsDots" onclick="if(!event.target.closest('.ds-chip')) dsRowTap()">`+DS_CHIPS.map(([k,w])=>`<button class="ds-chip unk" id="dsc-${k}" onclick="dsChipTap('${k}')" aria-label="${w}">
+   <span class="ds-g" aria-hidden="true">?</span><span class="ds-w">${w}</span><span class="ds-sub"></span></button>`).join("")+`</div><span class="ds-perf" id="dsPerf" aria-label="Logger performance"></span>`; }
  if(g && !g._built){ g._built=true;
   g.innerHTML=`<div class="ds-word" id="dsWord"></div><div class="ds-line" id="dsLine"></div>
    <div class="ds-prog" id="dsProg" style="display:none"><div class="ds-track" id="dsTrackEl"><div class="ds-fill" id="dsFill"></div><div class="ds-ticks" id="dsTicks"></div><div class="ds-car" id="dsCar"></div></div>
@@ -14188,20 +14460,32 @@ const dsSet=(el,prop,val)=>{ if(el && el["_"+prop]!==val){ el["_"+prop]=val; if(
 function renderDriveStatus(){
  const r=document.getElementById("dsReady"), g=document.getElementById("dsStage"); if(!r || !g) return;
  dsBuild();
+ // a group member on an older course: "the group moved to X — SWITCH" (DOM written only on change)
+ const gn=document.getElementById("groupNotice");
+ if(gn && typeof groupCourseNotice==="function"){
+  let n=null; try{ n=groupCourseNotice(); }catch(_){}
+  const html=n?`${esc(n.text)}${n.action&&n.onclick?` <button class="minib" onclick="${esc(n.onclick)}">${esc(n.action)}</button>`:""}`:"";
+  if(gn._html!==html){ gn._html=html; gn.innerHTML=html; gn.style.display=html?"":"none"; }
+ }
  if(st && st.ms!=null || dsLive()) dsTrack();
  const s=activeSession();
  const show=!uiEdit && (dsLive() || !!s || !!settings.lastLogger);
  dsSet(r,"display",show?"":"none"); dsSet(g,"display",show?"":"none");
  const tl=document.getElementById("tab-live"); if(tl && tl.classList.contains("ds-on")!==show) tl.classList.toggle("ds-on",show);
  if(!show){ dsState=null; return; }
- for(const c of readyChecks()){
+ const S=driveStage(), cks=readyChecks();
+ // the ready row stays ONE line: at most one short detail word — on the first dot that isn't
+ // OK and whose problem the stage line doesn't already state (a card below that asks the
+ // question carries no word at all: the dot is just amber)
+ const said=cks.find(c=>c.lv!=="ok" && c.w && !(S.key==="notready" && c.why && S.line===c.why) && !(S.key==="away" && c.k==="logger"));
+ for(const c of cks){
   const el=document.getElementById("dsc-"+c.k); if(!el) continue;
-  dsSet(el,"cls","ds-chip "+c.lv);
+  const say=said===c;
+  dsSet(el,"cls","ds-chip "+c.lv+(say?" say":""));
   dsSet(el.children[0],"text",dsGlyph(c.lv));
-  dsSet(el.children[2],"text",c.sub||"");
+  dsSet(el.children[2],"text",say?c.w:"");
   el.setAttribute("aria-label",`${c.word}: ${c.lv==="ok"?"OK":c.lv==="unk"?"unknown":"needs attention"} — ${c.sub||""}`);
  }
- const S=driveStage();
  // a paddock note ("Track saved — …") belongs to the moment before: once a lap/run is
  // under way it is old news (the result card carries what's new)
  // (on the logger's clock: when each note appeared, and when this lap got under way)
@@ -14234,13 +14518,14 @@ function renderDriveStatus(){
   dsSet(document.getElementById("dsSlabs"),"html",S.bar.ticks.length?T.slice(1).map((f,i)=>`<span style="left:${((T[i]+f)/2*100).toFixed(2)}%">S${i+1}</span>`).join(""):"");
   dsSet(document.getElementById("dsSec"),"text",S.bar.where||"");
   const gp=document.getElementById("dsGap"), gv=S.bar.gap;
-  dsSet(gp,"text",gv==null?"":(gv===0?"±0.0":(gv>0?"+":"−")+Math.abs(gv).toFixed(1))+" s vs best "+(tr().mode==="stage"?"run":"lap")+" here");
+  // "now +1.8 s": the live gap at this point of the lap (the result card's "+1.84 to best" is the last lap's)
+  dsSet(gp,"text",gv==null?"":"now "+(gv===0?"±0.0":(gv>0?"+":"−")+Math.abs(gv).toFixed(1))+" s");
   dsSet(gp,"cls","ds-gap"+(gv==null?"":gv<0?" field faster":gv>0?" field slower":" field neutral"));
  }
 }
 // links drop and layouts change without a status packet: keep the panel honest
 // (and run cards / layout asks that land between packets)
-setInterval(()=>{ try{ renderDriveStatus(); }catch(_){} },1000);
+setInterval(()=>{ try{ renderDriveStatus(); if(typeof renderPerfLine==="function") renderPerfLine(); }catch(_){} },1000);
 setTimeout(()=>{ try{ renderDriveStatus(); }catch(_){} },0);
 // a day starting/ending, a run card or a layout question appearing: the stage follows at once
 { const _rc=renderRunCard; renderRunCard=function(){ const r=_rc.apply(this,arguments); try{ renderDriveStatus(); }catch(_){} return r; }; }
@@ -14302,11 +14587,12 @@ function fwUpdateBlock(){
    <div style="margin-bottom:8px">Firmware ${esc(fwArrowTxt(u))}. This one goes by USB — about a minute with a computer (Chrome or Edge) and a USB-C data cable, one click.
     After that, updates come through this app.</div>
    <button class="b big primary" onclick="openUpdateGuide()">OPEN THE UPDATE GUIDE</button></div>`;
- const busy=!!activeSession();
- return `<div class="card"><div class="l">Logger update available</div>
-   ${busy?`<div style="margin-bottom:8px">Firmware ${esc(fwArrowTxt(u))}. Finish the day first (END) — the logger never updates during a session.</div>`
-   :`<button class="b big primary" onclick="dfuOpen()">UPDATE LOGGER (${esc(fwArrowTxt(u)).toUpperCase()})</button>
-    <div class="sh-note">over Bluetooth, about 3 minutes · keep the phone next to the logger and the app open</div>`}
+ // mid-day it is one line, not a card in the sheet's second slot (review4 F32); plain words,
+ // not version arrows
+ if(activeSession()) return `<div class="sh-note r4-fwline">Logger update ready — after END.</div>`;
+ return `<div class="card"><div class="l">New logger software${u.build?` (build ${u.build})`:""}</div>
+   <button class="b big primary" onclick="dfuOpen()">UPDATE LOGGER</button>
+    <div class="sh-note">over Bluetooth, about 3 minutes · keep the phone next to the logger and the app open</div>
    <button class="b" onclick="openUpdateGuide()">UPDATE BY USB INSTEAD</button></div>`;
 }
 
@@ -15056,14 +15342,27 @@ function mtCycle(){
 function mtPeekRender(){
  const el=mtEl("mtPeek"); if(!el) return;
  const t=tr(); if(!t){ el.textContent=""; return; }
- const mem=(db.venues||{})[t.id]||{};
- const label=(typeof currentLayoutLabel==="function"?currentLayoutLabel():"")||t.name;
- const shape=typeof layoutShapeWord==="function"?layoutShapeWord(t):(t.mode==="stage"?"Course":"Loop");
- const sub=[shape, mem.pb?"PB "+fmt(mem.pb.time):"no PB yet"];
  const open=mtState!=="peek", land=mtLandscape();   // side panel opens downwards, bottom sheet upwards
  const chev=(open!==land)?"▾":"▴";
+ // first launch: the placeholder track ("Track 1", no lines, no outline) is not a layout —
+ // say what to do, the same "no track yet" the strip chip says (review4 F08)
+ if(typeof noTrackYet==="function" && noTrackYet()){
+  el.innerHTML=`<div class="mt-pk1"><span class="mt-pkname">No layout yet</span><span class="mt-chev" aria-hidden="true">${chev}</span></div>
+   <div class="mt-pk2">Drive a run, or EDIT to place lines</div>`;
+  return;
+ }
+ const mem=(db.venues||{})[t.id]||{};
+ const label=(typeof currentLayoutLabel==="function"?currentLayoutLabel():"")||t.name;
+ // the name already says the shape and length ("760 m loop") — the subline carries only what
+ // it doesn't: the PB and how many sessions (review4 F09). A driver-named layout gets its
+ // shape word + length here instead.
+ const sub=[];
+ if(!layoutNameSaysShape(t, label)) sub.push(layoutShapeFacts(t));
+ sub.push(mem.pb?"PB "+fmt(mem.pb.time):"no PB yet");
+ const ns=db.sessions.filter(s=>s.trackId===t.id && !s.imported).length;
+ if(ns) sub.push(ns+" session"+(ns===1?"":"s"));
  el.innerHTML=`<div class="mt-pk1"><span class="mt-pkname">${esc(label)}</span><span class="mt-chev" aria-hidden="true">${chev}</span></div>
-  <div class="mt-pk2">${esc(sub.join(" · "))}</div>`;
+  <div class="mt-pk2">${esc(sub.filter(Boolean).join(" · "))}</div>`;
 }
 
 // ---- the list (HALF / FULL): venues → layouts with every per-layout action ----
@@ -15227,6 +15526,7 @@ function mtEditStart(){
  document.body.classList.add("mt-editing");
  const l=mtEl("tracksHome"), e=mtEl("mtEdit");
  if(l) l.hidden=true; if(e) e.hidden=false;
+ const bd=mtEl("mtBody"); if(bd) bd.scrollTop=0;   // open on the line list, not the list's old scroll (review4 F10)
  mtEditRender();
  mtBanner();
  if(mtState!=="half" || mtLandscape()) mtSnap(mtLandscape()?"full":"half"); else mtApply();
@@ -15247,7 +15547,7 @@ function mtEditDone(opts){
 function mtEditRender(){
  const t=tr(); if(!t) return;
  const n=mtEl("mtEditName");
- if(n) n.textContent="Editing lines · "+((typeof layoutLabel==="function"&&t.venueId&&layoutLabel(t))||t.name);
+ if(n) n.textContent="Editing lines";   // the drawer's peek row right above already names the layout (review4 F09)
  const el=mtEl("mtEditLines");
  if(el){
   const gs=gates().slice().sort((a,b)=>({startfinish:0,start:0,split:1,finish:2}[a.role]-({startfinish:0,start:0,split:1,finish:2}[b.role])));
