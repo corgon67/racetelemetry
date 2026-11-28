@@ -7581,7 +7581,7 @@ function openSettings(){
   ${typeof runSelfTest==="function"?`<button class="b" id="selfTestBtn" style="margin-top:6px" onclick="runSelfTest()">RUN SELF-TEST</button>
   ${note("about 20 s: demo days, imports, exports and the board through a sealed copy of the app — your data isn't touched")}`:""}`;
  // plain words (review4 F17): no design codename, the firmware as "3 (build 6)"
- html+=`<div class="muted" style="text-align:center;margin:10px 0">App ${"2026-11-28 14:26".split(" ")[0]}${st&&st.fw?" · logger firmware "+st.fw+(st.fb?" (build "+st.fb+")":""):""}</div>`;
+ html+=`<div class="muted" style="text-align:center;margin:10px 0">App ${"2026-11-28 14:58".split(" ")[0]}${st&&st.fw?" · logger firmware "+st.fw+(st.fb?" (build "+st.fb+")":""):""}</div>`;
  document.getElementById("sheetbtns").innerHTML=html;
  // Data & storage lives in ONE place — its own sheet (MANAGE); Settings carries the one-line
  // summary (review4 F16: it used to be rendered here AND as the DATA & STORAGE sheet)
@@ -11233,12 +11233,13 @@ function startDemoDay(kind, opt){
  //   opt.resume a saved emulator state (after a tab reload the logger kept going)
  //   D.out      (line) → where the logger's lines go (a fake Bluetooth link) instead of the app
  //   D.reboot() the logger power-cycles: its clock restarts at 0, a new LOG file, no line
+ //   window.DEMO_FB  the firmware build when opt.fb isn't given (tests/app: FB=8 node days.mjs)
  const legs=opt.legs?demoLegCum(opt.legs):demoDayLegs(kind);
  lastConMsg="";
  const D={kind, legs, li:0, s:0, v:0, stopLeft:8, t:0, hd:0, prevHd:null, rate:2,
   gate:null, cool:0, lap:{inside:false,minD:1e9,minT:0,active:false,start:0,armAt:0,times:[]},
   log:[], hires:true, asleepUntil:0, rec:true, fw:opt.fw||1, line:null, fin:null, prev:null, still:0,
-  fb:opt.fb, noFix:opt.noFix||0, aids:[], gps:opt.gps||null, msOff:0, fn:"LOG0042.BIN", truth:opt.truth?[]:null};   // fb 5+: GPS health (st/cn) + "aid"; fb 6+: RTL2 'H' records (Doppler velocity); noFix: seconds before the first fix
+  fb:opt.fb!=null?opt.fb:window.DEMO_FB, noFix:opt.noFix||0, aids:[], gps:opt.gps||null, msOff:0, fn:"LOG0042.BIN", truth:opt.truth?[]:null};   // fb 5+: GPS health (st/cn) + "aid"; fb 6+: RTL2 'H' records (Doppler velocity); noFix: seconds before the first fix
  if(opt.resume) Object.assign(D, opt.resume);
  const emitLine=l=>D.out?D.out(l):handleLine(l), alive=()=>demo===D||!!D.out;
  const toLL=(x,y)=>metersToLL(LAT0,LON0,x,y);
@@ -11254,22 +11255,32 @@ function startDemoDay(kind, opt){
   const rx=bx-ax, ry=by-ay; if(rx*tx+ry*ty<=0) return -1;
   const u=segCrossU(ax,ay,bx,by,-hx,-hy,hx,hy); return u;
  };
+ // build 8+: a lap is only reported if it reached racing speed (8 m/s) and never stopped
+ // for 3 s; a crossing that ends one that didn't restarts the lap (loop) / drops the run (finish)
+ const lapStart=(L,tc,v)=>{ L.active=true; L.start=tc; L.vmax=v; L.stopped=false; };
+ const notALap=L=>(D.fb||0)>=8 && (L.stopped || !(L.vmax>=8));
  const devV2=(la,lo,v,tms)=>{
   const L=D.lap, cur={la,lo,v,ms:tms};
-  if(v<0.5){ D.still=D.still||tms; if(L.active && tms-D.still>20000) L.active=false; } else D.still=0;
+  if(v<0.5){ D.still=D.still||tms; if(L.active && tms-D.still>=3000) L.stopped=true; if(L.active && tms-D.still>20000) L.active=false; } else D.still=0;
   const pv=D.prev; D.prev=cur;
+  devV2Cross(L,pv,cur,v,tms);
+  if(L.active && v>(L.vmax||0)) L.vmax=v;   // (after the crossing: its far side belongs to the lap it starts)
+ };
+ const devV2Cross=(L,pv,cur,v,tms)=>{
   if(!D.line || !pv || tms-pv.ms>1500 || (v<1 && pv.v<1)) return;
   const at=u=>pv.ms+u*(tms-pv.ms);
   if(D.fin){
-   const us=crossV2(D.line,pv,cur); if(us>=0){ L.active=true; L.start=at(us); return; }
+   const us=crossV2(D.line,pv,cur); if(us>=0){ lapStart(L,at(us),v); return; }
    const uf=L.active?crossV2(D.fin,pv,cur):-1;
-   if(uf>=0){ const lap=(at(uf)-L.start)/1000; if(lap>10){ L.times.push(lap); (D.allLaps=D.allLaps||[]).push({end:at(uf),lap}); L.active=false; } }
+   if(uf>=0){ if(notALap(L)){ L.active=false; return; }
+    const lap=(at(uf)-L.start)/1000; if(lap>10){ L.times.push(lap); (D.allLaps=D.allLaps||[]).push({end:at(uf),lap}); L.active=false; } }
    return;
   }
   const u=crossV2(D.line,pv,cur); if(u<0) return;
   const tc=at(u);
-  if(!L.active){ if(tc>=L.armAt){ L.active=true; L.start=tc; } }
-  else { const lap=(tc-L.start)/1000; if(lap>10){ L.times.push(lap); (D.allLaps=D.allLaps||[]).push({end:tc,lap}); if(D.cool>0){ L.active=false; L.armAt=tc+D.cool*1000; } else L.start=tc; } }
+  if(!L.active){ if(tc>=L.armAt) lapStart(L,tc,v); }
+  else if(notALap(L)) lapStart(L,tc,v);
+  else { const lap=(tc-L.start)/1000; if(lap>10){ L.times.push(lap); (D.allLaps=D.allLaps||[]).push({end:tc,lap}); if(D.cool>0){ L.active=false; L.armAt=tc+D.cool*1000; } else lapStart(L,tc,v); } }
  };
  const devLap=(la,lo,v,tms)=>{   // the firmware's v1 lap timer (laps.h), so the demo behaves like the logger
   if(D.fw>=2){ devV2(la,lo,v,tms); return; }
@@ -15002,7 +15013,7 @@ function stClose(){ const el=document.getElementById("stOverlay"); if(el){ el.re
 function stReportText(){
  const r=stLast; if(!r) return "";
  const lines=[`RaceLogger self-test — ${r.failed?r.failed+" of "+r.rows.length+" FAILED":"all "+r.rows.length+" passed"} in ${r.secs.toFixed(1)} s`,
-  `app build 2026-11-28 14:26`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
+  `app build 2026-11-28 14:58`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
   `browser: ${navigator.userAgent}`, `when: ${new Date(r.at).toISOString()}`, ""];
  for(const x of r.rows) lines.push(`${x.ok?"PASS":"FAIL"}  ${x.name}${x.ms?" ("+(x.ms/1000).toFixed(1)+" s)":""} — ${x.why}`);
  return lines.join("\n");
@@ -16759,7 +16770,7 @@ function dopTickFrac(u, v0, v1){
 //    may be running). Builds are compared by stamp (sw.js VERSION = rl-<build digits>).
 //  - map pictures (satellite tiles) need signal: when they fail, the map keeps the lines and
 //    trail on a plain background and says "Map pictures need signal" instead of looking broken.
-const OFF_BUILD="2026-11-28 14:26".replace(/\D/g,"");
+const OFF_BUILD="2026-11-28 14:58".replace(/\D/g,"");
 let offSwReg=null, offUpdNoted=false, offLastCheck=Date.now();
 function offSwVersion(){
  return new Promise(res=>{

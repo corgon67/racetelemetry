@@ -1026,7 +1026,36 @@ going"): Android logs, iPhones view only; groups = QR + 6-char code, no accounts
   driving (was the per-lap save), status tick 4.8→2.1 ms, lap tick 35→13 ms, END responds in 1 ms
   (staged), 30 days of history fit (was ~6), cold start TTI 968→540 ms, long session view settles
   1.95→1.15 s. Known: first History open with 30 days ~0.6 s; END on a 40-min day still two ~0.5 s
-  tasks (debrief/venue memory re-time the full recording).
+  tasks (debrief/venue memory re-time the full recording). → FIXED (perf2): `analysisLapsFor` is memoised
+  (session id + data version) and END analyses once in yielded steps shared by venue memory, debrief and
+  group post (8 tasks of 72–111 ms at 4×); data arriving after END is no longer added to the day. Sessions
+  tab draws the first 6 cards in the tap, the rest in idle batches, and only re-renders changed cards.
+
+**DONE 2026-11-28 (b) — offline, security, messy days, jamming monitor**
+- **Offline PWA** (tests/app/offline.mjs over http://localhost): boots, times, ENDs, reviews, exports,
+  guide/update pages — all with no network after one online load. SW registration moved to
+  37-offline.js (also on localhost); only ok same-origin responses cached; navigation falls back to cache
+  after 4 s; the app asks for an SW update on foreground (≤ every 30 min) and shows "updated — REOPEN"
+  (never auto-reloads). Map tiles show a plain background + "Map pictures need signal" offline.
+- **Backend security** (tests/backend/security.test.mjs): share-id alphabet bug fixed (~1.2% of links
+  were broken/"undefined"; old long ids still open), upload caps (≤300k samples, ≤6 MB stored), IPv6 /64
+  rate limits + strong-consistency Blobs + site-wide upload ceiling, leaderboard rate limit + 300 names
+  per board, group-code guessing paused after 40 misses/hour, daily `sweep.mjs` (scheduled) removes
+  expired groups and old rate-limit records, JSON-only writes (415), constant-time token compares, crash
+  paths (`__proto__`, deep nesting, bad URI) return 400/500 without internals.
+- **Messy days** (tests/app/messy.mjs, 13 scenarios via demo-emulator hooks; 9 failed before): DRIVE
+  never says TIMING while creeping/parked/stopped; fw v2 laps with a ≥3 s stop re-measured or dropped;
+  the full-rate recording overrules logger laps it covers (`s.notLaps`, tags nolap/cut); GPS outliers
+  (`gpsGoodIdx`) skipped by every line crossing; logger reboot → one clock offset keeps the day's time
+  running (saved with the day); shortcut laps (< 0.85 × course length) flagged `cut`; confirming a
+  reversed course splits the day; standing start on a skewed line measured along the launch; only OUR
+  logger (device id/name) feeds a day (`isOurLogger`, `foreignLogger`).
+- **Firmware build 7:** GPS jamming monitor on (CFG-ITFM-ENABLE) → diag shows "jamming ok".
+- **Firmware build 8:** laps.h restarts the lap on a crossing when the current lap never reached ~8 m/s or
+  had a ≥3 s stop (point-to-point: the run is dropped) — grid creep, park-on-line, stop-and-go no longer
+  make device laps; checked before the 10 s double-trigger rule. Desk tests: 7 scripted drives
+  (clock_laps.cpp). Demo emulator mirrors it for fb ≥ 8; `FB=8` env runs app suites as build 8. Known gap:
+  a slow lap that speeds past 8 m/s before the line still counts (phone backstop covers it).
 
 Deploy: upload `dashboard/index.html`, `dashboard/sw.js`, `dashboard/update.html`, `dashboard/guide.html`, `dashboard/guide/`, `dashboard/firmware/`, `dashboard/_headers`, `dashboard/netlify/functions/group.mjs`
 (new; same Blobs setup as the others) — or push the repo; + reflash firmware for v3.

@@ -14,7 +14,7 @@
 // "updated — reopen" note (src/js/37-offline.js); it asks GET_VERSION to compare builds.
 // Only ok, same-origin responses are ever written to the cache (a 404/500 mid-deploy
 // must not replace the last good copy).
-const VERSION = "rl-202611281426";
+const VERSION = "rl-202611281458";
 const NAV_TIMEOUT_MS = 4000;
 const SHELL = ["./", "./index.html", "./vendor/leaflet.js", "./vendor/leaflet.css", "./manifest.json", "./icon-192.png", "./icon-512.png",
   // the USB updater page (its firmware files are cached when first downloaded, see /firmware/ below)
