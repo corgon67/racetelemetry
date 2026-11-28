@@ -1773,7 +1773,7 @@ function lsHiHas(id){ try{ return localStorage.getItem(hiresKey(id))!=null; }cat
 //                    a failed write flips the session to PHONE: PART honestly
 // No IndexedDB (private mode, old browser, open fails) → the old localStorage keys and
 // eviction ladder, unchanged.
-const RL_IDB_NAME="racelogger", RL_IDB_VER=3;   // v3: + "trails" (closed sessions' 10 Hz trails)
+const RL_IDB_NAME="racelogger", RL_IDB_VER=4;   // v3: + "trails" (closed sessions' 10 Hz trails); v4: + "samples" (per-lap samples)
 let _rlIdb=null, _hiNoIdb=false;
 function rlIdb(){
  if(_rlIdb) return _rlIdb;
@@ -1783,7 +1783,7 @@ function rlIdb(){
    if(typeof indexedDB==="undefined" || !indexedDB) return fin(null);
    const r=indexedDB.open(RL_IDB_NAME, RL_IDB_VER);
    r.onupgradeneeded=()=>{ const d=r.result;
-    for(const n of ["bin","hires","hilive","trails"]) if(!d.objectStoreNames.contains(n)){ try{ d.createObjectStore(n); }catch(_){} } };
+    for(const n of ["bin","hires","hilive","trails","samples"]) if(!d.objectStoreNames.contains(n)){ try{ d.createObjectStore(n); }catch(_){} } };
    r.onsuccess=()=>{ const d=r.result;
     d.onversionchange=()=>{ try{ d.close(); }catch(_){} _rlIdb=null; };
     if(done){ try{ d.close(); }catch(_){} return; }
@@ -1932,7 +1932,8 @@ async function hiMakeRoom(need, keepId, failed){
 }
 // ---- the sync API the analysis uses ----
 // hiReady = everything the sync analysis reads is in memory: the full-rate copy AND the
-// 10 Hz trail (both IndexedDB-backed). ensureHiRes(s) (alias ensureSessionData) loads both.
+// 10 Hz trail (both IndexedDB-backed). ensureHiRes(s) (alias ensureSessionData) loads both, and
+// the laps' own samples (smpReady — the session view's per-lap replay; the analysis never reads them).
 function hiReady(s){ return hiCopyReady(s) && trailReady(s); }
 function hiCopyReady(s){
  if(!s || !s.hasHires) return true;
@@ -1951,7 +1952,7 @@ function loadHires(id){
 const _hiLoading=new Map();
 function ensureHiRes(s){
  if(!s) return Promise.resolve(true);
- return Promise.all([ensureHiCopy(s), ensureTrail(s)]).then(r=>r[0]);
+ return Promise.all([ensureHiCopy(s), ensureTrail(s), ensureSamples(s)]).then(r=>r[0]);
 }
 var ensureSessionData=ensureHiRes;
 function ensureHiCopy(s){
@@ -2203,6 +2204,174 @@ async function trailMigrate(){
  return {moved, kept, idb:true};
 }
 
+// ---------------- per-lap samples: IndexedDB "samples" (v4), blob fallback ----------------
+// Every attempt (lap/run) carries its own ~10 Hz samples (a.samples, for its replay and the live
+// delta). They were 98% of the rl_tracks blob: only ~6 race days fitted in localStorage and every
+// lap's save serialised all of them (67–82 ms on a phone). Same pattern as the trails:
+//   a.samples — the array, IN MEMORY only when loaded (readers keep reading a.samples)
+//   a.sk      — the record's key ("<session id>|<token>"), given once, stable for the attempt
+//   a.smpIdb  — true once the record is verified in IndexedDB; dbJson then leaves samples out
+//   a.smpN    — sample count (persisted), so nothing needs the points to know they exist
+// One record per attempt, so a lap writes only its own ~30 KB (never the whole day). A write is
+// READ BACK and compared before the flag goes on; until then (or with no IndexedDB) the samples
+// stay in the blob exactly as before. The live day's attempts stay in memory; a closed day's are
+// loaded by ensureHiRes(s) (the session view, exports and sharing await it).
+const _smpWrites=new Set();                    // sk being written right now
+const _smpLoading=new Map();                   // session id -> load promise
+const _smpMem=new Map(), SMP_MEM_CAP=12e6;     // session id -> chars of samples held in memory (LRU)
+let _smpMemBytes=0, _smpTimer=null, _smpSeq=0;
+// every attempt object a session owns (today's list, held "which layout?" laps, earlier layouts)
+function smpAttempts(s){
+ if(!s) return [];
+ const out=new Set(s.attempts||[]);
+ for(const a of (s.held||[])) out.add(a);
+ for(const p of (s.layoutParts||[])) for(const a of (p.attempts||[])) out.add(a);
+ return [...out];
+}
+// an attempt as it was before the store existed (exports/shares carry no storage bookkeeping)
+function smpPlain(a){
+ if(!a || !("sk" in a || "smpIdb" in a || "smpN" in a)) return a;
+ const o=Object.assign({},a); delete o.sk; delete o.smpIdb; delete o.smpN; return o;
+}
+function smpLoaded(a){ return !a || !a.smpIdb || Array.isArray(a.samples); }
+function smpReady(s){ return !s || smpAttempts(s).every(smpLoaded); }
+// several gets / puts in ONE transaction (a day has dozens of laps). Globals, so tests can fail them.
+function smpGetMany(keys){
+ return rlIdb().then(d=>new Promise(res=>{
+  if(!d) return res(null);
+  try{
+   const tx=d.transaction("samples","readonly"), st=tx.objectStore("samples"), out=new Array(keys.length);
+   keys.forEach((k,i)=>{ const q=st.get(k); q.onsuccess=()=>{ out[i]=q.result; }; });
+   tx.oncomplete=()=>res(out);
+   tx.onerror=tx.onabort=e=>{ try{ e&&e.preventDefault&&e.preventDefault(); }catch(_){} res(null); };
+  }catch(_){ res(null); }
+ }));
+}
+function smpPutMany(entries){
+ return rlIdb().then(d=>new Promise(res=>{
+  if(!d) return res(null);
+  try{
+   const tx=d.transaction("samples","readwrite"), st=tx.objectStore("samples");
+   for(const [k,v] of entries) st.put(v,k);
+   tx.oncomplete=()=>res(true);
+   tx.onerror=tx.onabort=e=>{ try{ e&&e.preventDefault&&e.preventDefault(); }catch(_){} res(null); };
+  }catch(_){ res(null); }
+ }));
+}
+function smpKeys(){ return rlIdbReq("samples","readonly",st=>st.getAllKeys()).then(ks=>Array.isArray(ks)?ks.map(String):null); }
+function smpDelKeys(keys){ if(!keys.length) return Promise.resolve(true); return rlIdb().then(d=>new Promise(res=>{
+ if(!d) return res(null);
+ try{ const tx=d.transaction("samples","readwrite"), st=tx.objectStore("samples"); for(const k of keys) st.delete(k);
+  tx.oncomplete=()=>res(true); tx.onerror=tx.onabort=e=>{ try{ e&&e.preventDefault&&e.preventDefault(); }catch(_){} res(null); };
+ }catch(_){ res(null); } })); }
+// a session deleted: its laps' records go too
+function smpDelSession(id){
+ id=String(id); smpMemDel(id);
+ if(_hiNoIdb || typeof IDBKeyRange==="undefined") return Promise.resolve(null);
+ return rlIdbReq("samples","readwrite",st=>{ st.delete(IDBKeyRange.bound(id+"|", id+"|￿")); });
+}
+function smpMemPut(s,n){
+ const id=String(s.id);
+ if(_smpMem.has(id)){ _smpMemBytes-=_smpMem.get(id); _smpMem.delete(id); }
+ _smpMem.set(id,n); _smpMemBytes+=n;
+ for(const k of [..._smpMem.keys()]){
+  if(_smpMemBytes<=SMP_MEM_CAP) break;
+  if(k===id || k===_hiPin || k===String(db.activeSessionId)) continue;
+  const o=trSess(k);
+  if(o && smpAttempts(o).some(a=>a.sk && _smpWrites.has(a.sk))) continue;
+  _smpMemBytes-=_smpMem.get(k); _smpMem.delete(k);
+  if(o) for(const a of smpAttempts(o)) if(a.smpIdb) delete a.samples;   // safe in IndexedDB: re-read on demand
+ }
+}
+function smpMemDel(id){ id=String(id); if(_smpMem.has(id)){ _smpMemBytes-=_smpMem.get(id); _smpMem.delete(id); } }
+// load a closed session's lap samples; resolves true when every one is in memory
+function ensureSamples(s){
+ if(!s || smpReady(s)) return Promise.resolve(true);
+ const id=String(s.id);
+ if(_smpLoading.has(id)) return _smpLoading.get(id);
+ const p=(async()=>{
+  const need=smpAttempts(s).filter(a=>!smpLoaded(a));
+  const keys=[...new Set(need.map(a=>a.sk))];
+  const vals=await smpGetMany(keys);
+  if(!vals) return false;                               // couldn't read: never treated as "gone"
+  const by=new Map(); keys.forEach((k,i)=>by.set(k,vals[i]));
+  let n=0, gone=0;
+  for(const a of need){
+   if(Array.isArray(a.samples)) continue;
+   const v=by.get(a.sk);
+   let arr=null; if(typeof v==="string"){ try{ arr=JSON.parse(v); }catch(_){} }
+   if(Array.isArray(arr)){ a.samples=arr; n+=v.length; continue; }
+   if(v===undefined && !_smpWrites.has(a.sk)){          // cleared by the browser: honest, no phantom replay
+    a.samples=[]; a.smpIdb=false; a.smpN=0; gone++;
+   }
+  }
+  if(n) smpMemPut(s,n);
+  if(gone){ storagePruned=true; saveDb(); }
+  return smpReady(s);
+ })().catch(()=>false).finally(()=>_smpLoading.delete(id));
+ _smpLoading.set(id,p);
+ return p;
+}
+// every attempt whose samples are only in the blob → IndexedDB (verified), then out of the blob.
+// Runs shortly after any save (a lap just recorded, an import, a demo day) and once per load
+// (the migration of an old blob). Idempotent; any failure leaves the samples in the blob.
+function smpSoon(){ if(_smpTimer || _hiNoIdb) return; _smpTimer=setTimeout(()=>{ _smpTimer=null; smpSweep(); }, 0); }
+async function smpSweep(){
+ const d=await rlIdb(); if(!d) return {moved:0, kept:0, idb:false};
+ const todo=[];
+ for(const s of db.sessions){
+  const pre=String(s.id)+"|";
+  for(const a of smpAttempts(s)){
+   if(a.smpIdb || !Array.isArray(a.samples) || !a.samples.length) continue;
+   if(a.sk && _smpWrites.has(a.sk)) continue;
+   if(!a.sk || !String(a.sk).startsWith(pre)) a.sk=pre+Date.now().toString(36)+"."+(++_smpSeq).toString(36)+Math.random().toString(36).slice(2,6);
+   todo.push({s, a, arr:a.samples, k:a.sk});
+  }
+ }
+ if(!todo.length) return {moved:0, kept:0, idb:true};
+ for(const t of todo){ t.str=JSON.stringify(t.arr); _smpWrites.add(t.k); }
+ let moved=0, kept=0;
+ try{
+  const ok=await smpPutMany(todo.map(t=>[t.k,t.str]));
+  const back=ok?await smpGetMany(todo.map(t=>t.k)):null;
+  const mem=new Map();
+  todo.forEach((t,i)=>{
+   if(ok && back && back[i]===t.str && t.a.samples===t.arr && t.a.sk===t.k && db.sessions.includes(t.s)){
+    t.a.smpIdb=true; t.a.smpN=t.arr.length; moved++;
+    mem.set(t.s, (mem.get(t.s)||0)+t.str.length);
+   } else kept++;
+  });
+  for(const [s,n] of mem) smpMemPut(s, (_smpMem.get(String(s.id))||0)+n);
+ } finally { for(const t of todo) _smpWrites.delete(t.k); }
+ if(moved) saveDb();
+ return {moved, kept, idb:true};
+}
+// once per load: move what is still in the blob, then tidy — records no attempt owns go, and an
+// attempt whose record the browser cleared says so (no replay) instead of claiming one
+let smpMigrated=null;
+async function smpMigrate(){
+ const d=await rlIdb(); if(!d) return {moved:0, kept:0, idb:false};
+ const act=activeSession(); if(act) await ensureSamples(act);   // the live day's delta reference
+ const r=await smpSweep();
+ const ks=await smpKeys();
+ if(ks){
+  const have=new Set(ks), own=new Set();
+  let gone=0;
+  for(const s of db.sessions) for(const a of smpAttempts(s)){
+   if(!a.smpIdb || !a.sk) continue;
+   own.add(a.sk);
+   if(!have.has(a.sk) && !_smpWrites.has(a.sk)){
+    if(Array.isArray(a.samples) && a.samples.length){ a.smpIdb=false; smpSoon(); }   // still in memory: stored again
+    else { a.samples=[]; a.smpIdb=false; a.smpN=0; gone++; }
+   }
+  }
+  const orphans=ks.filter(k=>!own.has(k) && !_smpWrites.has(k));
+  if(orphans.length) smpDelKeys(orphans);
+  if(gone){ storagePruned=true; saveDb(); }
+ }
+ return r;
+}
+
 // ---- once per load: move old localStorage copies across, then tidy ----
 // Each copy is written, READ BACK and compared before its localStorage key goes; any
 // failure leaves the key exactly where it was (it's tried again next load). Idempotent.
@@ -2239,8 +2408,11 @@ async function hiMigrate(){
  }
  if(changed){ saveDb(); if(typeof renderHistory==="function") try{ renderHistory(); }catch(_){} }
  // warm the newest few copies (the layouts' reference lines and the debrief read them)
+ // (at most half the memory cache's worth: a full-rate long day is ~12 MB, and warming four of
+ // those at start-up would only push each other out again)
  const recent=db.sessions.filter(s=>s.hasHires).sort((a,b)=>b.startedAt-a.startedAt).slice(0,4);
- for(const s of recent) await ensureHiRes(s);
+ let warm=0;
+ for(const s of recent){ if(warm && warm+(s.hiBytes||0)>HI_MEM_CAP/2) break; warm+=s.hiBytes||0; await ensureHiRes(s); }
  return {moved, kept, idb:true};
 }
 // ask once for persistent storage, so the browser doesn't clear the copies when space runs low
@@ -2254,7 +2426,8 @@ async function hiAskPersist(){
  }catch(_){ return null; }
 }
 async function hiPersisted(){ try{ return navigator.storage && navigator.storage.persisted ? await navigator.storage.persisted() : null; }catch(_){ return null; } }
-setTimeout(()=>{ trailMigrated=trailMigrate().catch(()=>({moved:0, kept:0, idb:false}));
+setTimeout(()=>{ smpMigrated=smpMigrate().catch(()=>({moved:0, kept:0, idb:false}));
+ trailMigrated=smpMigrated.then(()=>trailMigrate()).catch(()=>({moved:0, kept:0, idb:false}));
  hiMigrated=trailMigrated.then(()=>hiMigrate()).catch(()=>({moved:0, kept:0, idb:false}));
  hiMigrated.then(r=>{ if(r && r.idb) hiAskPersist(); }); }, 0);
 // saveDb() is called on every lap, every gate drag and every status tick that
@@ -2277,9 +2450,11 @@ document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==
 const dbJson=()=>JSON.stringify(db,function(k,v){
  if(typeof k==="string"&&k[0]==="_") return undefined;
  if(k==="track" && Array.isArray(v) && this && this.trailIdb && this.attempts) return undefined;
+ if(k==="samples" && this && this.smpIdb) return undefined;   // a lap's samples verified in IndexedDB
  return v; });
 function saveDbNow(){
  if(typeof ensureLayoutUids==="function") try{ ensureLayoutUids(); }catch(_){}   // 25-layouts: every layout has its stable id
+ smpSoon();   // laps whose samples are still only in the blob → IndexedDB (verified), then out of it
  if(lsSet("rl_tracks",dbJson())) return;
  const old=()=>[...db.sessions].sort((a,b)=>a.startedAt-b.startedAt);
  // 1) drop stored hi-res of oldest sessions — only copies that are IN localStorage (the
@@ -2543,8 +2718,27 @@ function startSession(opts){
  keepAliveSync();
  if(settings.keepAlive===undefined && !demo) setTimeout(askKeepAlive, 400);
 }
+// END runs in three tasks, so the phone answers at once on a long day: (1) "Saving the day…" is
+// painted; (2) the day's runs are found one last time, it is closed and its copies saved — all of
+// it in one task, as before, so nothing ever sees a half-closed day; (3) the auto-saved file,
+// venue memory, debrief and group post. Same steps, same order, same results. A lap that
+// completes between (1) and (2) belongs to nothing (as one after END always did). Returns a
+// promise that resolves once all of it is done.
+let _endingId=null, _endP=null;
 function endSession(){
- const s=activeSession(); if(!s) return;
+ const s=activeSession(); if(!s) return Promise.resolve();
+ if(_endingId===s.id && _endP) return _endP;
+ _endingId=s.id;
+ try{ showStripNote("Saving the day…"); }catch(_){}
+ const later=fn=>new Promise(r=>setTimeout(()=>{ try{ fn(); }catch(e){ console.warn("END",e); } r(); }, 0));
+ let closed=false;
+ return _endP=later(()=>{ try{ closed=endSessionNow(s); } finally { _endingId=null; } })
+  .then(()=>closed?later(()=>endSessionAfter(s)):null)
+  .finally(()=>{ _endP=null; });
+}
+function endSessionNow(s0){
+ const s=activeSession(); if(!s || s!==s0) return false;
+ if(typeof scanTimer!=="undefined" && scanTimer){ clearTimeout(scanTimer); scanTimer=null; }   // one scan, now (not again 250 ms later)
  try{ scanRuns(); }catch(_){}
  try{ localStorage.removeItem("rl_ckpt_"+s.id); }catch(_){}
  s.endedAt=Date.now(); db.activeSessionId=null;
@@ -2556,7 +2750,7 @@ function endSession(){
  s.ms0=sessMs0;                                         // device-ms base of s.track (for the day timeline)
  if(st && st.ms!=null && !demo) s.clk={dev:st.ms, wall:Date.now()};
  // keep the full-rate stream too (50 Hz) in its own storage key, for hi-res replay
- const hr=decimateSamples(buildHiRes(hiResBuf), 20000);
+ const hr=hiKeep(buildHiRes(hiResBuf));
  s.hasHires = hr.length>1 && saveHires(s.id, hr);
  // the day's 5-second batches (02 hiLiveFlush) go once the final copy is safely stored
  { const sid=s.id, had=hr.length>1; hiSaved(sid).then(ok=>{ if(!had || (ok && s.hasHires)) hiLiveClear(sid); }); }
@@ -2573,8 +2767,12 @@ function endSession(){
  autoStartBlockUntil=Date.now()+20*60*1000;   // you said END — crossing the line on the way out isn't a new session
  dayWatchBlockUntil=Date.now()+3*60*1000;   // the recorded-day finder only pauses 3 min: a road drive out is dropped by itself (no run in 30 min), a real second session isn't missed
  conStatus("");   // "Session started itself…" / "leave the screen on" hints are over
+ try{ const n=document.getElementById("lastRun"); if(n && /Saving the day/.test(n.textContent)) n.style.display="none"; }catch(_){}
  saveDb(true); renderSessionUI();
  keepAliveSync();
+ return true;
+}
+function endSessionAfter(s){
  // auto-save the full session file to Downloads on every end: phone storage is
  // small and prunable, a .json in Downloads is forever (and shareable as-is).
  // MENU → AUTO-SAVE FILES toggles it off.
@@ -2605,13 +2803,36 @@ function decimateSamples(arr, maxPts){
  for(let i=0;i<maxPts;i++) out.push(arr[Math.floor(i*step)]);
  return out;
 }
+// The full-rate copy kept for a session. It used to be thinned to 20,000 samples — fine for
+// localStorage, but a 38-minute 25 Hz day was saved at ~8.7 Hz. It lives in IndexedDB now (bounded
+// by the phone's disk, shed only near the real quota), so it keeps up to HI_KEEP_MAX samples:
+// measured ~105 bytes a sample → ≤ ~12.6 MB a day, a 40-minute day of 25 Hz fixes + 25 Hz motion
+// rows in full. Longer than that, EVERY GPS fix is still kept (the lap timing's input) and only
+// the motion-only rows between them are thinned; past 120,000 fixes (80 min) the fixes thin evenly.
+const HI_KEEP_MAX=120000;
+function hiKeep(arr, cap){
+ cap=cap||HI_KEEP_MAX;
+ if(!arr || arr.length<=cap) return arr||[];
+ const g=arr.g;                                   // buildHiRes: 1 = a GPS fix, 0 = a motion-only row
+ if(!g || g.length!==arr.length) return decimateSamples(arr, cap);
+ let nG=0; for(let i=0;i<g.length;i++) nG+=g[i];
+ if(nG>=cap) return decimateSamples(arr.filter((_,i)=>g[i]), cap);
+ const nI=arr.length-nG, keepI=cap-nG, step=nI/keepI, out=[];
+ let k=0, next=0;                                 // the k-th motion row is kept when it reaches the next even step
+ for(let i=0;i<arr.length;i++){
+  if(g[i]){ out.push(arr[i]); continue; }
+  if(k>=Math.floor(next) && out.length<cap){ out.push(arr[i]); next+=step; }
+  k++;
+ }
+ return out;
+}
 function recordAttempt(time,splits,samples,flags){
  if(time==null) return;
  // laps are only bundled while a timing session is running. No session = the
  // recorder still has the full raw log, but nothing auto-starts behind your
  // back (that was the old "session enabled itself" behaviour).
  const s=activeSession();
- if(!s) return;
+ if(!s || _endingId===s.id) return;   // END pressed: the day is closing
  s.attempts.push(Object.assign({n:s.attempts.length+1, time, splits:Object.assign({},splits||{}),
   samples:decimateSamples(samples||[]), ts:Date.now(), ms:(st&&st.ms!=null)?st.ms:undefined}, flags||{}));
  saveDb(); renderSessionUI();
@@ -2782,8 +3003,8 @@ function onTelemetry(hex){
  // smoother than (and immune to the batching of) the 10 Hz JSON status
  if(liveLa!==null && liveFix>=3){
   const pos=[liveLa,liveLo];
-  if(carMk) carMk.setLatLng(pos);
-  if(carMkMini) carMkMini.setLatLng(pos);
+  if(carMk && tabShown("tab-map")) carMk.setLatLng(pos);         // a hidden map isn't redrawn (15 updateMaps catches up)
+  if(carMkMini && tabShown("tab-live")) carMkMini.setLatLng(pos);
  }
 }
 // Ask the logger to re-stream whatever we missed (BLE drop, screen off). Its
@@ -2894,15 +3115,17 @@ function buildHiRes(buf){
   const span=(c.tm-a.tm)||1, f=Math.max(0,Math.min(1,(ms-a.tm)/span));
   return [a.la+(c.la-a.la)*f, a.lo+(c.lo-a.lo)*f, a.v+(c.v-a.v)*f];
  };
- const out=[];
+ const out=[], isG=new Uint8Array(arr.length);
  for(const s of arr){
   let la,lo,v;
   if(s.pos){ la=s.la; lo=s.lo; v=s.v; } else { [la,lo,v]=posAt(s.tm); }
   const o={t:(s.tm-ms0)/1000, la, lo, v, ay:s.ay, ax:s.ax};
   if(s.pos && s.ha!=null) o.ha=s.ha;      // GPS's own accuracy estimate (m) — flags weak laps
   if(s.pos) dopCopy(o, s);                // RTL2: the receiver's velocity (fixes only — 36)
+  if(s.pos) isG[out.length]=1;
   out.push(o);
  }
+ out.g=isG;                               // which rows are fixes (hiKeep); not part of the saved JSON
  if(typeof dataStampClock==="function") dataStampClock(out, g, ms0);   // 27-data: UTC for exports
  try{
   const al=alignImu(out);
@@ -2924,12 +3147,23 @@ function sessionHiRes(s){
 // recorded before the ingestion sanity gate carry pre-fix GPS records with
 // garbage coordinates (and the odd corrupt timestamp). The median position is
 // robust against them; anything >~0.5° (~50 km) away in one session is junk.
+// k-th smallest value of a typed array (reorders it) — Hoare selection, O(n)
+function nthValue(a, k){
+ let l=0, r=a.length-1;
+ while(l<r){
+  const x=a[(l+r)>>1]; let i=l, j=r;
+  while(i<=j){ while(a[i]<x) i++; while(a[j]>x) j--; if(i<=j){ const t=a[i]; a[i]=a[j]; a[j]=t; i++; j--; } }
+  if(k<=j) r=j; else if(k>=i) l=i; else return a[k];
+ }
+ return a[k];
+}
 function dropJunkPoints(src){
- const lat=[], lon=[];
- for(const p of src) if(p.la&&p.lo){ lat.push(p.la); lon.push(p.lo); }
- if(lat.length<10) return src.filter(p=>p.la&&p.lo);
- lat.sort((a,b)=>a-b); lon.sort((a,b)=>a-b);
- const mla=lat[lat.length>>1], mlo=lon[lon.length>>1];
+ let n=0; for(const p of src) if(p.la&&p.lo) n++;
+ if(n<10) return src.filter(p=>p.la&&p.lo);
+ // the median by selection (the value a full sort puts at n/2), not a whole sort of a full-rate day
+ const lat=new Float64Array(n), lon=new Float64Array(n); n=0;
+ for(const p of src) if(p.la&&p.lo){ lat[n]=p.la; lon[n]=p.lo; n++; }
+ const mla=nthValue(lat, n>>1), mlo=nthValue(lon, n>>1);
  const ok=src.filter(p=>p.la&&p.lo
    &&Math.abs(p.la-mla)<0.5&&Math.abs(p.lo-mlo)<0.5
    &&(p.fix===undefined||p.fix>=3));
@@ -2961,7 +3195,15 @@ function vintageBadge(s){
   :v==="approx"?'<span class="badge" style="background:#F2A900;color:#1A1A1A" title="recorded with old firmware — clock rebuilt, times ±1–2%">≈ CLOCK</span>'
   :'<span class="badge" style="background:#3B3835;color:#F4F1EA" title="only the live trail — lap times from the logger\'s own timer, map detail coarse">PART DETAIL</span>';
 }
-function renderHistory(){ renderHistoryList(); }
+// The Sessions tab is drawn when it is ON SCREEN: a lap, a save or a migration while it is hidden
+// only marks it dirty (redrawing 30 hidden cards on every lap cost 8–15 ms at the line), and the
+// tab draws itself when opened (02 nav). renderHistoryList() draws unconditionally.
+let _histDirty=true;
+function renderHistory(){
+ const t=document.getElementById("tab-history");
+ if(t && !t.classList.contains("act")){ _histDirty=true; return; }
+ renderHistoryList();
+}
 // a lap's ⋯ menu: the rare / destructive actions, away from MAP
 function svLapMenu(sid, i, official){
  const s=db.sessions.find(x=>x.id===sid); if(!s || !s.attempts[i]) return;
@@ -3006,6 +3248,7 @@ function sessionLayoutName(s){ const n=sessionNames(s); return n.layout?n.venue+
 // this session holds the venue PB right now
 function sessionIsPb(s){ const v=!s.imported && (db.venues||{})[s.trackId]; return !!(v && v.pb && v.pb.sessId===s.id); }
 function renderHistoryList(){
+ _histDirty=false;
  const list=document.getElementById("historyList");
  const sorted=[...db.sessions].sort((a,b)=>b.startedAt-a.startedAt);
  const note=storagePruned
@@ -3075,7 +3318,7 @@ function toggleRaw(){
 function openSessionView(sessId){
  const s=db.sessions.find(x=>x.id===sessId); if(!s) return;
  _hiPin=String(s.id);
- if(!hiReady(s)) return ensureHiRes(s).then(()=>{ if(db.sessions.includes(s)) openSessionViewNow(sessId); });
+ if(!hiReady(s) || !smpReady(s)) return ensureHiRes(s).then(()=>{ if(db.sessions.includes(s)) openSessionViewNow(sessId); });
  return openSessionViewNow(sessId);
 }
 function openSessionViewNow(sessId){
@@ -3086,12 +3329,6 @@ function openSessionViewNow(sessId){
  // times on the session's own layout (viewTrack), db.active is left alone and
  // no gate is renamed (audit: opening an old day used to switch the live track)
  { const la=document.getElementById("svLayoutAsk"); if(la) la.style.display="none"; }
- const hr=sessionHiRes(s), hires=hr.length>=20;
- let src=hires?hr:sessionTrail(s);   // let: repairTimeAxis may replace it below
- // already-saved sessions can carry pre-fix junk records (garbage coordinates
- // that painted the map "all over the world"). Points >~50 km from the median
- // position are physically impossible within one session — drop them.
- if(src && src.length>20) src=dropJunkPoints(src);
  // header: layout name + date once (a date-named layout used to repeat it)
  const title=`${sessionLayoutName(s)} · ${fmtDay(s.startedAt)} ${fmtClock(s.startedAt)}`;
  openAna(title);
@@ -3106,6 +3343,24 @@ function openSessionViewNow(sessId){
  // 27-data: where this session's data lives (pips + one ⓘ line) replaces the hint prose
  const dataHdr=typeof dataSvHeader==="function";
  if(dataHdr) try{ dataSvHeader(s); }catch(_){}
+ // the view is up with its title, laps and pips: paint that, THEN read the recording (a full-rate
+ // day is ~12 MB to parse) in its own task, then draw the map and start the analysis — the same
+ // steps in the same order as before, just not all in one frozen task
+ clearReplayView();
+ const tok=++_svTok, live=()=>tok===_svTok && anaSessionId===sessId;
+ setTimeout(()=>{ if(!live()) return;
+  const hr=sessionHiRes(s);
+  setTimeout(()=>{ if(live()) svOpenBody(s, sessId, title, dataHdr, hr); }, 0);
+ }, 0);
+}
+let _svTok=0;
+function svOpenBody(s, sessId, title, dataHdr, hr){
+ const hires=hr.length>=20;
+ let src=hires?hr:sessionTrail(s);   // let: repairTimeAxis may replace it below
+ // already-saved sessions can carry pre-fix junk records (garbage coordinates
+ // that painted the map "all over the world"). Points >~50 km from the median
+ // position are physically impossible within one session — drop them.
+ if(src && src.length>20) src=dropJunkPoints(src);
  const anaout=document.getElementById("anaout");
  if(!src || src.length<2){
   anaout.style.display="none";
@@ -3159,7 +3414,7 @@ function openSessionViewNow(sessId){
  if(!s.imported && (!s.debrief || (truthIsLogger(s) && s.debrief.src!=="logger"))){ try{ updateVenueMemory(s); }catch(_){} }
  // let the overlay lay out first so the chart canvases have a real width
  setTimeout(()=>{
-  try{ runAnalysis(pts, I, title); }
+  try{ runAnalysis(pts, I, title, {staged:true}); }   // laps first; coach, compare, g-g follow in their own tasks
   catch(e){ anaMsg("Couldn't analyse this session: "+e.message); }
   // driven on another layout at this venue? offer it (never re-timed silently)
   // the view's clock base on the attempts' clock (a day on several layouts counts only its current window)
@@ -3867,7 +4122,7 @@ function sessionBundle(s){
    // each time was measured — "rec" its full-rate recording, "dev" its own lap timer,
    // "live" provisional (re-measured on arrival, replaced once the recording is pulled)
    source:{timing:"logger", trail10hz:"logger status stream (10 Hz, fills holes)", hires:"logger full-rate GPS/IMU"},
-   attempts:s.attempts, trail10hz:sessionTrail(s), hires:sessionHiRes(s) };
+   attempts:s.attempts.map(smpPlain), trail10hz:sessionTrail(s), hires:sessionHiRes(s) };
 }
 // The server caps uploads at 8 MB; a long session's full-rate stream can
 // exceed it — thin the hi-res data (halve until it fits; lap TIMES are exact
@@ -4121,7 +4376,7 @@ function deleteSession(id){
  if(!s) return;
  if(s.id===db.activeSessionId){ alert("End the active session first."); return; }
  if(!confirm(`Delete this session (${s.attempts.length} runs)?`)) return;
- removeHires(s.id); trailStore.del(s.id);
+ removeHires(s.id); trailStore.del(s.id); smpDelSession(s.id);
  db.sessions=db.sessions.filter(x=>x.id!==s.id);
  if(anaSessionId===s.id) anaSessionId=null;
  saveDb();
@@ -4221,7 +4476,7 @@ let replayCorners=true;   // OFF folds corner zones into brake-in / power-out
 // ONE zone, not 30 dots. Classify on the speed slope over a ±0.35 s window,
 // then merge into zones, absorbing blips shorter than ~0.8 s into whichever
 // neighbour is longer. RAW mode keeps the per-sample truth available.
-function smoothPhases(pts){
+function smoothPhasesRaw(pts){
  const n=pts.length, ph=new Array(n).fill("coast");
  if(n<3) return ph;
  for(let i=0;i<n;i++){
@@ -4243,7 +4498,50 @@ function smoothPhases(pts){
   const dvdt=(c0&&c1&&dt>0.05)?((s1/c1)-(s0/c0))/dt:0;
   ph[i]=classifyPhase(dvdt, pts[i].ay).phase;
  }
+ return ph;
+}
+function smoothPhases(pts){
+ const n=pts.length, ph=smoothPhasesRaw(pts);
+ if(n<3) return ph;
  // run-length zones
+ const zones=[];
+ for(let i=0;i<n;i++){
+  if(!zones.length||zones[zones.length-1].p!==ph[i]) zones.push({p:ph[i],i0:i,i1:i});
+  else zones[zones.length-1].i1=i;
+ }
+ const dur=z=>pts[z.i1].t-pts[z.i0].t;
+ // absorb short zones: repeatedly the FIRST short one goes into its longer neighbour, and the two
+ // zones it separated join if they are the same phase. (It used to restart from zone 0 after every
+ // merge and re-scan every pair — quadratic: 750 ms on a 40-minute 25 Hz day.) Zones only ever
+ // grow, so none before the merge point can turn short: resuming from the zone before it, on a
+ // linked list, gives exactly the same zones in linear time.
+ // corners toggled off: fold EVERY corner zone into its longer neighbour — on point-and-squirt
+ // courses the amber slivers are noise, and "brake in, power out" is how drivers read a corner anyway
+ const Z=zones.length, P=new Int32Array(Z), N=new Int32Array(Z);
+ for(let k=0;k<Z;k++){ P[k]=k-1; N[k]=k+1<Z?k+1:-1; }
+ const short=z=>dur(z)<0.8 || (!replayCorners && z.p==="corner");
+ let head=0, count=Z, cur=0;
+ while(count>1 && cur!==-1){
+  const z=zones[cur];
+  if(!short(z)){ cur=N[cur]; continue; }
+  const pi=P[cur], ni=N[cur], prev=pi>=0?zones[pi]:null, next=ni>=0?zones[ni]:null;
+  const into=(prev&&next)?(dur(prev)>=dur(next)?prev:next):(prev||next);
+  into.i0=Math.min(into.i0,z.i0);
+  into.i1=Math.max(into.i1,z.i1);
+  if(pi>=0) N[pi]=ni; else head=ni;
+  if(ni>=0) P[ni]=pi;
+  count--;
+  if(prev && next && prev.p===next.p){ prev.i1=next.i1; const nn=N[ni]; N[pi]=nn; if(nn>=0) P[nn]=pi; count--; }
+  cur=pi>=0?pi:head;
+ }
+ for(let k=head;k!==-1;k=N[k]){ const z=zones[k]; for(let i=z.i0;i<=z.i1;i++) ph[i]=z.p; }
+ return ph;
+}
+
+// the original merge loop — the reference tests/app/perf.mjs checks smoothPhases against
+function smoothPhasesRef(pts){
+ const n=pts.length, ph=smoothPhasesRaw(pts);
+ if(n<3) return ph;
  const zones=[];
  for(let i=0;i<n;i++){
   if(!zones.length||zones[zones.length-1].p!==ph[i]) zones.push({p:ph[i],i0:i,i1:i});
@@ -6453,7 +6751,7 @@ function initMap(){
  const sg=startGate();
  map.setView(sg?[sg.la,sg.lo]:(st.la?[st.la,st.lo]:[0,0]),
              (sg||st.la)?DEFAULT_ZOOM:2);
- trailLine=L.polyline([],{color:"#08f",weight:3,opacity:.8}).addTo(map);
+ trailLine=tdNew(map);   // body + head (15 updateMaps)
  trailDrawnM=0;
  // a tap only PLACES a line while the MAP tab is editing lines (34-maptab); otherwise it
  // just dismisses the line-name tip. A tap on a line itself is handled by gateTap.
@@ -6490,7 +6788,7 @@ function initMini(){
  const sg=startGate();
  mini.setView(sg?[sg.la,sg.lo]:(st.la?[st.la,st.lo]:[0,0]),
               (sg||st.la)?DEFAULT_ZOOM:2);
- trailMini=L.polyline([],{color:"#08f",weight:3,opacity:.8}).addTo(mini);
+ trailMini=tdNew(mini);
  trailDrawnMini=0;
  redrawMarks();
  drawOutline();
@@ -7035,7 +7333,7 @@ function openSettings(){
   ${typeof runSelfTest==="function"?`<button class="b" id="selfTestBtn" style="margin-top:6px" onclick="runSelfTest()">RUN SELF-TEST</button>
   ${note("about 20 s: demo days, imports, exports and the board through a sealed copy of the app — your data isn't touched")}`:""}`;
  // plain words (review4 F17): no design codename, the firmware as "3 (build 6)"
- html+=`<div class="muted" style="text-align:center;margin:10px 0">App ${"2026-11-28 03:07".split(" ")[0]}${st&&st.fw?" · logger firmware "+st.fw+(st.fb?" (build "+st.fb+")":""):""}</div>`;
+ html+=`<div class="muted" style="text-align:center;margin:10px 0">App ${"2026-11-28 04:09".split(" ")[0]}${st&&st.fw?" · logger firmware "+st.fw+(st.fb?" (build "+st.fb+")":""):""}</div>`;
  document.getElementById("sheetbtns").innerHTML=html;
  // Data & storage lives in ONE place — its own sheet (MANAGE); Settings carries the one-line
  // summary (review4 F16: it used to be rendered here AND as the DATA & STORAGE sheet)
@@ -7086,41 +7384,66 @@ function adjSetting(key,delta,min,max){
 }
 function toggleSetting(key){ settings[key]=!settings[key]; saveSettings(); openSettings(); }
 let lastCenter=0, tapMarker=null;
+// The live trail on each map is TWO polylines: a fixed body and a short head. Leaflet redraws a
+// whole polyline on every addLatLng (1 ms at 500 points, 8.5 ms at 6000, per map, per 10 Hz tick),
+// so new points go onto the head (≤ TRAIL_FOLD points) and the head is folded into the body once
+// it is long — one full redraw every ~30 s instead of every tick. The drawn line is the same.
+// A map that isn't on screen isn't touched at all; it catches up (one fold) when it is shown.
+const TRAIL_FOLD=300;
+function tdNew(target){
+ const o={color:"#08f",weight:3,opacity:.8};
+ return {body:L.polyline([],o).addTo(target), head:L.polyline([],o).addTo(target), hn:0};
+}
+// draw trail[drawn..] onto a body+head pair; returns the new drawn count
+function tdSync(td, drawn, fold){
+ if(!td) return drawn;
+ const add=trail.length-drawn;
+ if(fold || add>TRAIL_FOLD || td.hn+add>TRAIL_FOLD){         // fold: the body takes everything, the head restarts at its end
+  td.body.setLatLngs(trail.slice());
+  td.head.setLatLngs(trail.length?[trail[trail.length-1]]:[]); td.hn=0;
+  return trail.length;
+ }
+ while(drawn<trail.length){ td.head.addLatLng(trail[drawn++]); td.hn++; }
+ return drawn;
+}
+// every point of a drawn trail (body + head without the shared joint) — for tests and exports of the view
+function tdPoints(td){ if(!td) return []; const b=td.body.getLatLngs(), h=td.head.getLatLngs(); return b.concat(b.length?h.slice(1):h); }
+function tabShown(id){ const e=document.getElementById(id); return !!e && e.classList.contains("act"); }
+let _miniPanAt=0;
 function updateMaps(){
  if(!st.la || st.f<3) return;
  const pos=[st.la,st.lo];
- // Trail lines are drawn INCREMENTALLY (addLatLng per new point). Rebuilding a
- // 6000-point polyline from scratch on every 10 Hz tick, on two maps, was heavy
- // enough to make the whole live view feel laggy on a phone. A full rebuild
- // only happens occasionally to trim the capped trail's stale head.
- if(trailShifts>100){
-  trailShifts=0;
-  if(trailLine){ trailLine.setLatLngs(trail); trailDrawnM=trail.length; }
-  if(trailMini){ trailMini.setLatLngs(trail); trailDrawnMini=trail.length; }
- }
- if(map){
+ // the capped trail dropped points off its tail: rebuild occasionally to trim the stale start
+ const trim=trailShifts>100; if(trim) trailShifts=0;
+ if(map && tabShown("tab-map")){
   if(!carMk) carMk=L.marker(pos,{icon:carIcon('id="car1"')}).addTo(map);
   carMk.setLatLng(pos);
   const e1=document.getElementById("car1");
   if(e1) e1.style.transform=`rotate(${st.hd||0}deg)`;
-  while(trailDrawnM<trail.length) trailLine.addLatLng(trail[trailDrawnM++]);
+  trailDrawnM=tdSync(trailLine, trailDrawnM, trim || trailLine._trim);
+  if(trailLine) trailLine._trim=false;
   if(followMe && Date.now()-lastCenter>4000 &&
-     document.getElementById("tab-map").classList.contains("act") &&
      !document.getElementById("sheet").classList.contains("up")){
    lastCenter=Date.now(); map.panTo(typeof mtVisCenter==="function"?mtVisCenter(pos):pos,{animate:true});   // centred in the map left visible by the drawer
   }
- }
- if(mini){
+ } else if(trim && trailLine) trailLine._trim=true;           // hidden: trim when it is next shown
+ if(mini && tabShown("tab-live")){
   if(!carMkMini){
    carMkMini=L.marker(pos,{icon:carIcon('id="car2"')}).addTo(mini);
-   mini.setView(pos,DEFAULT_ZOOM);
+   mini.setView(pos,DEFAULT_ZOOM); _miniPanAt=Date.now();
   }
   carMkMini.setLatLng(pos);
   const e2=document.getElementById("car2");
   if(e2) e2.style.transform=`rotate(${st.hd||0}deg)`;
-  while(trailDrawnMini<trail.length) trailMini.addLatLng(trail[trailDrawnMini++]);
-  mini.panTo(pos,{animate:false});
- }
+  trailDrawnMini=tdSync(trailMini, trailDrawnMini, trim || trailMini._trim);
+  if(trailMini) trailMini._trim=false;
+  // recentre at most twice a second — sooner only when the car nears the edge of the mini map
+  const now=Date.now();
+  let pan=now-_miniPanAt>=500;
+  if(!pan){ try{ const sz=mini.getSize(), pt=mini.latLngToContainerPoint(pos);
+   pan=pt.x<sz.x*0.2 || pt.x>sz.x*0.8 || pt.y<sz.y*0.2 || pt.y>sz.y*0.8; }catch(_){ pan=true; } }
+  if(pan){ _miniPanAt=now; mini.panTo(pos,{animate:false}); }
+ } else if(trim && trailMini) trailMini._trim=true;
 }
 
 // ---------------- buttons ----------------
@@ -8140,7 +8463,7 @@ function analyzeBuffer(buf, fname){
  if(xferAction==="analyze-session" && anaSessionId){
   const s=db.sessions.find(x=>x.id===anaSessionId);
   if(s && !s.hasHires){
-   s.hasHires=saveHires(s.id, decimateSamples(samples, 20000));
+   s.hasHires=saveHires(s.id, hiKeep(samples));
    s._vint=null;
    // the recording is now the truth for this session — re-fold PB/debrief from it
    if(s.hasHires && !s.imported){ s.debrief=null; try{ updateVenueMemory(s); }catch(_){} }
@@ -8155,7 +8478,7 @@ function analyzeBuffer(buf, fname){
 // Shared analysis core — runs on both parsed .BIN files and saved on-phone
 // session trails. `pts` need lat/lon/spd/t (and ideally ax/ay); `I` is the
 // IMU stream for the g-g diagram.
-function runAnalysis(pts, I, fname){
+function runAnalysis(pts, I, fname, opts){
  project(pts);
  // the session's own layout — opening a day never switches the live one
  const t=(typeof viewTrack==="function")?viewTrack():tr(), stage=t.mode==="stage";
@@ -8178,9 +8501,10 @@ function runAnalysis(pts, I, fname){
   laps=[{n:1, a:pts[0].t, b:pts[pts.length-1].t, time:pts[pts.length-1].t-pts[0].t, rows:pts.slice(), sec:[], out:true, whole:true}];
  }
  const best=laps.reduce((a,b)=>a.time<b.time?a:b);
- renderAnalysis(laps,best,I,fname,computeAccel(pts));
- if(wholeRun) anaMsg("No start/finish crossings found — showing the whole recording. "
-  +"Check the right track is selected and its lines are placed across your path.");
+ const fin=()=>{ if(wholeRun) anaMsg("No start/finish crossings found — showing the whole recording. "
+  +"Check the right track is selected and its lines are placed across your path."); };
+ if(opts && opts.staged) renderAnalysis(laps,best,I,fname,computeAccel(pts),{staged:true, after:fin});
+ else { renderAnalysis(laps,best,I,fname,computeAccel(pts)); fin(); }
 }
 function fmtT(s){ if(s==null) return "--"; return lapClock(Math.max(0,s)); } // 29-format.js
 function cv2d(id,h){
@@ -9016,7 +9340,13 @@ async function cmpPickMember(i){
  try{ const other=await groupFetchMemberSession(row); if(other) cmpSetSource(other.id); }
  catch(e){ alert("Couldn't load their lap: "+(e.message||e)); }
 }
-function renderAnalysis(laps,best,I,fname,accel){
+// opts.staged (the session view): the summary, laps and sectors now; the coach + verdict, the
+// compare card and the g-g diagram each in a task of their own after that, so the map and the
+// laps paint first on a long day. Direct callers get it all synchronously, as before.
+let _anaTok=0;
+function renderAnalysis(laps,best,I,fname,accel,opts){
+ const tok=++_anaTok, staged=!!(opts&&opts.staged);
+ const step=fn=>{ if(!staged) return fn(); setTimeout(()=>{ if(tok===_anaTok) fn(); }, 0); };
  document.getElementById("anaout").style.display="block";
  anaLaps=laps; anaLapsSess=anaSessionId;
  renderAccelResults(accel);
@@ -9063,6 +9393,7 @@ function renderAnalysis(laps,best,I,fname,accel){
  unifyLapsTable(laps);
  renderSectorAnalysis(laps.filter(l=>!l.out),best,nSec);
  coachLapN=null;   // fresh session → coach defaults to the best lap
+ step(()=>{
  renderCoach(laps,best);
  // comparison module: lap A = this session's best; lap B = its 2nd best until the
  // picker (cmpOpenPicker) points it at another day or a friend's session
@@ -9072,7 +9403,9 @@ function renderAnalysis(laps,best,I,fname,accel){
  fillCmpB();
  cmp.frac=0.5;
  const scb=document.getElementById("cmpScrub"); if(scb) scb.value=500;
+ step(()=>{
  renderCompare();
+ step(()=>{
  // --- g-g (only when there is longitudinal g to plot — a 10 Hz phone trail
  // carries no ax, and the "diagram" was a flat horizontal line)
  const ggCard=document.getElementById("anagg").closest(".card");
@@ -9103,6 +9436,8 @@ function renderAnalysis(laps,best,I,fname,accel){
   x.fillText("rings: 0.5g, 1.0g",8,12);
  }
  anaMsg(`Done — ${laps.length} ${laps.length===1?"lap":"laps"} analysed.`);
+ if(opts && opts.after) opts.after();
+ }); }); });
 }
 // ================= connection pill, screen-off recovery =================
 let dayWatchBlockUntil=0, autoStartBlockUntil=0, prevDevA=false, lastCheckpoint=Date.now(), connSyncPending=false;      // after END, crossing the line on the way out doesn't restart timing
@@ -9550,8 +9885,114 @@ function scanRunsSoon(){
  if(scanTimer) return;
  scanTimer=setTimeout(()=>{ scanTimer=null; try{ scanRuns(); }catch(e){ console.warn("run scan failed",e); } }, 250);
 }
-// everything recorded this day, ~10 Hz, on the logger's clock (ms)
+// ---- the live day's GPS records, sorted and GPS-clocked, maintained INCREMENTALLY ----
+// detSamples (the run finder, the day timeline, the delta fallback) and truthSamples (the
+// recording's lap times) both start from hiResBuf's fixes sorted by ms and put on the GPS clock
+// (04 gpsClock). Redoing that over the whole day on every call cost ~O(day) per lap tick and twice
+// at END. The cache below gives the SAME array (L.hr) and the SAME times (L.tm[i], kept apart from
+// the records' own .tm, which buildHiRes re-stamps over the whole buffer) as
+//   hiResBuf.filter(r=>r.pos&&r.la).sort((a,b)=>a.ms-b.ms) + gpsClock()
+// by only processing what was appended since the last call: gpsClock's per-second minimum offsets
+// look ±3 s around each fix, so only fixes from 3 s before the first changed second are re-clocked.
+// Anything that isn't a plain in-order append (a new day, the buffer trimmed or restored, a
+// backfill reaching back in time) rebuilds from scratch.
+let _lc=null;
+function liveClockReset(){ _lc=null; _ds=null; }
+function liveClocked(){
+ const buf=hiResBuf, n=buf.length;
+ let L=_lc;
+ if(L && (L.buf!==buf || n<L.n || (n && buf[0]!==L.first))) L=null;
+ let add=[];
+ if(L){
+  for(let i=L.n;i<n;i++){ const r=buf[i]; if(r.pos && r.la) add.push(r); }
+  const last=L.hr.length?L.hr[L.hr.length-1].ms:-Infinity;
+  if(add.some(r=>r.ms<last)) L=null;                         // reaches back in time: rebuild
+ }
+ if(!L){
+  L={buf, n:0, first:buf[0], hr:[], tm:[], G:[], wrap:0, prev:null, bmin:new Map(), clocked:false, dirtyFrom:null};
+  add=[]; for(let i=0;i<n;i++){ const r=buf[i]; if(r.pos && r.la) add.push(r); }
+ }
+ L.n=n; L.first=buf[0];
+ if(!add.length){ _lc=L; return L; }
+ add.sort((a,b)=>a.ms-b.ms);                                 // stable, and all ≥ the cached tail: same order as one full sort
+ const h0=L.hr.length, g0=L.G.length;
+ for(const s of add){
+  const i=L.hr.length; L.hr.push(s); L.tm.push(s.ms);
+  if(!s.pos || !s.tw) continue;
+  let tw=s.tw+L.wrap;
+  if(L.prev!=null && tw<L.prev-GPS_WEEK_MS/2){ L.wrap+=GPS_WEEK_MS; tw+=GPS_WEEK_MS; }   // week rollover (as gpsClock)
+  L.prev=tw; L.G.push({i, ms:s.ms, tw, off:s.ms-tw, k:Math.floor(s.ms/1000)});
+ }
+ const G=L.G;
+ if(G.length<5){ _lc=L; return L; }                          // gpsClock leaves tm = ms
+ let kc=Infinity;
+ for(let i=g0;i<G.length;i++){ const g=G[i], m=L.bmin.get(g.k); if(m===undefined || g.off<m){ L.bmin.set(g.k,g.off); if(g.k<kc) kc=g.k; } }
+ // re-clock every fix whose ±3 s window saw a new minimum (all of them the first time)
+ let j0=g0;
+ if(!L.clocked){ j0=0; L.clocked=true; }
+ else if(kc<Infinity){ const kk=kc-3; let lo=0, hi=g0; while(lo<hi){ const m=(lo+hi)>>1; if(G[m].k<kk) lo=m+1; else hi=m; } j0=Math.min(j0,lo); }
+ for(let i=j0;i<G.length;i++){
+  const g=G[i]; let est=Infinity;
+  for(let j=g.k-3;j<=g.k+3;j++){ const m=L.bmin.get(j); if(m!==undefined && m<est) est=m; }
+  L.tm[g.i]=(g.off-est<=300)?g.tw+est:g.ms;
+ }
+ L.dirtyFrom=Math.min(L.dirtyFrom==null?Infinity:L.dirtyFrom, j0<G.length?G[j0].ms:Infinity, add[0].ms, h0<L.hr.length?L.hr[h0].ms:Infinity);
+ _lc=L;
+ return L;
+}
+// everything recorded this day, ~10 Hz, on the logger's clock (ms). Incremental too: the 90 ms
+// thinning, the "seen" tenths and the 10 Hz hole-filling only redo the part the new data touched.
+let _ds=null;
 function detSamples(){
+ const L=liveClocked(), hr=L.hr, TM=L.tm;
+ let D=_ds;
+ if(!D || D.L!==L || D.ms0!==sessMs0 || D.track!==sessTrack || sessTrack.length<D.tn || D.hn>hr.length) D=null;
+ // first hr index whose thinning may differ: the first fix re-clocked or appended since last time
+ let i0=0;
+ if(D){
+  const from=L.dirtyFrom!=null?Math.min(L.dirtyFrom, D.hn<hr.length?hr[D.hn].ms:Infinity):(D.hn<hr.length?hr[D.hn].ms:Infinity);
+  if(from===Infinity && D.tn===sessTrack.length) return D.out.slice();
+  // fixes are sorted by ms and tm ∈ [ms−300, ms]: start a little before, to be safe
+  const cut=from-1000; let lo=0, hi=hr.length; while(lo<hi){ const m=(lo+hi)>>1; if(hr[m].ms<cut) lo=m+1; else hi=m; } i0=Math.min(lo, D.hn);
+ }
+ if(!D) D={L, ms0:sessMs0, track:sessTrack, hn:0, tn:0, keep:[], kout:[], seen:new Map(), tin:[]};
+ L.dirtyFrom=null;
+ // drop kept fixes from i0 on, then thin again from there (the chain is causal)
+ let tmMin=Infinity;
+ while(D.keep.length && D.keep[D.keep.length-1]>=i0){
+  D.keep.pop(); const o=D.kout.pop(); const k=Math.round(o.ms/100), c=D.seen.get(k);
+  if(c<=1) D.seen.delete(k); else D.seen.set(k,c-1);
+  if(o.ms<tmMin) tmMin=o.ms;
+ }
+ let lastMs=D.keep.length?TM[D.keep[D.keep.length-1]]:-1e12;
+ for(let i=i0;i<hr.length;i++){
+  const r=hr[i], tm=TM[i];
+  if(tm-lastMs<90) continue;
+  lastMs=tm; const k=Math.round(tm/100); D.seen.set(k,(D.seen.get(k)||0)+1);
+  D.keep.push(i); D.kout.push({ms:tm, la:r.la, lo:r.lo, v:r.v||0, ay:r.ay, ax:r.ax});
+  if(tm<tmMin) tmMin=tm;
+ }
+ D.hn=hr.length;
+ // 10 Hz points: re-decide those near any tenth that changed, decide the new ones
+ const seen=D.seen;
+ if(sessMs0!=null){
+  const lim=tmMin-300;
+  for(let i=0;i<sessTrack.length;i++){
+   const p=sessTrack[i], ms=sessMs0+p.t*1000;
+   if(i<D.tn && ms<lim) continue;
+   const k=Math.round(ms/100);
+   D.tin[i]=(seen.has(k)||seen.has(k-1)||seen.has(k+1))?null:{ms, la:p.la, lo:p.lo, v:p.v||0, ay:p.ay};
+  }
+ } else D.tin.length=0;
+ D.tn=sessTrack.length;
+ const out=D.kout.slice();
+ for(let i=0;i<D.tn;i++){ const o=D.tin[i]; if(o) out.push(o); }
+ out.sort((a,b)=>a.ms-b.ms);
+ D.out=out; _ds=D;
+ return out.slice();
+}
+// the original, whole-day version: the reference the incremental one is tested against
+function detSamplesFull(){
  const out=[], seen=new Set();
  const hr=hiResBuf.filter(r=>r.pos && r.la).sort((a,b)=>a.ms-b.ms);
  gpsClock(hr);
@@ -9817,6 +10258,22 @@ function scanRuns(){
 // where it has no full-rate data the logger's own lap timer stands; anything
 // the phone worked out itself stays marked provisional until then.
 function truthSamples(){
+ const L=liveClocked(), g=L.hr, TM=L.tm;   // = hiResBuf's fixes sorted by ms + gpsClock (incremental, above)
+ const out=[]; let last=-1e12;
+ for(let i=0;i<g.length;i++){ const r=g[i]; if(r.ms===last) continue; last=r.ms; out.push(dopCopy({ms:TM[i], la:r.la, lo:r.lo, v:r.v||0, ay:r.ay, ax:r.ax, ha:r.ha, hr:1}, r)); }
+ out.sort((a,b)=>a.ms-b.ms);
+ const gm=out.map(x=>x.ms);
+ const near=ms=>{ let l=0,h=gm.length; while(l<h){ const m=(l+h)>>1; if(gm[m]<ms) l=m+1; else h=m; }
+  return (l<gm.length && gm[l]-ms<500) || (l>0 && ms-gm[l-1]<500); };
+ if(sessMs0!=null) for(const p of sessTrack){            // fill holes with the 10 Hz status stream (same logger, same clock)
+  const ms=sessMs0+p.t*1000;
+  if(!near(ms)) out.push({ms, la:p.la, lo:p.lo, v:p.v||0, ay:p.ay, hr:0});
+ }
+ out.sort((a,b)=>a.ms-b.ms);
+ return out;
+}
+// the original, whole-buffer version: the reference the incremental one is tested against
+function truthSamplesFull(){
  const g=hiResBuf.filter(r=>r.pos && r.la).sort((a,b)=>a.ms-b.ms);
  gpsClock(g);
  const out=[]; let last=-1e12;
@@ -9825,7 +10282,7 @@ function truthSamples(){
  const gm=out.map(x=>x.ms);
  const near=ms=>{ let l=0,h=gm.length; while(l<h){ const m=(l+h)>>1; if(gm[m]<ms) l=m+1; else h=m; }
   return (l<gm.length && gm[l]-ms<500) || (l>0 && ms-gm[l-1]<500); };
- if(sessMs0!=null) for(const p of sessTrack){            // fill holes with the 10 Hz status stream (same logger, same clock)
+ if(sessMs0!=null) for(const p of sessTrack){
   const ms=sessMs0+p.t*1000;
   if(!near(ms)) out.push({ms, la:p.la, lo:p.lo, v:p.v||0, ay:p.ay, hr:0});
  }
@@ -10539,7 +10996,13 @@ function startDemoDay(kind, opt){
  updateConnectUI(); updateLinkPill();
 }
 
-renumberSplits(); saveDb();
+// tidy split names once per load — but only write the blob when that (or a missing layout id)
+// actually changed something: rewriting all of it on every start-up was pure cost
+{ const g0=JSON.stringify(tr().gates||[]);
+  renumberSplits();
+  const uid=(db.tracks||[]).some(t=>!(typeof t.layoutUid==="string" && /^[a-z0-9]{8,24}$/.test(t.layoutUid)));
+  if(uid || JSON.stringify(tr().gates||[])!==g0) saveDb();
+  else document.getElementById("trackname").textContent=tr().name; }   // (saveDb's one UI side effect)
 refreshTrackSel();
 renderSplitsRow();
 // a day still open from a previous visit: restore its trail, or close it if stale
@@ -12878,7 +13341,7 @@ function dataCopyStore(job){
  let off=0; for(const p of good){ total.set(p.buf,off); off+=p.buf.length; }
  const P=parseRtl(total), R=P&&rtlSamples(P.G,P.I);
  if(R && !s.hasHires){
-  s.hasHires=saveHires(s.id, decimateSamples(R.samples, 20000));
+  s.hasHires=saveHires(s.id, hiKeep(R.samples));
   s._vint=null;
   if(s.hasHires && !s.imported){ s.debrief=null; try{ updateVenueMemory(s); }catch(_){} }
  }
@@ -13295,7 +13758,7 @@ button.b.dxrow small{display:block;font-weight:400;font-size:15px;margin-top:3px
 
 // everything above is defined now — draw the pips/banner the earlier start-up render skipped
 var _dataReady=true;
-try{ renderHistoryList(); }catch(_){}
+try{ renderHistory(); }catch(_){}   // drawn now only if the Sessions tab is open; else on first open
 
 // ================= session VERDICT + per-corner coach (workstream E) =================
 // The session view answers "where did I lose time, how much, what do I change"
@@ -13329,7 +13792,20 @@ function medianDt(rows){
  d.sort((a,b)=>a-b); return d.length?d[d.length>>1]:1;
 }
 // reference distance (m from the reference lap's start) for every row of `lap`
+// The verdict aligns every lap to the best one, and the compare card aligns its lap B to lap A
+// (usually the same pair) moments later: the result is remembered per pair of rows arrays (the
+// analysis never edits a lap's rows once made). Callers only read it.
+const _alignMemo=new WeakMap();
 function alignLapToRef(lap, ref){
+ const L0=lap.rows, R0=ref.rows;
+ let mm=_alignMemo.get(L0); const hit=mm&&mm.get(R0);
+ if(hit && hit.n===L0.length && hit.m===R0.length && hit.self===(lap===ref)) return hit.res;
+ const res=alignLapToRefNow(lap, ref);
+ if(!mm){ mm=new WeakMap(); _alignMemo.set(L0,mm); }
+ mm.set(R0, {n:L0.length, m:R0.length, self:lap===ref, res});
+ return res;
+}
+function alignLapToRefNow(lap, ref){
  const L=lap.rows, R=ref.rows, n=L.length, m=R.length, r0=R[0].d, refLen=R[m-1].d-r0;
  const out=new Float64Array(n);
  if(lap===ref){ for(let i=0;i<n;i++) out[i]=L[i].d-r0; return {d:out, method:"self"}; }
@@ -13810,7 +14286,7 @@ async function stDemoDay(X, kind){
  stNeed(r.kind===want, `run found as ${r.kind}, expected ${want}`);
  X.confirmRun(r.key);
  await stSim(X, 3);
- X.endSession(); await stSleep(400);
+ await X.endSession(); await stSleep(400);
  const s=X.db.sessions[X.db.sessions.length-1];
  stNeed(s && s.endedAt && !X.activeSession(), "END didn't close the day");
  return s;
@@ -13829,7 +14305,7 @@ async function stOneTruth(X, s, minAtt){
  stNeed(s.debrief && Math.abs(s.debrief.best-best)<0.0005, `debrief best ${s.debrief&&s.debrief.best} ≠ ${best}`);
  stNeed(deb[1]===X.fmt(best), `debrief says ${deb[1]}, day best ${X.fmt(best)}`);
  X.hideSheetNow();
- X.renderHistory();
+ X.renderHistoryList();
  const card=[...D.querySelectorAll(".sesscard")].find(c=>(c.getAttribute("onclick")||"").includes(s.id));
  const hist=card&&card.querySelector(".bestcol .t"), ht=hist?hist.textContent.trim():"(no card)";
  stNeed(ht===X.fmt(best), `History card says ${ht}, day best ${X.fmt(best)}`);
@@ -14105,7 +14581,7 @@ function stClose(){ const el=document.getElementById("stOverlay"); if(el){ el.re
 function stReportText(){
  const r=stLast; if(!r) return "";
  const lines=[`RaceLogger self-test — ${r.failed?r.failed+" of "+r.rows.length+" FAILED":"all "+r.rows.length+" passed"} in ${r.secs.toFixed(1)} s`,
-  `app build 2026-11-28 03:07`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
+  `app build 2026-11-28 04:09`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
   `browser: ${navigator.userAgent}`, `when: ${new Date(r.at).toISOString()}`, ""];
  for(const x of r.rows) lines.push(`${x.ok?"PASS":"FAIL"}  ${x.name}${x.ms?" ("+(x.ms/1000).toFixed(1)+" s)":""} — ${x.why}`);
  return lines.join("\n");

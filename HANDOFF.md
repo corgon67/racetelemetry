@@ -299,6 +299,10 @@ A lot. Grouped by system. All in `index.html` unless noted.
    sessions' `s.track` lives in IndexedDB and the blob keeps `trailN`/`trailBytes`/`trailAx`;
    `hiReady`/`ensureHiRes` cover both; the live day stays in sessTrack + rl_ckpt; trails are shed
    only after every full-rate copy.
+   Lap samples too (v4 `samples` store, keys `<sessionId>|<token>`; on each attempt `a.sk`, `a.smpIdb`,
+   `a.smpN`); `ensureHiRes` also loads them and `smpReady` gates the session view. The blob is now
+   per-day metadata only (~3.4 KB/day; 30 days ≈ 141 KB). Full-rate copies keep up to `HI_KEEP_MAX`
+   = 120k samples (a 40-min 25 Hz day in full). History renders lazily on first open.
 
 ---
 
@@ -1010,6 +1014,19 @@ going"): Android logs, iPhones view only; groups = QR + 6-char code, no accounts
   Doppler crossings (36-doppler.js, racetel.py): sim 4.3→1.5 ms RMS on white noise, 12.3→11.5 ms with
   realistic wander, skewed standing-start line 32→4 ms. docs/log_format.md updated.
 - After END the day-finder only pauses 3 min (line auto-start still 20 min).
+
+**DONE 2026-11-28 — review 4 + performance round**
+- Review 4 (docs/overhaul/review4/findings.json): 0 P1 / 18 P2 / 18 P3, all fixed in two groups —
+  DRIVE says each fact once, ready row one line with 48 px targets, performance line on the logger's
+  clock (no burst rates; blank on link loss), landscape START/END side column; MAP drawer/name/length
+  de-duplicated (`layoutLenText`), session cards ~120 px, informative default compare pair, RUN
+  wording on point-to-point, group course list/ADD only when needed, `groupCourseNotice()` on DRIVE,
+  self-test + line sheets on the design system. Field guide refreshed (MAP tab, courses, log, updates).
+- Performance (docs/overhaul/perf/results.json → results-after.json, 4× CPU): no long tasks while
+  driving (was the per-lap save), status tick 4.8→2.1 ms, lap tick 35→13 ms, END responds in 1 ms
+  (staged), 30 days of history fit (was ~6), cold start TTI 968→540 ms, long session view settles
+  1.95→1.15 s. Known: first History open with 30 days ~0.6 s; END on a 40-min day still two ~0.5 s
+  tasks (debrief/venue memory re-time the full recording).
 
 Deploy: upload `dashboard/index.html`, `dashboard/sw.js`, `dashboard/update.html`, `dashboard/guide.html`, `dashboard/guide/`, `dashboard/firmware/`, `dashboard/_headers`, `dashboard/netlify/functions/group.mjs`
 (new; same Blobs setup as the others) — or push the repo; + reflash firmware for v3.
