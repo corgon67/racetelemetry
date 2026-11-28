@@ -1940,9 +1940,14 @@ function hiCopyReady(s){
  if(s.id===db.activeSessionId && hiResBuf.length) return true;
  return _hiMem.has(String(s.id)) || lsHiHas(s.id);
 }
-function loadHires(id){
+// the stored JSON string itself (null: not in memory) — also the analysis memo's data version (05)
+function hiRaw(id){
  let r=hiMemGet(id);
  if(r===undefined){ try{ r=localStorage.getItem(hiresKey(id)); }catch(_){ r=null; } }
+ return r;
+}
+function loadHires(id){
+ const r=hiRaw(id);
  if(r==null){ const s=db.sessions.find(x=>String(x.id)===String(id)); if(s) ensureHiRes(s); return null; }   // fetch for next time
  try{ return JSON.parse(r); }catch(_){ return null; }
 }
@@ -1979,9 +1984,10 @@ function removeHires(id){
  try{ localStorage.removeItem(hiresKey(id)); }catch(_){}
  rlIdbReq("hires","readwrite",st=>{ st.delete(id); });
 }
-function saveHires(id,arr){
+// str: JSON.stringify(arr) when the caller already has it (END builds it in slices, 04)
+function saveHires(id,arr,str){
  if(!arr||!arr.length) return false;
- const str=JSON.stringify(arr);
+ if(typeof str!=="string") str=JSON.stringify(arr);
  id=String(id);
  if(_hiNoIdb){ const ok=hiLsPut(id,str); if(ok) hiSetBytes(id,str.length); return ok; }   // fallback: synchronous, as before
  hiMemPut(id,str); hiSetBytes(id,str.length);
@@ -2141,7 +2147,7 @@ function trailArrived(s){
  if(_trRedraw) return;
  _trRedraw=setTimeout(()=>{ _trRedraw=null;
   const h=document.getElementById("tab-history");
-  if(h && h.classList.contains("act") && typeof renderHistoryList==="function") try{ renderHistoryList(); }catch(_){}
+  if(h && h.classList.contains("act") && typeof renderHistoryList==="function") try{ renderHistoryList({chunk:true}); }catch(_){}
  }, 150);
 }
 // a closed session's trail → IndexedDB (verified), then out of the blob. Until the write is
@@ -2718,28 +2724,58 @@ function startSession(opts){
  keepAliveSync();
  if(settings.keepAlive===undefined && !demo) setTimeout(askKeepAlive, 400);
 }
-// END runs in three tasks, so the phone answers at once on a long day: (1) "Saving the day…" is
-// painted; (2) the day's runs are found one last time, it is closed and its copies saved — all of
-// it in one task, as before, so nothing ever sees a half-closed day; (3) the auto-saved file,
-// venue memory, debrief and group post. Same steps, same order, same results. A lap that
-// completes between (1) and (2) belongs to nothing (as one after END always did). Returns a
-// promise that resolves once all of it is done.
+// END runs in short tasks, so the phone answers at once on a long day: (1) "Saving the day…" is
+// painted and the day stops taking data (a lap completing from here belongs to nothing, as one
+// after END always did — and so do the records and trail points that arrive now); (2) the day's
+// runs are found one last time, then the day re-timed from its recording; (3) its full-rate copy is built, mounted and serialised in slices;
+// (4) it is closed and its copies saved — in one task, as before, so nothing ever sees a
+// half-closed day; (5) the auto-saved file, then the day's lap analysis ONCE, in yielded steps
+// (05 analysisLapsForStaged), which venue memory, the debrief and the group post then share.
+// Same steps, same order, same results. Returns a promise that resolves once all of it is done.
 let _endingId=null, _endP=null;
+const END_SLICE=30000;   // samples per JSON slice (~3 MB): well under 100 ms a slice at 4x CPU
 function endSession(){
  const s=activeSession(); if(!s) return Promise.resolve();
  if(_endingId===s.id && _endP) return _endP;
  _endingId=s.id;
  try{ showStripNote("Saving the day…"); }catch(_){}
  const later=fn=>new Promise(r=>setTimeout(()=>{ try{ fn(); }catch(e){ console.warn("END",e); } r(); }, 0));
- let closed=false;
- return _endP=later(()=>{ try{ closed=endSessionNow(s); } finally { _endingId=null; } })
-  .then(()=>closed?later(()=>endSessionAfter(s)):null)
+ const still=()=>activeSession()===s;
+ let closed=false, pre=null;
+ const snap=()=>({buf:hiResBuf, n:hiResBuf.length, last:hiResBuf[hiResBuf.length-1], tr:sessTrack, trN:sessTrack.length});
+ const same=a=>a && a.buf===hiResBuf && a.n===hiResBuf.length && a.last===hiResBuf[hiResBuf.length-1] && a.tr===sessTrack && a.trN===sessTrack.length;
+ let p=later(()=>{ if(!still()) return;
+   if(typeof scanTimer!=="undefined" && scanTimer){ clearTimeout(scanTimer); scanTimer=null; }   // one scan, now (not again 250 ms later)
+   let ss=null; try{ ss=scanRunsFind(); }catch(_){}
+   pre={at:snap(), scanned:true, reconcile:ss}; })
+  .then(()=>later(()=>{ if(!pre || !pre.reconcile || !still()) return; const ss=pre.reconcile; pre.reconcile=null; try{ scanRunsReconcile(ss); }catch(_){} }))
+  .then(()=>later(()=>{ if(!pre || !still()) return; pre.prep=buildHiResPrep(hiResBuf); }))
+  .then(()=>later(()=>{ if(!pre || !still()) return; pre.rows=pre.prep?buildHiResEmit(pre.prep):[]; pre.prep=null; }))
+  .then(()=>later(()=>{ if(!pre || !pre.rows || !still() || !pre.rows.length) return;
+   try{ pre.fit={al:alignImuFit(pre.rows)}; }catch(e){ pre.fit={err:e}; } }))
+  .then(()=>later(()=>{ if(!pre || !pre.rows || !still()) return;
+   if(pre.rows.length) buildHiResAlign(pre.rows, hiResBuf, pre.fit);
+   pre.hr=hiKeep(pre.rows); pre.rows=null; pre.fit=null; pre.parts=[]; }));
+ // the JSON in slices: "[" + the slices joined by "," + "]" is exactly JSON.stringify(hr)
+ p=p.then(async()=>{ if(!pre || !pre.hr) return;
+  for(let i=0;i<pre.hr.length;i+=END_SLICE){ const a=i;
+   await later(()=>{ if(pre && pre.parts) pre.parts.push(JSON.stringify(pre.hr.slice(a, a+END_SLICE)).slice(1,-1)); }); }
+ });
+ return _endP=p.then(()=>later(()=>{ try{
+    if(pre && same(pre.at) && pre.hr && pre.parts && pre.parts.length===Math.ceil(pre.hr.length/END_SLICE)){
+     pre.str=pre.hr.length?"["+pre.parts.join(",")+"]":undefined;
+    } else pre=null;   // the day changed under the steps above: all of it happens here, as before
+    closed=endSessionNow(s, pre);
+   } finally { _endingId=null; } }))
+  .then(()=>closed?endSessionAfterStaged(s, pre):null)
   .finally(()=>{ _endP=null; });
 }
-function endSessionNow(s0){
+// pre (from endSession): the final scan already run, and the full-rate copy (+ its JSON) already
+// built from exactly the buffers this closes with; without it, all of that happens here.
+function endSessionNow(s0, pre){
  const s=activeSession(); if(!s || s!==s0) return false;
  if(typeof scanTimer!=="undefined" && scanTimer){ clearTimeout(scanTimer); scanTimer=null; }   // one scan, now (not again 250 ms later)
- try{ scanRuns(); }catch(_){}
+ if(!(pre && pre.scanned)) try{ scanRuns(); }catch(_){}
  try{ localStorage.removeItem("rl_ckpt_"+s.id); }catch(_){}
  s.endedAt=Date.now(); db.activeSessionId=null;
  // keep the full driven trail so the whole outing can be replayed/analysed on
@@ -2750,8 +2786,8 @@ function endSessionNow(s0){
  s.ms0=sessMs0;                                         // device-ms base of s.track (for the day timeline)
  if(st && st.ms!=null && !demo) s.clk={dev:st.ms, wall:Date.now()};
  // keep the full-rate stream too (50 Hz) in its own storage key, for hi-res replay
- const hr=hiKeep(buildHiRes(hiResBuf));
- s.hasHires = hr.length>1 && saveHires(s.id, hr);
+ const hr=(pre && pre.hr) || hiKeep(buildHiRes(hiResBuf));
+ s.hasHires = hr.length>1 && saveHires(s.id, hr, pre && pre.hr===hr ? pre.str : undefined);
  // the day's 5-second batches (02 hiLiveFlush) go once the final copy is safely stored
  { const sid=s.id, had=hr.length>1; hiSaved(sid).then(ok=>{ if(!had || (ok && s.hasHires)) hiLiveClear(sid); }); }
  // the 10 Hz trail goes to IndexedDB too (02 trailSave): written, read back, and only then
@@ -2772,7 +2808,33 @@ function endSessionNow(s0){
  keepAliveSync();
  return true;
 }
+// after the close, in their own tasks: the file; the analysis (the string just saved, parsed
+// back in slices — the same objects loadHires would hand out — then timed in steps); then venue
+// memory, the debrief, layout parts and the group post, each reading that ONE analysis (05 memo).
+function endSessionAfterStaged(s, pre){
+ const later=fn=>new Promise(r=>setTimeout(()=>{ try{ fn(); }catch(e){ console.warn("END",e); } r(); }, 0));
+ let src=null;
+ return later(()=>endSessionFile(s))
+  .then(async()=>{
+   const str=pre && pre.str;
+   if(!str || !pre.parts || !s.hasHires || hiRaw(s.id)!==str) return;
+   const out=[];
+   for(const part of pre.parts) await later(()=>{ const a=JSON.parse("["+part+"]"); for(let i=0;i<a.length;i++) out.push(a[i]); });
+   if(out.length===pre.hr.length && hiRaw(s.id)===str) src=out;
+   pre.parts=null; pre.hr=null; pre.str=null;
+  })
+  .then(()=>typeof analysisLapsForStaged==="function"?analysisLapsForStaged(s, src).catch(()=>null):null)
+  .then(()=>{ src=null; return later(()=>endSessionVenue(s)); })
+  .then(()=>later(()=>endSessionDebrief(s)))
+  .then(()=>later(()=>endSessionGroups(s)))
+  // its readers are done: the ~20 MB of projected points and lap rows go now, not in 30 s
+  .finally(()=>{ if(typeof anaMemoClear==="function" && _anaMemo && _anaMemo.id===s.id) anaMemoClear(); });
+}
+// the same, all at once
 function endSessionAfter(s){
+ endSessionFile(s); endSessionVenue(s); try{ endSessionDebrief(s); }catch(_){} endSessionGroups(s);
+}
+function endSessionFile(s){
  // auto-save the full session file to Downloads on every end: phone storage is
  // small and prunable, a .json in Downloads is forever (and shareable as-is).
  // MENU → AUTO-SAVE FILES toggles it off.
@@ -2782,11 +2844,22 @@ function endSessionAfter(s){
     JSON.stringify(sessionBundle(s)), "application/json");
   }catch(_){}
  }
- // fold the outing into venue memory and show the three-line debrief
+}
+// fold the outing into venue memory, then show the three-line debrief
+let _endDebrief=null;
+function endSessionVenue(s){
+ _endDebrief=null;
  try{
   const d=updateVenueMemory(s);
-  if(d && !d.err) showDebrief(s);
+  if(d && !d.err) _endDebrief=s.id;
  }catch(_){}
+}
+function endSessionDebrief(s){
+ if(_endDebrief!==s.id) return;
+ _endDebrief=null;
+ showDebrief(s);
+}
+function endSessionGroups(s){
  if(s.layoutParts && typeof layoutPartMemory==="function") try{ layoutPartMemory(s); saveDb(); }catch(_){}   // the day's earlier layout(s): their PBs
  if(typeof groupOnSessionEnd==="function") try{ groupOnSessionEnd(s); }catch(_){}   // group board: final post + shared lap
 }
@@ -2949,7 +3022,7 @@ let sessMs0=null;       // device-ms base for the session trail's time axis
 function onTelemetry(hex){
  // parsed whenever connected: the newest fix drives the live map at the full
  // 25 Hz; records are BUFFERED (for replay/analysis) only during a session
- const buffering=!!activeSession();
+ const _as=activeSession(), buffering=!!_as && _endingId!==_as.id;   // END pressed: the day takes no more records (endSession)
  const n=hex.length>>1;
  if(n<1) return;
  const b=new Uint8Array(n);
@@ -3060,6 +3133,12 @@ function gpsClock(arr){
 // the board is mounted face-down) that maps the sensor onto it, and apply it.
 // Only when the day has enough driving to be sure; returns the angle used.
 function alignImu(rows){
+ const al=alignImuFit(rows);
+ if(al) applyAlign(rows, al);
+ return al;
+}
+// the fit alone (nothing changed): END fits in one task and applies in the next
+function alignImuFit(rows){
  const G=rows.filter(r=>r.la && r.v!=null);
  if(G.length<200) return null;
  const R=6371000, la0=G[0].la, cl=Math.cos(la0*Math.PI/180);
@@ -3084,9 +3163,7 @@ function alignImu(rows){
  const mirror=fitM>fitR, th=mirror?thM:thR, fit=Math.max(fitR,fitM);
  if(fit<0.5*ref2) return null;                                // sensor doesn't track the car — leave it
  if(!mirror && Math.abs(th)<2*Math.PI/180) return null;       // already square
- const al={th, mirror, deg:+(th*180/Math.PI).toFixed(1)};
- applyAlign(rows, al);
- return al;
+ return {th, mirror, deg:+(th*180/Math.PI).toFixed(1)};
 }
 function applyAlign(rows, al){
  if(!al) return;
@@ -3098,7 +3175,18 @@ function applyAlign(rows, al){
  }
 }
 function buildHiRes(buf){
- if(!buf || buf.length<2) return [];
+ const out=buildHiResRows(buf);
+ if(out.length) buildHiResAlign(out, buf);
+ return out;
+}
+// buildHiRes in steps (END runs each in its own task): the records sorted and put on the GPS
+// clock (prep), the rows (emit), then the motion sensor's mounting fitted and applied to them
+function buildHiResRows(buf){
+ const P=buildHiResPrep(buf);
+ return P?buildHiResEmit(P):[];
+}
+function buildHiResPrep(buf){
+ if(!buf || buf.length<2) return null;
  // sort by device time, then drop duplicates (a backfill can slightly overlap
  // the live stream at the seam — same record twice is harmless but wasteful)
  const arr=buf.slice().sort((a,b)=>a.ms-b.ms)
@@ -3106,8 +3194,11 @@ function buildHiRes(buf){
  gpsClock(arr);
  arr.sort((a,b)=>a.tm-b.tm);
  const g=arr.filter(s=>s.pos);
- if(g.length<2) return [];
- const ms0=arr[0].tm;
+ if(g.length<2) return null;
+ return {arr, g, ms0:arr[0].tm};
+}
+function buildHiResEmit(P){
+ const arr=P.arr, g=P.g, ms0=P.ms0;
  let gi=0;
  const posAt=ms=>{
   while(gi<g.length-2 && g[gi+1].tm<ms) gi++;
@@ -3127,8 +3218,14 @@ function buildHiRes(buf){
  }
  out.g=isG;                               // which rows are fixes (hiKeep); not part of the saved JSON
  if(typeof dataStampClock==="function") dataStampClock(out, g, ms0);   // 27-data: UTC for exports
+ return out;
+}
+// fit: {al} when the fit was already done (alignImuFit) — then only applied here
+function buildHiResAlign(out, buf, fit){
  try{
-  const al=alignImu(out);
+  let al;
+  if(fit){ if(fit.err) throw fit.err; al=fit.al; if(al) applyAlign(out, al); }
+  else al=alignImu(out);
   // remember how THIS logger is mounted, for the live g readout
   if(al && rxChar && buf===hiResBuf && (!settings.imuAlign || Math.abs(settings.imuAlign.th-al.th)>0.02 || settings.imuAlign.mirror!==al.mirror)){
    settings.imuAlign={th:al.th, mirror:al.mirror, deg:al.deg}; saveSettings();
@@ -3198,11 +3295,41 @@ function vintageBadge(s){
 // The Sessions tab is drawn when it is ON SCREEN: a lap, a save or a migration while it is hidden
 // only marks it dirty (redrawing 30 hidden cards on every lap cost 8–15 ms at the line), and the
 // tab draws itself when opened (02 nav). renderHistoryList() draws unconditionally.
+// Drawn on screen it goes a screenful at a time (renderHistory → {chunk:true}): the first
+// HIST_FIRST cards in the tap that opened the tab, the rest in idle-time batches of HIST_CHUNK;
+// and every draw only touches cards whose HTML changed (each node keeps the HTML it was made
+// from). A direct renderHistoryList() still draws the whole list before it returns.
 let _histDirty=true;
 function renderHistory(){
  const t=document.getElementById("tab-history");
  if(t && !t.classList.contains("act")){ _histDirty=true; return; }
- renderHistoryList();
+ renderHistoryList({chunk:true});
+}
+const HIST_FIRST=6, HIST_CHUNK=6;   // 6 cards fill a 393x851 phone screen
+let _histJob=0;
+const histIdle=fn=>typeof requestIdleCallback==="function"?requestIdleCallback(fn,{timeout:120}):setTimeout(fn,16);
+// pieces: [{k, html | make()}] — one top-level element each, in order. Draws pieces [0, upto)
+// into list, reusing an existing node whose key AND html match; a node of a later piece is
+// left where it is (its batch redraws it); anything else goes.
+function histPatch(list, pieces, upto){
+ const have=new Map(); for(const n of [...list.children]) if(n._hk!=null && !have.has(n._hk)) have.set(n._hk,n);
+ const later=new Set(pieces.slice(upto).map(p=>p.k));
+ let at=list.firstChild;
+ for(let i=0;i<upto;i++){
+  const p=pieces[i], html=p.html!=null?p.html:(p.html=p.make());
+  let n=have.get(p.k);
+  if(n && n._hh===html) have.delete(p.k);
+  else{
+   const tp=document.createElement("template"); tp.innerHTML=html.trim();
+   const m=tp.content.firstElementChild||document.createElement("div");
+   m._hk=p.k; m._hh=html;
+   if(n){ have.delete(p.k); if(n===at) at=n.nextSibling; n.remove(); }
+   n=m;
+  }
+  if(n!==at) list.insertBefore(n, at); else at=at.nextSibling;
+ }
+ // what's left after the drawn part: later pieces' nodes stay (in order), the rest goes
+ for(let n=at;n;){ const nx=n.nextSibling; if(!(n._hk!=null && later.has(n._hk) && have.get(n._hk)===n)) n.remove(); n=nx; }
 }
 // a lap's ⋯ menu: the rare / destructive actions, away from MAP
 function svLapMenu(sid, i, official){
@@ -3247,7 +3374,7 @@ function sessionNames(s){
 function sessionLayoutName(s){ const n=sessionNames(s); return n.layout?n.venue+" · "+n.layout:n.venue; }
 // this session holds the venue PB right now
 function sessionIsPb(s){ const v=!s.imported && (db.venues||{})[s.trackId]; return !!(v && v.pb && v.pb.sessId===s.id); }
-function renderHistoryList(){
+function renderHistoryList(opts){
  _histDirty=false;
  const list=document.getElementById("historyList");
  const sorted=[...db.sessions].sort((a,b)=>b.startedAt-a.startedAt);
@@ -3258,6 +3385,7 @@ function renderHistoryList(){
       Your logger's .BIN files still have every run in full.</div>`
   : "";
  if(!sorted.length){
+  ++_histJob;
   list.innerHTML=note+'<div class="histempty">No sessions yet.<br>'
    +'Just drive — the day starts itself when you launch (or tap <b>START TIMING NOW</b> on Today),<br>'
    +'or open a session someone shared with you.</div>'
@@ -3270,7 +3398,7 @@ function renderHistoryList(){
  const card=s=>{
   const stage=s.mode==="stage", word=stage?"run":"lap", n=sessionLapCount(s);
   const best=sessionBest(s);   // same figure as the debrief, the PB and the session view
-  const d=new Date(s.startedAt), live=s.id===db.activeSessionId, nm=sessionNames(s);
+  const live=s.id===db.activeSessionId, nm=sessionNames(s);
   const no=s.layoutNo||[], held=(s.held||[]).filter(a=>!a.heldFrom && !(a.wl && no.includes(a.wl.id))).length;   // still waiting for an answer
   // venue, then the layout on its OWN line in sentence case (titles used to truncate "NOV 2…")
   // the shape word only when the layout's name doesn't already say it ("760 m loop · … · loop", review4 F13)
@@ -3278,7 +3406,7 @@ function renderHistoryList(){
   return `<div class="sesscard g3-card r4-scard" onclick="openSessionView('${s.id}')">
     <div class="meta">
      <div class="g3-venue">${esc(nm.venue)}${nm.layout?` <span class="g3-layout r4-inl">· ${esc(nm.layout)}</span>`:""}${s.imported&&s.driver?` <span class="g3-who">· ${esc(s.driver)}</span>`:""}</div>
-     <div class="sub">${d.toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'})}
+     <div class="sub">${fmtWeekday(s.startedAt)}
       · ${fmtClock(s.startedAt)}
       ${(n||!held)?`· ${n} ${word}${n===1?'':'s'} `:''}${saysShape?'':`· ${stage?'point-to-point':'loop'}`}</div>
      <div class="g3-chips">${live?'<span class="badge live">LIVE</span>':''}${held?`<span class="g3-chip ask">WHICH LAYOUT? · ${held} ${stage?'run':'lap'}${held===1?'':'s'} waiting</span>`:''}${(s.layoutParts&&typeof sessionLayoutsOf==="function"?sessionLayoutsOf(s):[]).map(p=>`<span class="g3-chip">${esc(p.name)} · ${p.n} ${p.mode==="stage"?'run':'lap'}${p.n===1?'':'s'} · best ${p.best!=null?fmt(p.best):'--'}</span>`).join("")}${s.imported?'<span class="g3-chip">SHARED WITH YOU</span>':''}</div>
@@ -3290,14 +3418,24 @@ function renderHistoryList(){
  };
  const importBtn=`<button class="b" style="background:var(--card2);font-size:.9em;margin:8px 0"
    onclick="document.getElementById('impsess').click()">OPEN A SHARED SESSION FILE</button>`;
- const sharedSec=
-  `<button class="foldhdr g3-fold" onclick="toggleShared()" aria-expanded="${sharedOpen}">
-    ${sharedOpen?"▾":"▸"} Shared with me (${shared.length})</button>`
-  +(sharedOpen ? shared.map(card).join("")+importBtn : "");
- list.innerHTML=note
-  +(mine.length?mine.map(card).join("")
-   :'<div class="histempty">No days of your own yet — just drive; the day starts itself when you launch.</div>')
-  +sharedSec;
+ const pieces=[];
+ if(note) pieces.push({k:"note", html:note});
+ if(mine.length) for(const s of mine) pieces.push({k:"c:"+s.id, make:()=>card(s)});
+ else pieces.push({k:"empty", html:'<div class="histempty">No days of your own yet — just drive; the day starts itself when you launch.</div>'});
+ pieces.push({k:"shdr", html:`<button class="foldhdr g3-fold" onclick="toggleShared()" aria-expanded="${sharedOpen}">
+    ${sharedOpen?"▾":"▸"} Shared with me (${shared.length})</button>`});
+ if(sharedOpen){ for(const s of shared) pieces.push({k:"c:"+s.id, make:()=>card(s)}); pieces.push({k:"imp", html:importBtn}); }
+ const job=++_histJob;
+ const first=(opts&&opts.chunk)?Math.min(pieces.length, (note?1:0)+HIST_FIRST):pieces.length;
+ histPatch(list, pieces, first);
+ if(first<pieces.length){
+  let upto=first;
+  const step=()=>{ if(job!==_histJob || !list.isConnected) return;
+   upto=Math.min(pieces.length, upto+HIST_CHUNK);
+   try{ histPatch(list, pieces, upto); }catch(e){ console.warn("history", e); }
+   if(upto<pieces.length) histIdle(step); };
+  histIdle(step);
+ }
  if(typeof dataBanner==="function") try{ dataBanner(); }catch(_){}   // 27-data: data centre line on top
 }
 let sharedOpen=false;
@@ -3556,32 +3694,107 @@ function unifyLapsTable(laps){
 // ---------------- head-to-head: any two sessions, no re-import ----------------
 // Compute a session's laps headlessly (same pipeline as the session view but
 // no rendering) against ITS OWN track's gates.
-function analysisLapsFor(s){
- // its full copy is still on its way from IndexedDB: say so rather than time the trail
- // (a debrief or PB folded from the trail would be stamped as the recording's)
+//
+// ONE analysis per recording: END used to load and re-time the 12 MB full-rate copy for venue
+// memory, again for the debrief's opportunity, again for the group post. The result is now kept
+// (one entry, until ANA_MEMO_MS after its last use; END drops it once its readers are done) keyed by the session id + its data version: the
+// stored JSON string itself (02 hiRaw — a new copy is a new string) or the trail array and its
+// length, plus everything else the detector reads (the layouts and places — lines, reference
+// lines, siblings — and settings). An analysis during which any of that changed (a reference line
+// learned mid-run) is not kept. Every caller gets its own lap objects (shallow copies: a caller
+// may set l.out), sharing the read-only rows/pts. Same steps, same order: the same laps.
+let _anaMemo=null, _anaMemoTimer=null;
+const ANA_MEMO_MS=30000;   // (a 40-minute day's analysis holds ~20 MB)
+function anaMemoClear(){ _anaMemo=null; if(_anaMemoTimer){ clearTimeout(_anaMemoTimer); _anaMemoTimer=null; } }
+function anaMemoTouch(){ if(_anaMemoTimer) clearTimeout(_anaMemoTimer); _anaMemoTimer=setTimeout(anaMemoClear, ANA_MEMO_MS); }
+function anaSig(s){
+ return JSON.stringify([s.trackId, settings, db.tracks, db.places||null], (k,v)=>(typeof k==="string" && k[0]==="_")?undefined:v);
+}
+function anaOut(r){
+ if(r.err) return Object.assign({}, r);
+ const laps=r.laps.map(l=>Object.assign({}, l));
+ return {laps, best:laps[r.laps.indexOf(r.best)], trackName:r.trackName, pts:r.pts};
+}
+// what the analysis reads, and its version. {err} | {src, key, t}. Loads nothing it didn't before.
+function anaSource(s){
  if(!hiReady(s)){ ensureHiRes(s); return {err:"the full recording is still loading", loading:true}; }
- let src;
- if(s.id===db.activeSessionId && hiResBuf.length>=20) src=buildHiRes(hiResBuf);
- else if(s.hasHires){ const h=loadHires(s.id); src=(h&&h.length>=20)?h:sessionTrail(s); }
- else src=sessionTrail(s);
- if(!src || src.length<20) return {err:"not enough recorded data"};
- if(trailAxisBroken(src)) src=repairTimeAxis(src);   // salvage old recordings
- const t=db.tracks.find(x=>x.id===s.trackId);
- if(!t) return {err:"its track was deleted"};
- const stage=t.mode==="stage";
- const gates=t.gates||[];
- const sg=gates.find(g=>g.role===(stage?"start":"startfinish"));
- const fg=stage?gates.find(g=>g.role==="finish"):sg;
- if(!sg || (stage&&!fg)) return {err:"no start line on its track"};
- const pts=dropJunkPoints(src).map(p=>dopCopy({lat:p.la,lon:p.lo,spd:p.v||0,t:p.t||0,ax:p.ax||0,ay:p.ay||0,ha:p.ha}, p));
- if(pts.length<20) return {err:"not enough GPS points"};
- project(pts);
- const det=detectLaps(pts,t);   // the ONE detector — same laps the session view shows
- const laps=det.laps;
- if(!laps.length) return {err:"no laps found (gates not crossed)"};
- const real=laps.filter(l=>!l.out);
- const best=(real.length?real:laps).reduce((a,b)=>a.time<b.time?a:b);
- return {laps, best, trackName:s.trackName, pts};
+ const live=s.id===db.activeSessionId && hiResBuf.length>=20;
+ return {live, raw:(!live && s.hasHires)?hiRaw(s.id):null};
+}
+function analysisLapsFor(s){
+ const a=anaSource(s); if(a.err) return a;
+ // a hit: same session, same stored copy (or trail), same layouts/settings — no parse at all
+ if(!a.live && _anaMemo && _anaMemo.id===s.id){
+  const m=_anaMemo;
+  if((a.raw!=null ? m.raw===a.raw : (m.raw==null && m.trail===sessionTrail(s) && m.trailN===m.trail.length)) && m.sig===anaSig(s)){ anaMemoTouch(); return anaOut(m.res); }
+ }
+ const c=anaBegin(s, a);
+ for(const step of ANA_STEPS){ if(c.res) break; step(c); }
+ return anaFinish(c);
+}
+// the same analysis in yielded steps (END: none of them a long task); resolves what
+// analysisLapsFor(s) would return, and leaves it memoised for the sync callers after it.
+// src (optional): the parsed full-rate copy when the caller already has one (END parses
+// the string it just saved, in slices — the same objects loadHires would hand out).
+function analysisLapsForStaged(s, src){
+ const a=anaSource(s); if(a.err) return Promise.resolve(a);
+ if(a.live) return Promise.resolve(analysisLapsFor(s));
+ const c=anaBegin(s, a, src);
+ const steps=ANA_STEPS.slice();
+ return new Promise(res=>{
+  const next=()=>{
+   try{
+    if(c.res || !steps.length) return res(anaFinish(c));
+    steps.shift()(c);
+   }catch(e){ return res({err:e.message||String(e)}); }
+   setTimeout(next, 0);
+  };
+  next();
+ });
+}
+function anaBegin(s, a, src){
+ const c={s, live:a.live, raw:a.raw, sig:a.live?null:anaSig(s), src:null, res:null};
+ if(a.live) c.src=buildHiRes(hiResBuf);
+ else if(s.hasHires){ const h=src||loadHires(s.id); c.src=(h&&h.length>=20)?h:sessionTrail(s); if(!(h&&h.length>=20)) c.raw=null; }
+ else c.src=sessionTrail(s);
+ if(c.raw==null && !c.live){ c.trail=sessionTrail(s); c.trailN=c.trail.length; }
+ if(!c.src || c.src.length<20) c.res={err:"not enough recorded data"};
+ return c;
+}
+const ANA_STEPS=[
+ c=>{ if(trailAxisBroken(c.src)) c.src=repairTimeAxis(c.src); },   // salvage old recordings
+ c=>{
+  const s=c.s, t=db.tracks.find(x=>x.id===s.trackId);
+  if(!t){ c.res={err:"its track was deleted"}; return; }
+  const stage=t.mode==="stage";
+  const gates=t.gates||[];
+  const sg=gates.find(g=>g.role===(stage?"start":"startfinish"));
+  const fg=stage?gates.find(g=>g.role==="finish"):sg;
+  if(!sg || (stage&&!fg)){ c.res={err:"no start line on its track"}; return; }
+  c.t=t;
+  c.ok=dropJunkPoints(c.src);
+ },
+ c=>{
+  c.pts=c.ok.map(p=>dopCopy({lat:p.la,lon:p.lo,spd:p.v||0,t:p.t||0,ax:p.ax||0,ay:p.ay||0,ha:p.ha}, p)); c.ok=null;
+  if(c.pts.length<20) c.res={err:"not enough GPS points"};
+ },
+ c=>{ project(c.pts); },
+ c=>{
+  const det=detectLaps(c.pts,c.t);   // the ONE detector — same laps the session view shows
+  const laps=det.laps;
+  if(!laps.length){ c.res={err:"no laps found (gates not crossed)"}; return; }
+  const real=laps.filter(l=>!l.out);
+  const best=(real.length?real:laps).reduce((a,b)=>a.time<b.time?a:b);
+  c.res={laps, best, trackName:c.s.trackName, pts:c.pts};
+ },
+];
+function anaFinish(c){
+ const r=c.res||{err:"not enough recorded data"};
+ // kept only when nothing it read changed while it ran (and never for the live day)
+ if(!c.live && c.sig!=null && anaSig(c.s)===c.sig && (c.raw!=null ? hiRaw(c.s.id)===c.raw : true) && !r.loading){
+  _anaMemo={id:c.s.id, raw:c.raw, trail:c.trail, trailN:c.trailN, sig:c.sig, res:r}; anaMemoTouch();
+ }
+ return anaOut(r);
 }
 // ---- match an official time (timing beam) ----
 // Event beams rarely sit exactly on our lines — usually a little past where you
@@ -5934,7 +6147,7 @@ function onStatus(s){
  // the screen was off, so minutes of driving got stamped ms apart and lap/
  // sector analysis on the trail came out nonsense (ARP field data).
  const as0=activeSession();
- if(as0 && fixOK){
+ if(as0 && fixOK && _endingId!==as0.id){   // END pressed: the day takes no more trail (04 endSession)
   let t;
   if(s.ms!=null){
    if(sessMs0===null || s.ms<sessMs0) sessMs0=s.ms-(sessTrack.length?
@@ -7333,7 +7546,7 @@ function openSettings(){
   ${typeof runSelfTest==="function"?`<button class="b" id="selfTestBtn" style="margin-top:6px" onclick="runSelfTest()">RUN SELF-TEST</button>
   ${note("about 20 s: demo days, imports, exports and the board through a sealed copy of the app — your data isn't touched")}`:""}`;
  // plain words (review4 F17): no design codename, the firmware as "3 (build 6)"
- html+=`<div class="muted" style="text-align:center;margin:10px 0">App ${"2026-11-28 04:09".split(" ")[0]}${st&&st.fw?" · logger firmware "+st.fw+(st.fb?" (build "+st.fb+")":""):""}</div>`;
+ html+=`<div class="muted" style="text-align:center;margin:10px 0">App ${"2026-11-28 05:13".split(" ")[0]}${st&&st.fw?" · logger firmware "+st.fw+(st.fb?" (build "+st.fb+")":""):""}</div>`;
  document.getElementById("sheetbtns").innerHTML=html;
  // Data & storage lives in ONE place — its own sheet (MANAGE); Settings carries the one-line
  // summary (review4 F16: it used to be rendered here AND as the DATA & STORAGE sheet)
@@ -10201,8 +10414,14 @@ function runFitsTrack(rec, t){
  return cs.length>=2 || (cs.length>=1 && rec.kind==="p2p");
 }
 function scanRuns(){
- const s=activeSession(); if(!s) return;
- const S=detSamples(); if(S.length<30) return;
+ const s=scanRunsFind(); if(s) scanRunsReconcile(s);
+}
+// scanRuns in two halves (END runs them in two tasks): the runs found and added, then the day
+// re-timed from its recording. Returns the session when the second half is due.
+function scanRunsReconcile(s){ if(reconcileFromRecording(s)){ saveDb(); renderSessionUI(); } }
+function scanRunsFind(){
+ const s=activeSession(); if(!s) return null;
+ const S=detSamples(); if(S.length<30) return null;
  const found=findRuns(S);
  s.runs=s.runs||[];
  let t=db.tracks.find(x=>x.id===s.trackId)||tr();
@@ -10248,7 +10467,7 @@ function scanRuns(){
   saveDb(); renderRunCard(); renderTodayList();
   if(typeof renderLayoutAsk==="function") renderLayoutAsk();
  }
- if(reconcileFromRecording(s)){ saveDb(); renderSessionUI(); }
+ return s;
 }
 // The recording is the truth for anything the phone didn't see live: laps the
 // logger reported after a screen-off gap (its v1 timer's first lap of a heat
@@ -13252,7 +13471,7 @@ function dataAutoList(){
 function dataRefresh(){
  _dataStorC=null;
  const tab=document.getElementById("tab-history");
- if(tab && tab.classList.contains("act")) renderHistoryList(); else dataBanner();
+ if(tab && tab.classList.contains("act")) renderHistoryList({chunk:true}); else dataBanner();
  const v=document.getElementById("anaView");
  if(v && v.classList.contains("up") && anaSessionId){ const s=db.sessions.find(x=>x.id===anaSessionId); if(s) dataSvHeader(s); }
  const ds=document.getElementById("dataSettings"); if(ds && ds.isConnected) renderDataSettings(ds);
@@ -14184,8 +14403,18 @@ function lapClock(s){ // "0:38.22" / "1:02.05"
 function fmtDelta(d){ if(d==null||!isFinite(d)) return "--";
  const c=lapCs(Math.abs(d)); return (c===0?"±":d>0?"+":"−")+lapSecs(Math.abs(d)); }
 // time-of-day: ONE formatter, the phone's own 12/24 h preference (locale default)
-function fmtClock(t){ return t?new Date(t).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}):"--"; }
-function fmtDay(t){ return new Date(t).toLocaleDateString([],{month:"short",day:"numeric"}); }
+// (one Intl formatter each, made once: toLocale*String builds a new one per call — ~0.5 ms each
+// at 4x CPU, 30 of them per Sessions-tab draw. Same options → the same text.)
+var _dtf={};   // var: called from earlier files during start-up
+function dtFmt(k, o){ let f=_dtf[k]; if(!f){ try{ f=new Intl.DateTimeFormat([], o); }catch(_){ f={format:t=>new Date(t).toLocaleString([], o)}; } _dtf[k]=f; } return f; }
+function dtOut(k, o, t){ const d=new Date(t); return isNaN(d)?"Invalid Date":dtFmt(k,o).format(d); }
+function fmtClock(t){ return t?dtOut("clk",{hour:"numeric",minute:"2-digit"},t):"--"; }
+function fmtDay(t){ return dtOut("day",{month:"short",day:"numeric"},t); }
+function fmtWeekday(t){ return dtOut("wday",{weekday:"short",month:"short",day:"numeric"},t); }
+// the first formatter loads the locale's date data (~35 ms at 4x CPU): done once while idle
+// after start-up, not in the tap that opens the Sessions tab
+setTimeout(()=>{ const w=()=>{ try{ const t=Date.now(); fmtClock(t); fmtDay(t); fmtWeekday(t); }catch(_){} };
+ if(typeof requestIdleCallback==="function") requestIdleCallback(w,{timeout:4000}); else w(); }, 1500);
 
 // ---------- in-app self-test (Settings → Advanced → RUN SELF-TEST) ----------
 // Pushes canned days through the real app on the phone in seconds, so a runtime
@@ -14581,7 +14810,7 @@ function stClose(){ const el=document.getElementById("stOverlay"); if(el){ el.re
 function stReportText(){
  const r=stLast; if(!r) return "";
  const lines=[`RaceLogger self-test — ${r.failed?r.failed+" of "+r.rows.length+" FAILED":"all "+r.rows.length+" passed"} in ${r.secs.toFixed(1)} s`,
-  `app build 2026-11-28 04:09`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
+  `app build 2026-11-28 05:13`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
   `browser: ${navigator.userAgent}`, `when: ${new Date(r.at).toISOString()}`, ""];
  for(const x of r.rows) lines.push(`${x.ok?"PASS":"FAIL"}  ${x.name}${x.ms?" ("+(x.ms/1000).toFixed(1)+" s)":""} — ${x.why}`);
  return lines.join("\n");
