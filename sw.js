@@ -7,7 +7,7 @@
 //   firmware/* : network first, NO http cache   -> latest.json and the update files
 //                are always the current release; the last copy only as an offline fallback
 // Map tiles and /api/* are never cached here.
-const VERSION = "rl-202611280513";
+const VERSION = "rl-202611281316";
 const SHELL = ["./", "./index.html", "./vendor/leaflet.js", "./vendor/leaflet.css", "./manifest.json", "./icon-192.png", "./icon-512.png",
   // the USB updater page (its firmware files are cached when first downloaded, see /firmware/ below)
   "./update.html",
