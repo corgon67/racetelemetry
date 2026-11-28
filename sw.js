@@ -12,7 +12,7 @@ const SHELL = ["./", "./index.html", "./vendor/leaflet.js", "./vendor/leaflet.cs
   // the USB updater page (its firmware files are cached when first downloaded, see /firmware/ below)
   "./update.html",
   // the field guide (works offline in the paddock)
-  "./guide.html", "./guide/first-launch.webp", "./guide/connection.webp", "./guide/drive-armed.webp", "./guide/drive-timing.webp", "./guide/drive-page.webp", "./guide/run-card.webp", "./guide/debrief.webp", "./guide/session-view.webp", "./guide/group-join.webp", "./guide/group-board.webp", "./guide/sessions.webp"];
+  "./guide.html", "./guide/map-tab.webp", "./guide/compare.webp", "./guide/group-courses.webp", "./guide/connection-log.webp", "./guide/first-launch.webp", "./guide/connection.webp", "./guide/drive-armed.webp", "./guide/drive-timing.webp", "./guide/drive-page.webp", "./guide/run-card.webp", "./guide/debrief.webp", "./guide/session-view.webp", "./guide/group-join.webp", "./guide/group-board.webp", "./guide/sessions.webp"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
