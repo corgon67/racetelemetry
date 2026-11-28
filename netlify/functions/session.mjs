@@ -5,10 +5,10 @@
 //   DELETE /api/session/:id   body = { token }                  -> { ok }
 // Storage: Netlify Blobs, store "sessions". Ids are 80-bit random strings.
 // Every upload carries the uploader's per-install token (never returned on
-// GET) so only that phone can revoke the link. Bodies are shape-checked and
+// GET, stored only as a salted SHA-256 — see hashTok) so only that phone can
+// revoke the link. Bodies are shape-checked and
 // size-capped; uploads are rate-limited per IP so an open endpoint can't be
 // used to run up the storage bill.
-import { getStore } from "@netlify/blobs";
 
 const MAX_BODY = 6 * 1024 * 1024;        // Netlify sync functions cap near 6 MB anyway
 const RATE_MAX = 30, RATE_WIN = 60 * 60 * 1000;   // uploads per IP per hour
@@ -18,7 +18,15 @@ const rid = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map(b => ALPHA
 const isNum = (v) => typeof v === "number" && Number.isFinite(v);
 const clean = (v, max) => String(v == null ? "" : v).replace(/[\u0000-\u001f<>]/g, "").slice(0, max);
 
-async function rateOk(req, context) {
+// Tokens at rest: salted SHA-256 "h1:<hex>" (salt = env RL_TOKEN_SALT, set once per
+// deployment); a link uploaded before that (raw token in its metadata) still verifies.
+const SALT = (typeof process !== "undefined" && process.env && process.env.RL_TOKEN_SALT) || "racelogger-token-v1";
+export async function hashTok(t) {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(SALT + ":" + String(t)));
+  return "h1:" + [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function rateOk(req, context, getStore) {
   try {
     const ip = (context && context.ip) || req.headers.get("x-nf-client-connection-ip") || "unknown";
     const rl = getStore("ratelimit");
@@ -68,7 +76,7 @@ function shape(j) {
   };
 }
 
-export default async (req, context) => {
+export async function handle(req, context, getStore) {
   const store = getStore("sessions");
   const url = new URL(req.url);
   const parts = url.pathname.split("/").filter(Boolean); // ["api","session",id?]
@@ -77,7 +85,7 @@ export default async (req, context) => {
   if (req.method === "POST") {
     const len = +(req.headers.get("content-length") || 0);
     if (len > MAX_BODY) return new Response("session too large", { status: 413 });
-    if (!(await rateOk(req, context))) return new Response("too many uploads — try later", { status: 429 });
+    if (!(await rateOk(req, context, getStore))) return new Response("too many uploads — try later", { status: 429 });
     const body = await req.text();
     if (body.length > MAX_BODY) return new Response("session too large", { status: 413 });
     let j; try { j = JSON.parse(body); } catch { j = null; }
@@ -85,7 +93,7 @@ export default async (req, context) => {
     const bundle = shape(j);
     if (!bundle) return new Response("not a RaceLogger session", { status: 400 });
     const newId = rid(16);
-    await store.set(newId, JSON.stringify(bundle), { metadata: { token: token || "", at: Date.now() } });
+    await store.set(newId, JSON.stringify(bundle), { metadata: { token: token ? await hashTok(token) : "", at: Date.now() } });
     return Response.json({ id: newId });
   }
 
@@ -105,12 +113,19 @@ export default async (req, context) => {
     const meta = await store.getMetadata(id).catch(() => null);
     if (!meta) return new Response("not found", { status: 404 });
     const owner = (meta.metadata && meta.metadata.token) || "";
-    if (!owner || owner !== token) return new Response("not yours", { status: 403 });
+    const mine = !!owner && !!token && /^[0-9a-f]{16,64}$/.test(token)
+      && (owner === (await hashTok(token)) || (!/^h1:/.test(owner) && owner === token));   // legacy: raw token
+    if (!mine) return new Response("not yours", { status: 403 });
     await store.delete(id);
     return Response.json({ ok: true });
   }
 
   return new Response("method not allowed", { status: 405 });
+}
+
+export default async (req, context) => {
+  const { getStore } = await import("@netlify/blobs");
+  return handle(req, context, getStore);
 };
 
 export const config = { path: ["/api/session", "/api/session/*"] };

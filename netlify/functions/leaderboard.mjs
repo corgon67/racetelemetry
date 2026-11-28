@@ -2,19 +2,40 @@
 // Venue leaderboards. ONE blob per (venue key, driver): bounded reads, no
 // "first 200 in random order" truncation, and a name can only be updated by
 // the phone that first claimed it on that board (per-install token).
-//   POST /api/lb            {key, driver, time, sid?, token}   -> {ok, improved}
+//   POST /api/lb            {key, driver, time, sid?, token, lapM?} -> {ok, improved}
 //                           409 = that name belongs to another phone here
 //   GET  /api/lb/:key       -> {top:[best per driver], count}
-// key = startline coords (3dp) + mode + lap-length bucket — same physical
-// venue & layout resolves to the same board from any phone. Club-trust:
-// times aren't verified beyond plausibility, but entries can carry a shared
-// session (sid) so anyone can open the actual lap.
-import { getStore } from "@netlify/blobs";
-
-const KEY_RE = /^[a-z0-9.x-]{5,60}$/;
+// key = "lid-<layoutUid>" (the layout's stable id — same scheme as the group
+// boards, so two layouts sharing a start line are two boards), or the legacy
+// key from phones before layout ids: startline coords (3dp) + mode + lap-length
+// bucket. Phones read both (the old entries still show). Club-trust: times
+// aren't verified beyond plausibility, but entries can carry a shared session
+// (sid) so anyone can open the actual lap.
+export const KEY_RE = /^[a-z0-9.x-]{5,60}$/;
 const NAME_RE = /^[\p{L}\p{N} .'_-]{1,24}$/u;
 
-export default async (req) => {
+// Tokens are stored as a salted SHA-256 ("h1:<hex>"), never raw; an entry
+// written before that (raw token) still verifies once and is rewritten hashed.
+// Salt: env RL_TOKEN_SALT (per deployment) — changing it later orphans every
+// stored token, so set it once. Same scheme in group.mjs / session.mjs.
+const SALT = (typeof process !== "undefined" && process.env && process.env.RL_TOKEN_SALT) || "racelogger-token-v1";
+export async function hashTok(t) {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(SALT + ":" + String(t)));
+  return "h1:" + [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+const tokOk = (stored, raw, h) => !!stored && (stored === h || (!/^h1:/.test(stored) && stored === raw));
+
+// plausibility: a lap faster than 70 m/s average is not a car lap on a club
+// venue. Legacy keys end in the lap-length bucket (metres/100); a lid- key
+// carries the phone's measured lap length (lapM) instead.
+export function lapMetres(b) {
+  const m = b.key.match(/x(\d+)$/);
+  if (m) return +m[1] * 100;
+  if (/^lid-/.test(b.key) && typeof b.lapM === "number" && Number.isFinite(b.lapM) && b.lapM > 0) return Math.min(b.lapM, 100000);
+  return 0;
+}
+
+export async function handle(req, context, getStore) {
   const store = getStore("leaderboard");
   const url = new URL(req.url);
   const parts = url.pathname.split("/").filter(Boolean); // ["api","lb",key?]
@@ -26,21 +47,21 @@ export default async (req) => {
         || typeof b.driver !== "string" || !NAME_RE.test(b.driver.trim())
         || typeof b.token !== "string" || !/^[0-9a-f]{16,64}$/.test(b.token))
       return new Response("bad entry", { status: 400 });
-    // plausibility: the key ends in the lap-length bucket (metres/100). A lap
-    // faster than 70 m/s average is not a car lap on a club venue.
-    const m = b.key.match(/x(\d+)$/);
-    const lapM = m ? +m[1] * 100 : 0;
+    const lapM = lapMetres(b);
     if (lapM && b.time < lapM / 70) return new Response("implausible time", { status: 400 });
     const driver = b.driver.trim();
     const slot = b.key + "/" + driver.toLowerCase().replace(/[^a-z0-9]+/g, "_");
     const cur = await store.get(slot, { type: "json" }).catch(() => null);
-    if (cur && cur.token && cur.token !== b.token)
+    const th = await hashTok(b.token);
+    if (cur && cur.token && !tokOk(cur.token, b.token, th))
       return new Response("name taken on this board", { status: 409 });
     const time = +b.time.toFixed(2);
-    if (cur && typeof cur.time === "number" && cur.time <= time)
+    if (cur && typeof cur.time === "number" && cur.time <= time) {
+      if (cur.token !== th) await store.setJSON(slot, { ...cur, token: th });   // legacy raw token -> hash
       return Response.json({ ok: true, improved: false, best: cur.time });
+    }
     await store.setJSON(slot, {
-      driver, time, date: Date.now(), token: b.token,
+      driver, time, date: Date.now(), token: th,
       sid: (typeof b.sid === "string" && /^[a-z0-9]{1,32}$/.test(b.sid)) ? b.sid : null,
     });
     return Response.json({ ok: true, improved: true });
@@ -60,6 +81,11 @@ export default async (req) => {
   }
 
   return new Response("method not allowed", { status: 405 });
+}
+
+export default async (req, context) => {
+  const { getStore } = await import("@netlify/blobs");
+  return handle(req, context, getStore);
 };
 
 export const config = { path: ["/api/lb", "/api/lb/*"] };

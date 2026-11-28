@@ -1573,11 +1573,16 @@ function crossedGateU(g){
 // the live clock for phone-side timing: the LOGGER's millis when it sends one
 // (immune to Android delivering BLE packets in bursts), else the phone's
 function stNow(){ return (st && st.ms!=null)?st.ms:performance.now(); }
-// exact time (in stNow units) at which the car crossed gate g on this tick
+// exact time (in stNow units) at which the car crossed gate g on this tick. A build 6+
+// logger (RTL2): the tick's two Doppler speeds say how it sped up or slowed across it —
+// time the crossing at constant acceleration (36 dopTickFrac), not constant speed.
+// Older loggers keep the plain linear split, exactly as before.
 function crossTimeAt(u){
  if(prevFixT==null) return stNow();
  const now=stNow();
- return prevFixT+Math.max(0,Math.min(1,u))*(now-prevFixT);
+ u=Math.max(0,Math.min(1,u));
+ if(st && (+st.fb||0)>=6 && prevFixV!=null && st.v!=null) u=dopTickFrac(u, prevFixV, st.v);
+ return prevFixT+u*(now-prevFixT);
 }
 let db=(()=>{
  let d=null;
@@ -1609,6 +1614,7 @@ let walking=false, walkBuf=[], walkLine=null;        // live walk-capture record
 let autoPicked=false;
 let lastMovingHd=null;   // last GPS heading seen above walking pace
 let prevFix=null, prevFixT=null;   // last live [la,lo] (+ its stNow() time), for gate line-crossing tests
+let prevFixV=null;                 // ...and its speed (m/s) — crossTimeAt on build 6+ loggers
 let lastGoodLa=null, lastGoodLo=null, lastGoodT=0;   // GPS outlier rejection baseline
 // Reject GPS "teleport" glitches and poor-accuracy fixes so a bad fix can't
 // corrupt the trail, skip/fake a gate crossing, or make the map jump. A large
@@ -2631,8 +2637,10 @@ function sessionTrail(s){
  return [];
 }
 // ---- high-rate telemetry stream ("#T" hex batches of raw log records) ----
-// Same G (41 B, 'G'=71) / I (17 B, 'I'=73) record layout as the .BIN, so we
-// reuse the exact byte offsets the file parser uses. Captured only while a
+// Same G (41 B, 'G'=71) / H (51 B, 'H'=72, RTL2: + Doppler velocity, fw build 6+) /
+// I (17 B, 'I'=73) record layout as the .BIN, so we reuse the exact byte offsets the
+// file parser uses (18 rtlVel). The type byte says which layout each record is, so a
+// batch mixing G and H (a backfill out of an older file) parses record by record. Captured only while a
 // session is active; kept as raw records and turned into 50 Hz replay samples
 // on demand (buildHiRes).
 const HEXV=new Uint8Array(128);
@@ -2656,7 +2664,8 @@ function onTelemetry(hex){
  let p=0, liveLa=null, liveLo=null, liveFix=0, liveMs=0;
  while(p<n){
   const ty=b[p];
-  if(ty===71 && p+41<=n){                 // GPS record: position + latched IMU
+  const gl=ty===71?41:ty===72?51:0;       // G (RTL1) / H (RTL2) GPS record
+  if(gl && p+gl<=n){                      // GPS record: position + latched IMU
    const ms=dv.getUint32(p+1,true);
    const la=dv.getInt32(p+9,true)/1e7, lo=dv.getInt32(p+13,true)/1e7, fx=b[p+25];
    const ay=dv.getInt16(p+31,true)/1000;
@@ -2667,15 +2676,19 @@ function onTelemetry(hex){
      && Math.abs(ay)<8 && ms<0x7F000000;
    if(ms>=liveMs && sane){ liveMs=ms; liveLa=la; liveLo=lo; liveFix=fx; }
    const tw=dv.getUint32(p+5,true);        // GPS time of the fix (exact epoch) — the clock lap timing uses
-   if(!buffering && sane) rememberHiPre({ms, tw, pos:1, la, lo, ha:dv.getUint16(p+27,true)/100, v:dv.getUint16(p+21,true)/100, fix:fx, ax:dv.getInt16(p+29,true)/1000, ay});
+   if(!buffering && sane){ const r={ms, tw, pos:1, la, lo, ha:dv.getUint16(p+27,true)/100, v:dv.getUint16(p+21,true)/100, fix:fx, ax:dv.getInt16(p+29,true)/1000, ay};
+    if(gl===51) rtlVel(r, dv, b, p);
+    rememberHiPre(r); }
    if(buffering && sane){
     if(hiResMs0===null) hiResMs0=ms;
     if(hiResLastMs===null||ms>hiResLastMs) hiResLastMs=ms;
-    hiResBuf.push({ms, tw, pos:1, la, lo, ha:dv.getUint16(p+27,true)/100, sv:b[p+26],
+    const r={ms, tw, pos:1, la, lo, ha:dv.getUint16(p+27,true)/100, sv:b[p+26],
      v:dv.getUint16(p+21,true)/100, fix:fx,
-     ax:dv.getInt16(p+29,true)/1000, ay});
+     ax:dv.getInt16(p+29,true)/1000, ay};
+    if(gl===51) rtlVel(r, dv, b, p);
+    hiResBuf.push(r);
    }
-   p+=41;
+   p+=gl;
   }else if(ty===73 && p+17<=n){           // IMU-only record (between GPS fixes)
    const ms=dv.getUint32(p+1,true);
    const ax=dv.getInt16(p+5,true)/1000, ay=dv.getInt16(p+7,true)/1000;
@@ -2811,6 +2824,7 @@ function buildHiRes(buf){
   if(s.pos){ la=s.la; lo=s.lo; v=s.v; } else { [la,lo,v]=posAt(s.tm); }
   const o={t:(s.tm-ms0)/1000, la, lo, v, ay:s.ay, ax:s.ax};
   if(s.pos && s.ha!=null) o.ha=s.ha;      // GPS's own accuracy estimate (m) — flags weak laps
+  if(s.pos) dopCopy(o, s);                // RTL2: the receiver's velocity (fixes only — 36)
   out.push(o);
  }
  if(typeof dataStampClock==="function") dataStampClock(out, g, ms0);   // 27-data: UTC for exports
@@ -3050,8 +3064,8 @@ function openSessionViewNow(sessId){
   (s.logFile
    ? "Lap times are exact; for full map detail, connect the logger and reopen this day (or tap FETCH FULL-RATE TELEMETRY below)."
    : "Lap times are exact; map detail is coarse — the logger's full recording wasn't captured for this one.");
- const pts=src.filter(p=>p.la&&p.lo).map(p=>({
-  lat:p.la, lon:p.lo, spd:p.v||0, t:p.t||0, ax:p.ax||0, ay:p.ay||0, fix:3}));
+ const pts=src.filter(p=>p.la&&p.lo).map(p=>dopCopy({
+  lat:p.la, lon:p.lo, spd:p.v||0, t:p.t||0, ax:p.ax||0, ay:p.ay||0, fix:3}, p));   // + Doppler velocity (36)
  const I=src.map(p=>({ax:p.ax||0, ay:p.ay||0, t:p.t||0}));
  if(pts.length<20){
   anaout.style.display="none";
@@ -3066,7 +3080,8 @@ function openSessionViewNow(sessId){
   try{ runAnalysis(pts, I, title); }
   catch(e){ anaMsg("Couldn't analyse this session: "+e.message); }
   // driven on another layout at this venue? offer it (never re-timed silently)
-  try{ if(typeof svLayoutCheck==="function") svLayoutCheck(s, pts); }catch(_){}
+  // the view's clock base on the attempts' clock (a day on several layouts counts only its current window)
+  try{ if(typeof svLayoutCheck==="function") svLayoutCheck(s, pts, hires?(hr[0]&&hr[0].dm0!=null?hr[0].dm0:null):(approx?null:s.ms0)); }catch(_){}
  }, 120);
 }
 // runs table + session actions inside the session view
@@ -3221,7 +3236,7 @@ function analysisLapsFor(s){
  const sg=gates.find(g=>g.role===(stage?"start":"startfinish"));
  const fg=stage?gates.find(g=>g.role==="finish"):sg;
  if(!sg || (stage&&!fg)) return {err:"no start line on its track"};
- const pts=dropJunkPoints(src).map(p=>({lat:p.la,lon:p.lo,spd:p.v||0,t:p.t||0,ax:p.ax||0,ay:p.ay||0,ha:p.ha}));
+ const pts=dropJunkPoints(src).map(p=>dopCopy({lat:p.la,lon:p.lo,spd:p.v||0,t:p.t||0,ax:p.ax||0,ay:p.ay||0,ha:p.ha}, p));
  if(pts.length<20) return {err:"not enough GPS points"};
  project(pts);
  const det=detectLaps(pts,t);   // the ONE detector — same laps the session view shows
@@ -3473,8 +3488,11 @@ function clearFocus(trackId){
  if(lastCoach) renderCoach(lastCoach.laps,lastCoach.best);
 }
 // ---------------- venue leaderboards (Netlify Blobs backend) ----------------
-// Venue key = physical start-line position (3 dp ≈ 100 m) + mode + lap-length
-// bucket, so every phone at the same track+layout lands on the same board.
+// Board key = "lid-<layoutUid>": the layout's own stable id (25-layouts), the same
+// scheme the group boards use — two layouts sharing a start line are two boards,
+// and a layout keeps its board when its lines are nudged. Phones before layout ids
+// keyed by physical start-line position (3 dp ≈ 100 m) + mode + lap-length bucket
+// (venueKeyRaw): those boards are still READ and merged in, never written.
 function venueKeyRaw(t, lapLenM){
  if(!t) return null;
  const sg=(t.gates||[]).find(g=>g.role==="startfinish"||g.role==="start");
@@ -3482,10 +3500,16 @@ function venueKeyRaw(t, lapLenM){
  const len=Math.max(1,Math.round((lapLenM||0)/100));
  return (sg.la.toFixed(3)+"x"+sg.lo.toFixed(3)+"x"+(t.mode||"loop")+"x"+len).toLowerCase();
 }
+// the key new submissions go to (null without a start line: no board to be on)
+function lbKey(t){
+ if(!t || !(t.gates||[]).some(g=>g.role==="startfinish"||g.role==="start")) return null;
+ if(!t.layoutUid && typeof ensureLayoutUids==="function" && ensureLayoutUids()) saveDb();
+ return t.layoutUid?"lid-"+t.layoutUid:null;
+}
 function venueKeyFor(s, best){
  const t=db.tracks.find(x=>x.id===s.trackId);
  const lapLen=best?(best.rows[best.rows.length-1].d-best.rows[0].d):0;
- return venueKeyRaw(t, lapLen);
+ return lbKey(t)||venueKeyRaw(t, lapLen);
 }
 function lbHtml(top,count){
  // the hook: YOUR position and the gap to P1, not just a list
@@ -3505,13 +3529,19 @@ function lbHtml(top,count){
  +`<div class="muted" style="margin-top:4px;font-size:.78em">${count} entr${count===1?"y":"ies"} ·
     best per driver · club-trust, times unverified — VIEW opens the actual lap</div>`;
 }
-// Lap length is measured from each driver's OWN line, so two people at the
-// same venue can straddle a 100 m bucket boundary and fork the board. Reads
-// merge the neighbouring buckets (submits stay in their exact bucket).
-async function lbFetchMerged(t, lapLenM){
+// Reads: the layout's lid- board, plus the legacy start-line boards the same layout
+// was on before layout ids (and any uids it was merged from). Lap length is measured
+// from each driver's OWN line, so two people at the same venue can straddle a 100 m
+// bucket boundary: the neighbouring legacy buckets are merged too.
+function lbReadKeys(t, lapLenM){
  const len=Math.max(1,Math.round((lapLenM||0)/100));
- const keys=[...new Set([len-1,len,len+1].filter(x=>x>=1)
-   .map(x=>venueKeyRaw(t,x*100)))].filter(Boolean);
+ const lid=lbKey(t);
+ const ks=[lid].concat(((t&&t.layoutAliases)||[]).map(u=>"lid-"+u));
+ if(lapLenM>0) ks.push(...[len-1,len,len+1].filter(x=>x>=1).map(x=>venueKeyRaw(t,x*100)));
+ return [...new Set(ks.filter(k=>k && /^[a-z0-9.x-]{5,60}$/.test(k)))];
+}
+async function lbFetchMerged(t, lapLenM){
+ const keys=lbReadKeys(t, lapLenM);
  let all=[], count=0, anyOk=false;
  for(const k of keys){
   try{
@@ -3525,13 +3555,13 @@ async function lbFetchMerged(t, lapLenM){
  if(!anyOk) throw new Error("server unreachable");
  all.sort((a,b)=>a.time-b.time);
  const seen=new Set(), top=[];
+ let dup=0;
  for(const e of all){
   const k2=(e.driver||"").toLowerCase();
-  if(seen.has(k2)) continue;
-  seen.add(k2); top.push(e);
-  if(top.length>=20) break;
+  if(seen.has(k2)){ dup++; continue; }   // one driver on an old and the new board: once, best time
+  seen.add(k2); if(top.length<20) top.push(e);
  }
- return {top,count};
+ return {top, count:Math.max(top.length, count-dup)};
 }
 async function lbRefresh(){
  const el=document.getElementById("lbBody"); if(!el) return;
@@ -3540,7 +3570,7 @@ async function lbRefresh(){
  const t=db.tracks.find(x=>x.id===s.trackId);
  const best=lastCoach.best;
  const lapLen=best?(best.rows[best.rows.length-1].d-best.rows[0].d):0;
- if(!venueKeyRaw(t,lapLen)){ el.textContent="This track has no start line set."; return; }
+ if(!lbKey(t)){ el.textContent="This track has no start line set."; return; }
  el.textContent="Loading…";
  try{
   const {top,count}=await lbFetchMerged(t,lapLen);
@@ -3565,7 +3595,8 @@ async function lbSubmit(){
   if(sid){ s.shareId=sid; saveDb(); }
   const r=await fetch("/api/lb",{method:"POST",
    headers:{"content-type":"application/json"},
-   body:JSON.stringify({key, driver:settings.driverName, time:+bestT.toFixed(2), sid, token:settings.installToken})});
+   body:JSON.stringify({key, driver:settings.driverName, time:+bestT.toFixed(2), sid, token:settings.installToken,
+    lapM:lastCoach.best&&lastCoach.best.rows&&lastCoach.best.rows.length?Math.round(lastCoach.best.rows[lastCoach.best.rows.length-1].d-lastCoach.best.rows[0].d):undefined})});
   if(r.status===409){ alert("That driver name is already on this board from another phone. Pick a different name (MENU → DRIVER NAME)."); return; }
   if(!r.ok) throw new Error("server "+r.status);
   lbRefresh();
@@ -3681,11 +3712,10 @@ async function lbLoadInto(elId, trackId){
  const el=document.getElementById(elId); if(!el) return;
  const t=db.tracks.find(x=>x.id===trackId);
  const v=(db.venues||{})[trackId];
- if(!v || !v.lapLen){ el.textContent="Record a session here first — the board is keyed by lap length."; return; }
- if(!venueKeyRaw(t, v.lapLen)){ el.textContent="No start line set on this track."; return; }
+ if(!lbKey(t)){ el.textContent="No start line set on this track."; return; }
  el.textContent="Loading…";
  try{
-  const {top,count}=await lbFetchMerged(t, v.lapLen);
+  const {top,count}=await lbFetchMerged(t, (v&&v.lapLen)||0);   // lapLen: only to find its pre-layout-id boards
   el.innerHTML=lbHtml(top,count);
  }catch(e){ el.textContent="Couldn't load ("+(e.message||e)+")."; }
 }
@@ -5328,7 +5358,7 @@ function fileReceived(f){
  } else if(xferAction==="analyze-session"){
   // a session can span several .BINs (each reconnect/fetch starts a new one);
   // collect them all, then analyse the concatenation — the record parser
-  // resyncs over the embedded RTL1 headers and device time keeps rising
+  // resyncs over the embedded RTL1/RTL2 headers and device time keeps rising
   xferParts.push(f.buf);
   if(xferQueue.length){
    anaMsg(`Got ${f.name} — fetching ${xferQueue.length} more…`);
@@ -5407,8 +5437,9 @@ let pktTimes=[], fixTimes=[], diagLa=null, diagLo=null;
 // The logger keeps ~24 min of DRIVING (parked time costs almost nothing) and
 // deletes its oldest file when full. That only loses data the phone hasn't
 // caught up on, so the warning is for exactly that case.
-const LOG_BPS=1450;   // 25 Hz G (41 B) + 25 Hz I (17 B)
-function loggerMinutesLeft(){ return (st && st.fk!=null)?st.fk*1024/LOG_BPS/60:null; }
+const LOG_BPS=1450;   // 25 Hz G (41 B) + 25 Hz I (17 B) — RTL1, fw 3 build <= 5
+const LOG_BPS2=1700;  // 25 Hz H (51 B) + 25 Hz I (17 B) — RTL2, fw 3 build 6+ (binlog.h)
+function loggerMinutesLeft(){ return (st && st.fk!=null)?st.fk*1024/((+st.fb||0)>=6?LOG_BPS2:LOG_BPS)/60:null; }
 function phoneCaughtUp(){ return !activeSession() || (hiResLastMs!=null && st && st.ms!=null && st.ms-hiResLastMs<5000); }
 let memWarnAt=-1e12, lastTlRender=-1e12;
 function memoryWatch(){
@@ -5525,7 +5556,7 @@ function onStatus(s){
   }
   if(fixOK) checkSplits();
  }
- if(fixOK){ prevFix=[s.la,s.lo]; prevFixT=stNow(); if((s.v||0)>2 && s.hd!=null) lastMovingHd=s.hd; }   // update AFTER crossing checks used it as "last position"
+ if(fixOK){ prevFix=[s.la,s.lo]; prevFixT=stNow(); prevFixV=s.v!=null?s.v:null; if((s.v||0)>2 && s.hd!=null) lastMovingHd=s.hd; }   // update AFTER crossing checks used it as "last position"
  if(connSyncPending && s.ms!=null && !demo){         // first status on a new connection
   connSyncPending=false;
   if(activeSession()){ syncGate(); requestBackfill(); }
@@ -6886,7 +6917,7 @@ function openSettings(){
   <button class="b" style="margin-top:6px" onclick="resetColors()">RESET COLOURS</button>
   ${typeof runSelfTest==="function"?`<button class="b" id="selfTestBtn" style="margin-top:6px" onclick="runSelfTest()">RUN SELF-TEST</button>
   ${note("about 20 s: demo days, imports, exports and the board through a sealed copy of the app — your data isn't touched")}`:""}`;
- html+=`<div class="muted" style="text-align:center;margin:10px 0">app build 2026-11-27 21:05 · pit board${st&&st.fw?" · logger firmware v"+st.fw:""}</div>`;
+ html+=`<div class="muted" style="text-align:center;margin:10px 0">app build 2026-11-28 01:12 · pit board${st&&st.fw?" · logger firmware v"+st.fw:""}</div>`;
  document.getElementById("sheetbtns").innerHTML=html;
  // 27-data "Data & storage": into the regrouped sheet's #dataSettings if it has one,
  // else appended under ADVANCED (fallback until the settings regroup lands)
@@ -7709,7 +7740,8 @@ function crossings(pts,gxy,width){
  }
  if(bi<0||Math.sqrt(bd)>width) return null;
  const j=Math.min(bi+1,pts.length-1), k=Math.max(bi-1,0);
- const hx=pts[j].x-pts[k].x, hy=pts[j].y-pts[k].y,
+ const hd=pts[bi].vE!=null?[pts[bi].vE,pts[bi].vN]:[pts[j].x-pts[k].x, pts[j].y-pts[k].y];   // Doppler heading when logged (36)
+ const hx=hd[0], hy=hd[1],
        n=Math.hypot(hx,hy)||1, px=-hy/n, py=hx/n;
  const ax=gxy[0]-px*width/2, ay=gxy[1]-py*width/2,
        sx=px*width, sy=py*width;
@@ -7749,9 +7781,10 @@ function gateCrossTimes(pts, g, minV){
   if(Math.abs(den)<1e-12) continue;
   const qx=A[0]-a.x, qy=A[1]-a.y;
   const u=(qx*sy-qy*sx)/den, v=(qx*ry-qy*rx)/den;
-  if(u>=0&&u<1&&v>=0&&v<=1 && ((a.spd||0)>minV||(b.spd||0)>minV)   // crossed, at speed
-     && (!dv || rx*dv[0]+ry*dv[1]>0))                              // ...the right way
-   out.push(a.t+u*(b.t-a.t));
+  if(!(u>=0&&u<1&&v>=0&&v<=1 && ((a.spd||0)>minV||(b.spd||0)>minV))) continue;   // crossed, at speed
+  if(dv){ const md=dopDir(a,b); if(md[0]*dv[0]+md[1]*dv[1]<=0) continue; }      // ...the right way (Doppler heading when logged)
+  const tl=a.t+u*(b.t-a.t);
+  out.push(a.vE!=null||b.vE!=null||pts[Math.max(0,i-1)].vE!=null ? dopplerCross(pts,i,tl,A,B) : tl);   // 36: RTL2 velocity
  }
  return out;
 }
@@ -7778,9 +7811,16 @@ function refineLaunchCross(pts, t, g){
  const ux=B[0]-A[0], uy=B[1]-A[1], L=Math.hypot(ux,uy)||1;
  const side=q=>(ux*(q[1]-A[1])-uy*(q[0]-A[0]))/L;           // signed distance to the line
  const d0=side([Px,Py]), d1=side([pts[ic].x,pts[ic].y]);
- if(!(d0*d1<0)) return t;                                   // staged spot isn't behind the line
+ // staged spot isn't behind the line. With Doppler velocity (36) the crossing time t has
+ // been refined already and the first sample after it can still sit (noisily) behind the
+ // line — there the test is "moving toward the line from the staged side" instead
+ const vq=pts[ic].vE!=null?pts[ic]:null;
+ if(vq ? !(d0!==0 && (d0>0?-1:1)*(-uy*vq.vE+ux*vq.vN)>0) : !(d0*d1<0)) return t;
  const dist=Math.abs(d0);
  if(dist>40) return t;
+ // RTL2: integrate the velocity TOWARD the line (36 dopLaunchCross); else the speed
+ { const tv=dopLaunchCross(pts, e, dist, -uy/L, ux/L, d0>0?-1:1);
+   if(tv!=null) return Math.abs(tv-t)<0.6?tv:t; }
  // integrate the Doppler speed from the last still sample (trapezoid)
  let acc=0;
  for(let i=e+1;i<pts.length && pts[i].t-pts[e].t<15;i++){
@@ -7910,26 +7950,43 @@ async function analyzeFile(inp){
  anaSessionId=null;   // raw file, not a saved session — hide the per-session Fetch button
  analyzeBuffer(new Uint8Array(await f.arrayBuffer()), f.name);
 }
-// THE .BIN record parser (binlog.h: 8-byte RTL1 header, 41-byte G / 17-byte I
-// records; resyncs byte-by-byte over junk and over the RTL1 headers embedded in
-// concatenated multi-file sessions). null = not an RTL1 file. Used by the
-// session view and the data centre (27-data.js) — keep ONE copy of the offsets.
+// THE .BIN record parser (binlog.h: 8-byte "RTL1"/"RTL2" header, then 41-byte G
+// (RTL1) or 51-byte H (RTL2) GPS records and 17-byte I records; resyncs byte-by-byte
+// over junk and over the headers embedded in concatenated multi-file sessions).
+// Records are told apart by their TYPE byte, so a file mixing G and H parses.
+// null = not a RaceLogger file. Used by the session view and the data centre
+// (27-data.js) — keep ONE copy of the offsets (rtlGps below; the live #T stream
+// in 04 onTelemetry reads the same ones).
+// H = the G fields + the receiver's Doppler velocity (vN/vE/vD m/s, north/east/down),
+// sAcc (m/s), headAcc (deg), pdop and fix flags (ff: binlog.h RTL_FF_*).
+const RTL_G=71, RTL_H=72, RTL_I=73;
+function rtlGps(dv, buf, p){
+ const g={ms:dv.getUint32(p+1,true), tw:dv.getUint32(p+5,true), pos:1, ha:dv.getUint16(p+27,true)/100, lat:dv.getInt32(p+9,true)/1e7,
+  lon:dv.getInt32(p+13,true)/1e7, alt:dv.getInt32(p+17,true)/1000, spd:dv.getUint16(p+21,true)/100,
+  hd:dv.getUint16(p+23,true)/100, fix:buf[p+25], sv:buf[p+26],
+  ax:dv.getInt16(p+29,true)/1000, ay:dv.getInt16(p+31,true)/1000, az:dv.getInt16(p+33,true)/1000,
+  gx:dv.getInt16(p+35,true)/100, gy:dv.getInt16(p+37,true)/100, gz:dv.getInt16(p+39,true)/100};
+ if(buf[p]===RTL_H) rtlVel(g, dv, buf, p);
+ return g;
+}
+// the 10 bytes an H record adds (offsets 41..50)
+function rtlVel(o, dv, buf, p){
+ o.vN=dv.getInt16(p+41,true)/100; o.vE=dv.getInt16(p+43,true)/100; o.vD=dv.getInt16(p+45,true)/100;
+ o.sAcc=buf[p+47]/100; o.headAcc=buf[p+48]/2; o.pdop=buf[p+49]/10; o.ff=buf[p+50];
+ return o;
+}
 function parseRtl(buf){
  if(!buf || buf.length<8) return null;
- if(String.fromCharCode(buf[0],buf[1],buf[2],buf[3])!=="RTL1") return null;
+ const magic=String.fromCharCode(buf[0],buf[1],buf[2],buf[3]);
+ if(magic!=="RTL1" && magic!=="RTL2") return null;
  const dv=new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
  const G=[], I=[];
  let p=8;
  while(p<buf.length){
   const ty=buf[p];
-  if(ty===71&&p+41<=buf.length){
-   G.push({ms:dv.getUint32(p+1,true), tw:dv.getUint32(p+5,true), pos:1, ha:dv.getUint16(p+27,true)/100, lat:dv.getInt32(p+9,true)/1e7,
-    lon:dv.getInt32(p+13,true)/1e7, alt:dv.getInt32(p+17,true)/1000, spd:dv.getUint16(p+21,true)/100,
-    hd:dv.getUint16(p+23,true)/100, fix:buf[p+25], sv:buf[p+26],
-    ax:dv.getInt16(p+29,true)/1000, ay:dv.getInt16(p+31,true)/1000, az:dv.getInt16(p+33,true)/1000,
-    gx:dv.getInt16(p+35,true)/100, gy:dv.getInt16(p+37,true)/100, gz:dv.getInt16(p+39,true)/100});
-   p+=41;
-  }else if(ty===73&&p+17<=buf.length){
+  if(ty===RTL_G&&p+41<=buf.length){ G.push(rtlGps(dv, buf, p)); p+=41; }
+  else if(ty===RTL_H&&p+51<=buf.length){ G.push(rtlGps(dv, buf, p)); p+=51; }
+  else if(ty===73&&p+17<=buf.length){
    I.push({ms:dv.getUint32(p+1,true), ax:dv.getInt16(p+5,true)/1000,
     ay:dv.getInt16(p+7,true)/1000, az:dv.getInt16(p+9,true)/1000,
     gx:dv.getInt16(p+11,true)/100, gy:dv.getInt16(p+13,true)/100, gz:dv.getInt16(p+15,true)/100});
@@ -7946,7 +8003,7 @@ function rtlSamples(G, I){
  const ms0=pts[0].tm;
  pts.forEach(g=>g.t=(g.tm-ms0)/1000);
  I.forEach(s=>s.t=(s.ms-ms0)/1000);
- const samples=pts.map(g=>({t:g.t, la:g.lat, lo:g.lon, v:g.spd, ay:g.ay, ax:g.ax, ha:g.ha}));
+ const samples=pts.map(g=>dopCopy({t:g.t, la:g.lat, lo:g.lon, v:g.spd, ay:g.ay, ax:g.ax, ha:g.ha}, g));
  try{ const al=alignImu(samples); if(al){ applyAlign(pts, al); applyAlign(I, al); } }catch(_){}
  if(typeof dataStampClock==="function") dataStampClock(samples, pts, ms0);   // 27-data: UTC for exports
  return {pts, I, samples, ms0};
@@ -9445,7 +9502,7 @@ function runTruthTimes(rec){
  const sig=S.length+":"+S[0].ms+":"+S[S.length-1].ms;
  let pts=runTruthCache && runTruthCache.sig===sig?runTruthCache.pts:null;
  if(!pts){
-  pts=S.map(p=>({lat:p.la, lon:p.lo, spd:p.v||0, t:p.ms/1000, ax:0, ay:0, hr:p.hr, ha:p.ha}));
+  pts=S.map(p=>dopCopy({lat:p.la, lon:p.lo, spd:p.v||0, t:p.ms/1000, ax:0, ay:0, hr:p.hr, ha:p.ha}, p));
   project(pts); runTruthCache={sig, pts};
  }
  const w0=rec.launchMs-6000, w1=rec.endMs+2000;
@@ -9617,7 +9674,7 @@ function truthSamples(){
  const g=hiResBuf.filter(r=>r.pos && r.la).sort((a,b)=>a.ms-b.ms);
  gpsClock(g);
  const out=[]; let last=-1e12;
- for(const r of g){ if(r.ms===last) continue; last=r.ms; out.push({ms:r.tm, la:r.la, lo:r.lo, v:r.v||0, ay:r.ay, ax:r.ax, ha:r.ha, hr:1}); }
+ for(const r of g){ if(r.ms===last) continue; last=r.ms; out.push(dopCopy({ms:r.tm, la:r.la, lo:r.lo, v:r.v||0, ay:r.ay, ax:r.ax, ha:r.ha, hr:1}, r)); }
  out.sort((a,b)=>a.ms-b.ms);
  const gm=out.map(x=>x.ms);
  const near=ms=>{ let l=0,h=gm.length; while(l<h){ const m=(l+h)>>1; if(gm[m]<ms) l=m+1; else h=m; }
@@ -9632,7 +9689,7 @@ function truthSamples(){
 function reconcileFromRecording(s){
  const t=db.tracks.find(x=>x.id===s.trackId); if(!t || !(t.gates||[]).some(g=>g.role==="startfinish"||g.role==="start")) return false;
  const S=truthSamples(); if(S.length<20) return false;
- const pts=S.map(p=>({lat:p.la, lon:p.lo, spd:p.v||0, t:p.ms/1000, ax:0, ay:0, hr:p.hr, ha:p.ha}));
+ const pts=S.map(p=>dopCopy({lat:p.la, lon:p.lo, spd:p.v||0, t:p.ms/1000, ax:0, ay:0, hr:p.hr, ha:p.ha}, p));
  project(pts);
  const dl=detectLaps(pts,t);
  // laps the recording shows were driven on ANOTHER layout here: whatever was
@@ -10027,7 +10084,8 @@ function endedToday(){
 }
 function heldRuns(s){
  const no=s.layoutNo||[];
- return (s.runs||[]).filter(r=>r.status==="ask" && r.ask && !no.includes(r.ask.id));
+ // only the current layout's window: an earlier layout's runs (layoutParts) are counted there
+ return (s.runs||[]).filter(r=>r.status==="ask" && r.ask && !no.includes(r.ask.id) && (typeof runInCurrentLayout!=="function" || runInCurrentLayout(s,r)));
 }
 function dayDecide(id){
  if(typeof openSessionView==="function") openSessionView(id);   // its "which layout?" card (25-layouts svLayoutCheck)
@@ -10187,7 +10245,7 @@ function startDemoDay(kind, opt){
  const D={kind, legs, li:0, s:0, v:0, stopLeft:8, t:0, hd:0, prevHd:null, rate:2,
   gate:null, cool:0, lap:{inside:false,minD:1e9,minT:0,active:false,start:0,armAt:0,times:[]},
   log:[], hires:true, asleepUntil:0, rec:true, fw:opt.fw||1, line:null, fin:null, prev:null, still:0,
-  fb:opt.fb, noFix:opt.noFix||0, aids:[]};   // fb 5+: GPS health (st/cn) + "aid"; noFix: seconds before the first fix
+  fb:opt.fb, noFix:opt.noFix||0, aids:[]};   // fb 5+: GPS health (st/cn) + "aid"; fb 6+: RTL2 'H' records (Doppler velocity); noFix: seconds before the first fix
  const toLL=(x,y)=>metersToLL(LAT0,LON0,x,y);
  const posAt=(leg,s)=>{
   let i=1; while(i<leg.cum.length-1 && leg.cum[i]<s) i++;
@@ -10238,10 +10296,14 @@ function startDemoDay(kind, opt){
  D.tow0=D.tow0||345600000; D.rng=D.rng||12345;
  const rnd=()=>{ D.rng=(D.rng*1103515245+12345)&0x7fffffff; return D.rng/0x7fffffff; };
  const readDelay=()=>17+(rnd()<0.2?Math.round(rnd()*25):0)*(D.jitter===0?0:1);
- const gRec=(ms,la,lo,v,ay,dl)=>{
-  const b=new Uint8Array(41), dv=new DataView(b.buffer);
-  b[0]=71; dv.setUint32(1,ms+(dl||0),true); dv.setUint32(5,(D.tow0+ms)%GPS_WEEK_MS,true); dv.setInt32(9,Math.round(la*1e7),true); dv.setInt32(13,Math.round(lo*1e7),true);
+ // fb 6+ (RTL2): 'H' records = the G fields + the velocity vector along the path (heading hd)
+ const gRec=(ms,la,lo,v,ay,dl,hd)=>{
+  const isH=D.fb>=6, b=new Uint8Array(isH?51:41), dv=new DataView(b.buffer);
+  b[0]=isH?72:71; dv.setUint32(1,ms+(dl||0),true); dv.setUint32(5,(D.tow0+ms)%GPS_WEEK_MS,true); dv.setInt32(9,Math.round(la*1e7),true); dv.setInt32(13,Math.round(lo*1e7),true);
   dv.setUint16(21,Math.round(v*100),true); b[25]=3; b[26]=17; dv.setInt16(31,Math.round(ay*1000),true);
+  if(isH){ const r=(hd||0)*Math.PI/180;   // (the first 41 bytes stay exactly the G record's)
+   dv.setInt16(41,Math.round(v*Math.cos(r)*100),true); dv.setInt16(43,Math.round(v*Math.sin(r)*100),true);
+   b[47]=8; b[48]=v>0.5?2:255; b[49]=12; b[50]=0x1D; }
   let h=""; for(const x of b) h+=(x<16?"0":"")+x.toString(16); return h;
  };
  D.step=(dt)=>{
@@ -10267,11 +10329,11 @@ function startDemoDay(kind, opt){
   const ay=D.v*(dh*Math.PI/180)/dt/9.81;
   const ms=Math.round(D.t*1000);
   devLap(la,lo,D.v,ms);
-  const rec={ms,la,lo,v:D.v,ay:Math.max(-1.5,Math.min(1.5,ay)),dl:readDelay()};
+  const rec={ms,la,lo,v:D.v,ay:Math.max(-1.5,Math.min(1.5,ay)),dl:readDelay(),hd:p.hd};
   D.log.push(rec); if(D.log.length>40000) D.log.shift();
   if(D.t<D.asleepUntil) return;          // "screen off": the phone hears nothing
   if(D.woke){ D.woke=false; lastGoodLa=null; requestBackfill(); }
-  if(D.hires) handleLine("#T "+gRec(ms,la,lo,D.v,rec.ay,rec.dl));
+  if(D.hires) handleLine("#T "+gRec(ms,la,lo,D.v,rec.ay,rec.dl,rec.hd));
   const L=D.lap, b=L.times.length?Math.min.apply(null,L.times):0;
   const fx=D.t>=D.noFix, hl=D.fb>=5;   // a cold logger: no fix yet, a few satellites heard
   onStatus({f:fx?3:0,s:fx?17:0,st:hl?(fx?22:3):undefined,cn:hl?(fx?44:27):undefined,fb:D.fb,v:D.v,r:D.rec?1:0,sd:1,im:1,g:D.gate?1:0,a:L.active?1:0,
@@ -10302,7 +10364,7 @@ function startDemoDay(kind, opt){
    const recs=D.log.filter(r=>r.ms>=from && r.ms<D.asleepUntil*1000+200);
    let lastG=-1e9; const sumRecs=recs.filter(r=>{ if(r.ms-lastG<190) return false; lastG=r.ms; return true; });
    handleLine("#BF start sum");
-   setTimeout(()=>{ if(demo!==D) return; if(sumRecs.length) handleLine("#T "+sumRecs.map(r=>gRec(r.ms,r.la,r.lo,r.v,r.ay,r.dl)).join("")); handleLine("#BF done sum"); }, 30);
+   setTimeout(()=>{ if(demo!==D) return; if(sumRecs.length) handleLine("#T "+sumRecs.map(r=>gRec(r.ms,r.la,r.lo,r.v,r.ay,r.dl,r.hd)).join("")); handleLine("#BF done sum"); }, 30);
   }
   else if(c.startsWith("gate")){
    const m=c.match(/gate\s+(-?[\d.]+),(-?[\d.]+)/);
@@ -10316,7 +10378,7 @@ function startDemoDay(kind, opt){
    let k=0;
    const pump=()=>{ if(demo!==D) return;
     const batch=recs.slice(k,k+40); k+=40;
-    if(batch.length) handleLine("#T "+batch.map(r=>gRec(r.ms,r.la,r.lo,r.v,r.ay,r.dl)).join(""));
+    if(batch.length) handleLine("#T "+batch.map(r=>gRec(r.ms,r.la,r.lo,r.v,r.ay,r.dl,r.hd)).join(""));
     if(k<recs.length) setTimeout(pump,30); else { handleLine("#BF done"); }
    };
    setTimeout(pump,30);
@@ -10781,10 +10843,27 @@ function holdWrongLayout(s, wrong){
  if((n||ch) && s===activeSession()) setTimeout(renderLayoutAsk,0);
  return n>0 || ch;
 }
+// only runs in the CURRENT layout's window are asked about: after a mid-day switch the
+// morning's runs belong to the morning's layout (s.layoutParts) and are never re-asked
 function layoutAskRun(){
  const s=activeSession(); if(!s || !s.runs) return null;
- for(let i=s.runs.length-1;i>=0;i--){ const r=s.runs[i]; if(r.status==="ask" && r.ask) return r; }
+ for(let i=s.runs.length-1;i>=0;i--){ const r=s.runs[i]; if(r.status==="ask" && r.ask && runInCurrentLayout(s,r)) return r; }
  return null;
+}
+// a run's number on the current layout: run 1 is the first run since the layout was
+// switched to (the morning's runs on another layout don't count towards it)
+function layoutRunNo(s, r){
+ if(!s || !r) return "";
+ if(!s.layoutParts) return r.n||"";
+ const i=(s.runs||[]).filter(x=>x.status!=="rejected" && runInCurrentLayout(s,x)).indexOf(r);
+ return i>=0?i+1:(r.n||"");
+}
+// "2 earlier runs on FULL stay counted there." — the other layouts this day has laps on
+function layoutPartsNote(s){
+ const ps=(s && s.layoutParts)?sessionLayoutsOf(s).filter(p=>p.n>0):[];
+ if(!ps.length) return "";
+ const W=s.mode==="stage"?"run":"lap";
+ return ps.map(p=>`${p.n} earlier ${W}${p.n===1?"":"s"} on ${esc(p.name)}`).join(" and ")+` stay${ps.length===1&&ps[0].n===1?"s":""} counted there.`;
 }
 // the "This looks like X. Switch?" card, right above the run card
 function renderLayoutAsk(){
@@ -10796,10 +10875,10 @@ function renderLayoutAsk(){
  if(!r || !sug){ el.style.display="none"; el.innerHTML=""; return; }
  const cur=db.tracks.find(x=>x.id===s.trackId)||tr();
  el.style.display="block";
- el.innerHTML=`<div class="l">Run ${r.n||""} — which layout?</div>
+ el.innerHTML=`<div class="l">Run ${layoutRunNo(s,r)} — which layout?</div>
   <div style="font-size:1.25em;font-weight:800;margin:4px 0">This looks like ${esc(sug.name)}. Switch?</div>
   <div class="muted" style="margin-bottom:8px">You had <b>${esc(cur.name)}</b> selected, but the line you drove matches ${esc(sug.name)}.
-   It isn't counted on ${esc(cur.name)} (no time, no PB) until you choose.</div>
+   It isn't counted on ${esc(cur.name)} (no time, no PB) until you choose.${layoutPartsNote(s)?" "+layoutPartsNote(s):""}</div>
   <button class="b inv h1-switch" onclick="layoutAskAccept(${r.key})">SWITCH TO ${esc(sug.name).toUpperCase()}</button>
   <div class="segrow"><button class="b h1-keep" style="flex:2" onclick="layoutAskKeep(${r.key})">NO — IT WAS ${esc(cur.name).toUpperCase()}</button>
    <button class="b h1-keep" style="flex:1" onclick="rejectRun(${r.key});renderLayoutAsk()">NOT A RUN</button></div>`;
@@ -10836,6 +10915,17 @@ function sessionLayoutsOf(s){
  const ids=[...new Set(sessionLayoutParts(s).map(p=>p.trackId))].filter(id=>id!==s.trackId);
  return ids.map(id=>{ const v=layoutPartView(s,id), t=db.tracks.find(x=>x.id===id);
   return {trackId:id, name:(t&&(layoutLabel(t)||t.name))||v.trackName, mode:v.mode, best:sessionBest(v), n:sessionLapCount(v), attempts:v.attempts}; });
+}
+// the CURRENT layout's window: a run / lap ending at ms (the a.ms clock) is the current
+// layout's unless it falls in a part the day was timed on another layout (ms unknown: yes)
+function inCurrentLayoutWindow(s, ms){
+ if(!s || !s.layoutParts || ms==null || !isFinite(ms)) return true;
+ return !inOtherLayoutPart(s, ms);
+}
+function runInCurrentLayout(s, r){
+ if(!r) return false;
+ if(r.trackId!=null && s && r.trackId!==s.trackId) return false;   // tagged at the switch: another layout's run
+ return inCurrentLayoutWindow(s, r.endMs!=null?r.endMs:r.launchMs);
 }
 // is a lap ending at endMs (the a.ms clock) another layout's part of this day?
 function inOtherLayoutPart(s, endMs){
@@ -10957,36 +11047,47 @@ function viewTrack(){
  return tr();
 }
 // what layout was this session REALLY driven on? → {id, name} | null
-function sessionLayoutSuggestion(s, pts){
+// ms0: the view's clock base on the attempts' (a.ms) clock. A day timed on several layouts
+// (layoutParts) only counts the laps / runs in the CURRENT layout's window: the morning's
+// runs on its own layout are that layout's, never "this looks like X" here
+function sessionLayoutSuggestion(s, pts, ms0){
  const t=s && db.tracks.find(x=>x.id===s.trackId);
  if(!t || s.imported || isShareCopy(t) || !pts || pts.length<30) return null;
  if(pts[0].d==null) project(pts);
  const det=detectLaps(pts, t);
- if(det.wrong && det.wrong.length){
-  const c={}; for(const l of det.wrong) c[l.wl.id]=(c[l.wl.id]||0)+1;
+ const clk=ms0!=null && isFinite(ms0);
+ const here=sec=>inCurrentLayoutWindow(s, clk?ms0+sec*1000:null);
+ let wrong=(det.wrong||[]).filter(l=>here(l.b));
+ if(!clk && s.layoutParts && wrong.length){
+  // no clock to place them: each earlier part claims as many of its layout's laps as it holds (earliest first)
+  const left={}; for(const p of sessionLayoutParts(s)) if(p.trackId!==s.trackId) left[p.trackId]=(left[p.trackId]||0)+(p.attempts||[]).length;
+  wrong=wrong.slice().sort((a,b)=>a.b-b.b).filter(l=>{ if(left[l.wl.id]>0){ left[l.wl.id]--; return false; } return true; });
+ }
+ if(wrong.length){
+  const c={}; for(const l of wrong) c[l.wl.id]=(c[l.wl.id]||0)+1;
   const id=Object.keys(c).sort((a,b)=>c[b]-c[a])[0];
-  const w=det.wrong.find(l=>String(l.wl.id)===id).wl;
-  return {id:w.id, name:w.name, n:det.wrong.length, timed:det.laps.length};
+  const w=wrong.find(l=>String(l.wl.id)===id).wl;
+  return {id:w.id, name:w.name, n:wrong.length, timed:det.laps.length, laps:true};
  }
  if(det.laps.length) return null;
  // nothing timed on its own lines at all: do its runs look like another layout?
- const runs=findRuns(pts.map(p=>({ms:p.t*1000, la:p.lat, lo:p.lon, v:p.spd||0, ay:p.ay})));
+ const runs=findRuns(pts.map(p=>({ms:p.t*1000, la:p.lat, lo:p.lon, v:p.spd||0, ay:p.ay}))).filter(r=>!clk || here(r.endMs/1000));
  for(const r of runs){ const a=runLayoutAsk(r, t); if(a) return Object.assign(a,{n:runs.length, timed:0}); }
  return null;
 }
-function svLayoutCheck(s, pts){
+function svLayoutCheck(s, pts, ms0){
  const host=document.getElementById("svRuns"); if(!host || !host.parentNode) return;
  let el=document.getElementById("svLayoutAsk");
  if(!el){ el=document.createElement("div"); el.id="svLayoutAsk"; el.className="card"; host.parentNode.insertBefore(el, host); }
  let sug=null;
- try{ sug=sessionLayoutSuggestion(s, pts); }catch(e){ console.warn("layout check failed", e); }
+ try{ sug=sessionLayoutSuggestion(s, pts, ms0); }catch(e){ console.warn("layout check failed", e); }
  if(sug && (s.layoutNo||[]).includes(sug.id)) sug=null;
  if(!sug){ el.style.display="none"; el.innerHTML=""; return; }
  const W=s.mode==="stage"?"run":"lap";
  el.style.display="block";
  el.innerHTML=`<div class="l">Which layout?</div>
   <div style="font-size:1.2em;font-weight:800;margin:4px 0">This looks like ${esc(sug.name)}. Switch?</div>
-  <div class="muted" style="margin-bottom:8px">This day is saved on <b>${esc(s.trackName)}</b>, but ${sug.timed?`${sug.n} ${W}${sug.n===1?"":"s"} match`:"the driven line matches"} ${esc(sug.name)} — ${sug.timed?"those aren't counted here":"nothing is timed on its lines"}.</div>
+  <div class="muted" style="margin-bottom:8px">This day is saved on <b>${esc(s.trackName)}</b>, but ${sug.laps?`${sug.n} ${W}${sug.n===1?"":"s"} ${s.layoutParts?"since the switch ":""}match${sug.n===1?"es":""}`:"the driven line matches"} ${esc(sug.name)} — ${sug.laps?(sug.n===1?"it isn't":"those aren't")+" counted here":"nothing is timed on its lines"}.${layoutPartsNote(s)?" "+layoutPartsNote(s):""}</div>
   <button class="b inv h1-switch" onclick="svLayoutAccept('${esc(s.id)}',${+sug.id})">SWITCH THIS DAY TO ${esc(sug.name).toUpperCase()}</button>
   <button class="b h1-keep" onclick="svLayoutNo('${esc(s.id)}',${+sug.id})">NO, KEEP ${esc(s.trackName).toUpperCase()}</button>`;
 }
@@ -11232,6 +11333,11 @@ try{ if(tidyAutoLayoutNames()) saveDb(); }catch(e){ console.warn("layout-name mi
 // join, view, compare). Backend: netlify/functions/group.mjs (/api/group).
 // State: settings.group = {code, name, adminToken?, at}; board cache in
 // localStorage "rl_group_cache"; offline post queue "rl_group_q".
+// Several courses per group (two autocross layouts in a day): the view lists
+// v.courses (newest = current = v.course); settings.groupCourses = {courseKey: trackId}
+// remembers which local layout each course was imported as, settings.groupCourseTrackId
+// is the one this phone times on (the current course unless the driver picked another),
+// settings.groupCourseKey the current course's key when it was last synced.
 
 // ---------- QR encoder (byte mode, ECC level M, versions 1–6, SVG) ----------
 // Enough for ~84-byte URLs. ISO/IEC 18004: data + Reed–Solomon over GF(256)
@@ -11385,7 +11491,7 @@ async function groupCreate(name){
  try{
   const r=await groupApi("POST","",{name, driver:settings.driverName, token:settings.installToken, car:settings.carName||undefined});
   settings.group={code:r.code, name:r.group.name, adminToken:r.adminToken, at:Date.now()};
-  delete settings.groupCourseRev;
+  groupForgetCourses();
   saveSettings(); groupSaveView(r.group);
   grpUi.screen="invite"; grpUi.msg="";
   return true;
@@ -11403,7 +11509,7 @@ async function groupJoin(code){
  try{
   const r=await groupApi("POST","/"+code+"/join",{driver:settings.driverName, token:settings.installToken, car:settings.carName||undefined});
   settings.group={code, name:r.group.name, at:Date.now()};
-  delete settings.groupCourseRev;
+  groupForgetCourses();
   saveSettings(); groupSaveView(r.group); grpLastSync=Date.now();
   grpUi.screen=null; grpUi.msg="";
   groupSyncCourse(r.group);
@@ -11417,18 +11523,23 @@ async function groupLeave(skipConfirm){
  const g=groupState(); if(!g) return;
  if(!skipConfirm && !confirm(`Leave “${g.name}”? Your times stay on its board.`)) return;
  try{ await groupApi("POST","/"+g.code+"/leave",{token:settings.installToken}); }catch(_){}
- delete settings.group; delete settings.groupCourseTrackId; delete settings.groupCourseRev;
+ delete settings.group; delete settings.groupCourseTrackId; groupForgetCourses();
  saveSettings(); localStorage.removeItem("rl_group_cache"); localStorage.removeItem("rl_group_q");
  grpUi={screen:null, busy:false, msg:"", layout:null, coursePending:false}; groupRender();
 }
 let grpLastSync=0;
+// which board the GET asks for: the one the driver switched to, else the server's default (the current course)
+function groupLayoutQs(){ return grpUi.layout?"?layout="+encodeURIComponent(grpUi.layout):""; }
 async function groupRefresh(){
  const g=groupState(); if(!g) return null;
  try{
-  const v=await groupApi("GET","/"+g.code+(grpUi.layout?"?layout="+encodeURIComponent(grpUi.layout):""));
+  let v=await groupApi("GET","/"+g.code+groupLayoutQs());
   groupSaveView(v); grpLastSync=Date.now(); grpUi.msg="";
   if(v.name!==g.name){ g.name=v.name; saveSettings(); }
-  groupSyncCourse(v);
+  const lay=grpUi.layout;
+  if(groupSyncCourse(v) && grpUi.layout!==lay){   // a new current course: show its board
+   try{ const nv=await groupApi("GET","/"+g.code+groupLayoutQs()); groupSaveView(nv); v=nv; }catch(_){}
+  }
   groupCourseNameSync(v);
   if(groupQueue().length) groupFlush();
  }catch(e){
@@ -11447,27 +11558,57 @@ function groupCourseTrack(){
  const id=settings.groupCourseTrackId;
  return id!=null?db.tracks.find(t=>t.id===id)||null:null;
 }
-function groupSyncCourse(v){
- if(!v || !v.course || !v.courseRev) return false;
- if(settings.groupCourseRev===v.courseRev && groupCourseTrack()) return false;
- if(activeSession()){ grpUi.coursePending=true; return false; }
- // silent: the GROUP tab says it instead of importTrackBundle's popup. Same
- // lines already on this phone = merged into that layout; else a new layout.
+function groupForgetCourses(){ delete settings.groupCourseRev; delete settings.groupCourses; delete settings.groupCourseKey; }
+function groupCourseMap(){ if(!settings.groupCourses || typeof settings.groupCourses!=="object") settings.groupCourses={}; return settings.groupCourses; }
+// the group course (key) a local layout was imported as — the one the view lists first
+function groupKeyOfTrack(id){
+ if(id==null) return null;
+ const map=groupCourseMap(), ks=Object.keys(map).filter(k=>map[k]===id); if(!ks.length) return null;
+ const v=groupView(), listed=((v&&v.courses)||[]).map(c=>c.key);
+ return ks.find(k=>listed.includes(k)) || ks[ks.length-1];
+}
+function groupPickedKey(){ return groupKeyOfTrack(settings.groupCourseTrackId); }
+// a course bundle -> a local layout (the track-link import path; same lines already on this
+// phone = merged into that layout). select=false: imported/updated but db.active is left alone.
+function groupImportCourse(bundle, key, select){
+ const prev=db.active;
  let id=null;
  const had=new Set(db.tracks.map(x=>x.id));
- try{ id=importTrackBundle(Object.assign({}, v.course, {kind:"track"}), {silent:true}); }
- catch(e){ console.warn("group course import failed", e); return false; }
+ try{ id=importTrackBundle(Object.assign({}, bundle, {kind:"track"}), {silent:true}); }
+ catch(e){ console.warn("group course import failed", e); return null; }
  const t=db.tracks.find(x=>x.id===(id!=null?id:db.active));
- if(!t || !(t.gates||[]).length) return false;
+ if(!t || !(t.gates||[]).length) return null;
  // ONE course name: a layout this phone got FROM the group carries the group's
  // name (renamed when the creator's layout is renamed); a layout the driver
  // already had under his own name keeps it
  if(!had.has(t.id)) t.fromGroup=true;
- if(t.fromGroup && v.course.track && t.name!==v.course.track){
+ if(t.fromGroup && bundle.track && t.name!==bundle.track){
   const others=db.tracks.filter(x=>x!==t);
-  t.name=others.some(x=>x.name===v.course.track)?v.course.track+" (group)":v.course.track;
+  t.name=others.some(x=>x.name===bundle.track)?bundle.track+" (group)":bundle.track;
   saveDb(); try{ refreshTrackSel(); }catch(_){}
  }
+ if(key) groupCourseMap()[key]=t.id;
+ if(!select && prev!=null && db.active!==prev && db.tracks.some(x=>x.id===prev)){
+  db.active=prev; saveDb(); try{ refreshTrackSel(); renumberSplits(); renderSplitsRow(); }catch(_){}
+ }
+ return t;
+}
+function groupSyncCourse(v){
+ if(!v || !v.course || !v.courseRev) return false;
+ const map=groupCourseMap();
+ // a phone from before several courses: its group-course layout is the (one) current course
+ if(v.courseKey && map[v.courseKey]==null && settings.groupCourseTrackId!=null && settings.groupCourseRev===v.courseRev && groupCourseTrack()){
+  map[v.courseKey]=settings.groupCourseTrackId; settings.groupCourseKey=v.courseKey; saveSettings();
+ }
+ if(settings.groupCourseRev===v.courseRev && groupCourseTrack()) return false;
+ if(activeSession()){ grpUi.coursePending=true; return false; }
+ // the SAME current course re-sent (renamed, lines moved): a driver who picked another of
+ // the group's courses stays on it — only a NEW current course moves everyone over
+ const picked=groupPickedKey();
+ const keep=!!(settings.groupCourseKey===v.courseKey && picked && picked!==v.courseKey && groupCourseTrack());
+ // silent: the GROUP tab says it instead of importTrackBundle's popup
+ const t=groupImportCourse(v.course, v.courseKey, !keep);
+ if(!t) return false;
  // the group still calls it "New venue · …" (the creator's town lookup hadn't landed): this
  // phone names the place itself the moment its own lookup lands — the same rule the creator's
  // phone follows (tidyAutoLayoutNames), so both converge on one name (review3 §15)
@@ -11475,7 +11616,8 @@ function groupSyncCourse(v){
   t.autoName=t.name;
   try{ if(typeof townFor==="function") townFor(t).then(()=>{ try{ groupStripRefresh(); if(typeof groupRender==="function") groupRender(); }catch(_){} }).catch(()=>{}); }catch(_){}
  }
- settings.groupCourseTrackId=t.id; settings.groupCourseRev=v.courseRev; saveSettings();
+ if(!keep){ settings.groupCourseTrackId=t.id; grpUi.layout=null; }   // a new current course: its board too
+ settings.groupCourseRev=v.courseRev; settings.groupCourseKey=v.courseKey; saveSettings();
  grpUi.coursePending=false;
  try{ if(typeof redrawMarks==="function") redrawMarks(); if(typeof syncGate==="function") syncGate(true); }catch(_){}
  groupStripRefresh();
@@ -11507,12 +11649,14 @@ let grpRenaming=false;
 async function groupCourseNameSync(v){
  const g=groupState(), ct=groupCourseTrack();
  if(grpRenaming || !g || !g.adminToken || !v || !v.course || !ct || !ct.name || ct.name===v.course.track) return;
+ // only the CURRENT course's name (this phone may be timing on another of the group's courses)
+ const map=groupCourseMap(); if(v.courseKey && map[v.courseKey]!=null && map[v.courseKey]!==ct.id) return;
  if(/^New venue/.test(ct.name) && !/^New venue/.test(v.course.track||"")) return;
  grpRenaming=true;
  try{
   const r=await groupApi("PUT","/"+g.code+"/course",{adminToken:g.adminToken, course:Object.assign({},v.course,{track:ct.name.slice(0,40)})});
   settings.groupCourseRev=r.courseRev; saveSettings();
-  const nv=await groupApi("GET","/"+g.code+(grpUi.layout?"?layout="+encodeURIComponent(grpUi.layout):""));
+  const nv=await groupApi("GET","/"+g.code+groupLayoutQs());
   groupSaveView(nv); groupRender();
  }catch(_){}
  finally{ grpRenaming=false; }
@@ -11526,11 +11670,45 @@ function groupUseCourse(){
  groupStripRefresh();
  groupRender();
 }
+// the course picker (a group with several courses): time on THIS one. Its lines are fetched
+// once (?layout=<key> → layoutCourse) and imported like the current course; the board follows.
+async function groupPickCourse(key){
+ const g=groupState(), v=groupView(); if(!g || !v || !key) return false;
+ if(activeSession()){ alert("END the current session first — then pick the course."); return false; }
+ const map=groupCourseMap();
+ let t=map[key]!=null?db.tracks.find(x=>x.id===map[key]):null;
+ if(!t){
+  let bundle=key===v.courseKey?v.course:null;
+  if(!bundle){
+   try{ const lv=await groupApi("GET","/"+g.code+"?layout="+encodeURIComponent(key)); bundle=lv.layoutCourse||(lv.courseKey===key?lv.course:null); }
+   catch(e){ grpUi.msg=groupErrText(e); groupRender(); return false; }
+  }
+  if(!bundle){ grpUi.msg="That course is no longer on the group."; groupRender(); return false; }
+  t=groupImportCourse(bundle, key, true);
+  if(!t) return false;
+ }
+ settings.groupCourseTrackId=t.id; saveSettings();
+ db.active=t.id; t.lastUsed=Date.now(); saveDb(); refreshTrackSel(); renumberSplits(); renderSplitsRow();
+ try{ redrawMarks(); syncGate(true); }catch(_){}
+ groupStripRefresh();
+ grpUi.layout=key===v.courseKey?null:key;
+ await groupRefresh();
+ return true;
+}
+// the board switcher: another course's board (picking a board never changes the course you time on)
+function groupBoardShow(key){
+ const v=groupView();
+ grpUi.layout=(!key || (v && key===v.courseKey))?null:key;
+ groupRender(); groupRefresh();
+}
 async function groupSetCourse(skipConfirm){
  const g=groupState(); if(!g || !g.adminToken) return false;
  const t=tr();
  if(!(t.gates||[]).some(x=>x.role==="startfinish"||x.role==="start")){ alert("Set a start line on this track first."); return false; }
- if(!skipConfirm && !confirm(`Make “${t.name}” the group's course? Everyone's phone switches to these exact lines.`)) return false;
+ const gv=groupView(), others=((gv&&gv.courses)||[]).filter(c=>c.key!==groupGeomKey(t) && c.key!==groupKeyOfTrack(t.id));
+ if(!skipConfirm && !confirm(others.length
+   ?`Make “${t.name}” the group's current course? Everyone's phone switches to these exact lines. The group keeps its other course${others.length===1?"":"s"} (${others.map(c=>c.name).join(", ")}) and their boards.`
+   :`Make “${t.name}” the group's course? Everyone's phone switches to these exact lines.`)) return false;
  // ONE course name from the first second (review3 §15): a layout found a moment ago is still
  // "New venue · 760 m loop" until its town lookup lands (then it becomes "Elsiesriver · …").
  // Wait for it (≤ 4 s) so the course goes out under the name this phone is about to show —
@@ -11541,7 +11719,9 @@ async function groupSetCourse(skipConfirm){
  const course=Object.assign(trackBundle(t), {outline:(t.outline||[]).slice(0,5000)});
  try{
   const r=await groupApi("PUT","/"+g.code+"/course",{adminToken:g.adminToken, course});
-  settings.groupCourseTrackId=t.id; settings.groupCourseRev=r.courseRev; saveSettings();
+  settings.groupCourseTrackId=t.id; settings.groupCourseRev=r.courseRev;
+  if(r.courseKey){ groupCourseMap()[r.courseKey]=t.id; settings.groupCourseKey=r.courseKey; }
+  saveSettings(); grpUi.layout=null;   // the board follows the new current course
   await groupRefresh();
   groupQueueAll();
   return true;
@@ -11566,8 +11746,10 @@ function groupGeomKey(t){
 }
 function groupLayoutKeyFor(s){
  const t=db.tracks.find(x=>x.id===s.trackId); if(!t) return null;
+ // one of the group's courses (imported as this layout): that course's board
+ const ck=groupKeyOfTrack(t.id); if(ck) return ck;
  const v=groupView();
- if(v && v.courseKey && t.id===settings.groupCourseTrackId) return v.courseKey;
+ if(v && v.courseKey && t.id===settings.groupCourseTrackId) return v.courseKey;   // settings from before several courses
  return groupGeomKey(t);
 }
 function groupBestAttempt(s){
@@ -11678,7 +11860,7 @@ async function groupFlushRun(){
 // refresh the cached board without re-rendering a hidden tab (drive-screen summary)
 async function groupRefreshQuiet(){
  const g=groupState(); if(!g) return;
- try{ const v=await groupApi("GET","/"+g.code); groupSaveView(v); grpLastSync=Date.now(); }catch(_){}
+ try{ const v=await groupApi("GET","/"+g.code+groupLayoutQs()); groupSaveView(v); grpLastSync=Date.now(); }catch(_){}
 }
 // hooks: called (guarded) from recordAttempt and endSession
 function groupOnLap(){ const s=activeSession(); if(s && groupState()) groupQueueSession(s,false); }
@@ -11868,13 +12050,28 @@ function renderGroupTab(el, noFetch){
  // ONE name for the course: this phone's own label for those lines (what the
  // strip chip shows), else the name the group's creator gave it
  const cName=ct?groupCourseLabel(ct):(v&&v.course&&v.course.track)||"";
+ // several courses: the one this phone times on (picked), the current one, and a picker
+ const cs=(v&&v.courses)||[], pk=groupPickedKey();
+ const curC=cs.find(c=>c.current)||null, pc=cs.find(c=>c.key===pk)||curC;
+ const cMode=(pc&&pc.mode)||(v&&v.course&&v.course.mode);
+ const picker=cs.length>1?`<div class="grp-l">THE GROUP'S COURSES (${cs.length}) — TAP ONE TO TIME ON IT</div><div id="grpCourses">`
+   +cs.slice().reverse().map(c=>{ const on=!!(selected && c.key===pk);
+    return `<button class="grp-crow${on?" on":""}" data-key="${esc(c.key)}" onclick="groupPickCourse('${esc(c.key)}')">
+     <span class="grp-cn">${esc(on&&ct?cName:(c.name||"Course"))}</span>
+     <span class="grp-cm">${groupModeWord(c.mode)}${c.current?" · CURRENT":""}</span>
+     <span class="grp-go">${on?"✓ TIMING ON IT":"TIME ON THIS ▸"}</span></button>`; }).join("")+`</div>`:"";
  const course=v&&v.course
   ? `<div class="grp-cname" id="grpCourseName">${esc(cName)}</div>
-     <div class="grp-mode">${groupModeWord(v.course.mode)}</div>
+     <div class="grp-mode">${groupModeWord(cMode)}${cs.length>1&&pc?(pc.current?" · CURRENT COURSE":" · NOT THE CURRENT COURSE"):""}</div>
      <div class="grp-p">${selected?"✓ Selected on this phone — you're timing on the group's lines."
        :(grpUi.coursePending?"Loads when you END the current session."
-       :`<button class="grp-big grp-alt" onclick="groupUseCourse()">USE THE GROUP COURSE</button>`)}</div>`
+       :`<button class="grp-big grp-alt" onclick="groupUseCourse()">USE THE GROUP COURSE</button>`)}</div>
+     ${picker}`
   : `<div class="grp-p">No course set yet${g.adminToken?"":" — the group's creator sets it"}. Times post to the layout each driver is on.</div>`;
+ // the board shows the current course; a switcher opens the others (each its own board)
+ const bKey=(v&&v.layout)||null, bC=cs.find(c=>c.key===bKey)||null;
+ const boardSw=cs.length>1?`<div class="grp-bname" id="grpBoardName">${esc(bC?(bC.name||"Course"):"Another layout")}${bC&&bC.current?" · current course":""}</div>
+   <div class="grp-sw" id="grpBoardSw">${cs.slice().reverse().map(c=>`<button class="grp-swb${c.key===bKey?" on":""}" data-key="${esc(c.key)}" onclick="groupBoardShow('${esc(c.key)}')">${esc(c.name||"Course")}${c.current?" ★":""}</button>`).join("")}</div>`:"";
  const live=groupLiveSummary();
  const syncedAt=grpLastSync||((groupCache()||{}).at);
  // own result as ONE summary line (the own row itself stays in the list, highlighted)
@@ -11893,6 +12090,7 @@ function renderGroupTab(el, noFetch){
      <div class="grp-small">Current track: ${esc(groupCourseLabel(tr())||tr().name)}</div>`:""}
   </div>
   <div class="grp-card"><div class="grp-tab">BOARD</div>
+   ${boardSw}
    <div class="grp-upd"><span id="grpUpdated">${grpUi.msg&&/^Offline/.test(grpUi.msg)?"offline, last synced":"updated"} ${esc(groupHhmm(syncedAt))}</span>
     <button class="grp-mini" onclick="groupRefresh()">⟳ REFRESH</button></div>
    ${pin}
@@ -11989,7 +12187,16 @@ function groupStyles(){
  .grp-colhd .grp-rn{font-size:14px}
  .grp-mem{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
  .grp-mem span{border:2px solid var(--ink,#000);padding:6px 10px;font-size:16px}
- .grp-tgl{margin:8px 0}`;
+ .grp-tgl{margin:8px 0}
+ .grp-crow{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;width:100%;min-height:76px;padding:8px 10px;margin:6px 0;border:2px solid var(--ink,#000);border-radius:0;background:var(--card,#fff);color:var(--fg,#000);text-align:left;font-size:16px;cursor:pointer}
+ .grp-crow.on{outline:4px solid var(--faster);outline-offset:-4px}
+ .grp-cn{font-size:20px;font-weight:800;flex:1 1 60%;min-width:0;overflow:hidden;text-overflow:ellipsis}
+ .grp-cm{font-family:var(--f-lab);font-stretch:condensed;font-size:14px;font-weight:800;letter-spacing:.06em}
+ .grp-crow .grp-go{margin-left:auto}
+ .grp-bname{font-size:20px;font-weight:800;margin:2px 0 6px}
+ .grp-sw{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+ .grp-swb{min-height:48px;padding:0 12px;border:2px solid var(--ink,#000);border-radius:0;background:var(--card,#fff);color:var(--fg,#000);font-weight:800;font-size:16px;cursor:pointer}
+ .grp-swb.on{background:var(--ink,#000);color:var(--card,#fff)}`;
  document.head.appendChild(s);
 }
 // Workstream A's shell provides #tab-group/#groupRoot + a GROUP nav button and
@@ -12033,7 +12240,7 @@ if(groupState()) setTimeout(()=>{ groupRefreshQuiet(); groupFlush(); }, 1500);
 //             'trail' = only the 10 Hz live trail (lap times exact, map coarse)
 //   SHARED  — s.shareId (link) or s.groupSid (group, set by 26-groups.js)
 // The vintage logic (sessionVintage / truthIsLogger) is untouched — this only presents it.
-// Copies are VERIFIED (byte count vs the logger's listing + a parse of the RTL1 records) and
+// Copies are VERIFIED (byte count vs the logger's listing + a parse of the RTL1/RTL2 records) and
 // that verification is what gates "safe to erase" — the app itself never erases the logger
 // (there is no erase button; `erase` exists only as a firmware command). dataEraseCheck() is
 // the gate any future erase path must call.
@@ -12498,7 +12705,8 @@ function dataSource(s, bin){
   const tm0=arr[0].tm, utc0=g0?dataGpsUtc(g0.tw, near)-(g0.tm-tm0):near;
   const rows=arr.map(r=>({g:!!r.pos, t:(r.tm-tm0)/1000, ms:r.ms, tw:r.pos?r.tw:null, utc:utc0+(r.tm-tm0),
    la:r.lat, lo:r.lon, alt:r.alt, v:r.spd, hd:r.hd, fix:r.fix, sv:r.sv, ha:r.ha,
-   ax:r.ax, ay:r.ay, az:r.az, gx:r.gx, gy:r.gy, gz:r.gz}));
+   ax:r.ax, ay:r.ay, az:r.az, gx:r.gx, gy:r.gy, gz:r.gz,
+   vN:r.vN, vE:r.vE, vD:r.vD, sAcc:r.sAcc, headAcc:r.headAcc, pdop:r.pdop, ff:r.ff}));   // RTL2 'H' extras (undefined on G)
   return {kind:"bin", rows, clock:g0?"gps":"phone", label:"raw logger recording (.BIN)"};
  }
  const hr=sessionHiRes(s);
@@ -12512,7 +12720,8 @@ function dataSource(s, bin){
   const rows=src.map(p=>({g:anyHa?p.ha!=null:true, t:p.t||0,
    ms:h0.dm0!=null?Math.round(h0.dm0+(p.t||0)*1000):null,
    tw:h0.tw0!=null?Math.round(h0.tw0+(p.t||0)*1000)%GPS_WEEK_MS:null, utc:utcAt(p.t||0),
-   la:p.la, lo:p.lo, v:p.v, ha:p.ha, ax:p.ax, ay:p.ay, fix:3}));
+   la:p.la, lo:p.lo, v:p.v, ha:p.ha, ax:p.ax, ay:p.ay, fix:3,
+   vN:p.vN, vE:p.vE, vD:p.vD, sAcc:p.sAcc, headAcc:p.headAcc}));
   dataHeadings(rows);
   return {kind:"hires", rows, clock, label:"full-rate recording"};
  }
@@ -12553,8 +12762,14 @@ var dataF=(v,d)=>(v==null||!isFinite(v))?"":(+v).toFixed(d);
 // analysis/bin2csv.py). G rows = GPS fixes, I rows = IMU-only (GPS columns empty).
 // millis = logger millis when known (else ms from the start); utc filled on G rows.
 // Rows before a 3D fix (garbage coordinates) are left out.
+// The last 7 columns are the RTL2 Doppler figures (fw 3 build 6+): empty without them.
 var DATA_CSV_HEADER="type,millis,itow_ms,utc,lat,lon,alt_m,speed_ms,heading_deg,"
- +"fix,sats,hacc_m,ax_g,ay_g,az_g,gx_dps,gy_dps,gz_dps,rpm,throttle,brake\n";
+ +"fix,sats,hacc_m,ax_g,ay_g,az_g,gx_dps,gy_dps,gz_dps,rpm,throttle,brake,"
+ +"vel_n,vel_e,vel_d,s_acc,head_acc,pdop,fix_flags\n";
+function dataDopCols(r){
+ return r.vN==null ? ",,,,,," : `${dataF(r.vN,2)},${dataF(r.vE,2)},${dataF(r.vD,2)},${dataF(r.sAcc,2)},`
+  +`${dataF(r.headAcc,1)},${dataF(r.pdop,1)},${r.ff!=null?r.ff:""}`;
+}
 function buildCsv(s, src){
  src=src||dataSource(s);
  const out=[DATA_CSV_HEADER];
@@ -12564,8 +12779,8 @@ function buildCsv(s, src){
   if(r.g) out.push(`G,${ms},${r.tw!=null?r.tw:""},${r.utc!=null?new Date(r.utc).toISOString():""},`
    +`${dataF(r.la,7)},${dataF(r.lo,7)},${dataF(r.alt,1)},${dataF(r.v,3)},${dataF(r.hd,2)},`
    +`${r.fix!=null?r.fix:""},${r.sv!=null?r.sv:""},${dataF(r.ha,2)},${imu},`
-   +`${r.rpm!=null?Math.round(r.rpm):""},${dataF(r.th,1)},\n`);
-  else out.push(`I,${ms},,,,,,,,,,,${imu},,,\n`);
+   +`${r.rpm!=null?Math.round(r.rpm):""},${dataF(r.th,1)},,${dataDopCols(r)}\n`);
+  else out.push(`I,${ms},,,,,,,,,,,${imu},,,,,,,,,,\n`);
  }
  return out.join("");
 }
@@ -12637,18 +12852,20 @@ function buildGpx(s, src){
  return out.join("");
 }
 
-// ---- raw .BIN rebuilt from the phone copy (binlog.h layout: RtlHeader 8 B, RtlGpsRec 41 B,
+// ---- raw .BIN rebuilt from the phone copy (binlog.h layout: RtlHeader 8 B, RtlGpsRec 41 B / RtlGps2Rec 51 B,
 // RtlImuRec 17 B, little-endian, packed). reserved = 1 marks "rebuilt by the app"; fields the
-// phone copy doesn't keep (alt, sats, az, gyro) are 0.
+// phone copy doesn't keep (alt, sats, az, gyro) are 0. A copy with Doppler velocity (fw build
+// 6+) is rebuilt as RTL2: its fixes become 51-byte 'H' records (RtlGps2Rec).
 function buildBin(s, src){
  src=src||dataSource(s);
  const rows=src.rows.filter(r=>!r.g || (r.la!=null&&r.lo!=null));
- const n=rows.reduce((a,r)=>a+(r.g?41:17),8);
+ const v2=rows.some(r=>r.g && r.vN!=null);
+ const n=rows.reduce((a,r)=>a+(r.g?(v2&&r.vN!=null?51:41):17),8);
  const b=new Uint8Array(n), dv=new DataView(b.buffer);
  const i16=v=>Math.max(-32768,Math.min(32767,Math.round(v||0)));
  const u16=v=>Math.max(0,Math.min(65535,Math.round(v||0)));
  const u32=v=>((Math.round(v||0)%4294967296)+4294967296)%4294967296;
- b.set([82,84,76,49]); dv.setUint16(4,1,true); dv.setUint16(6,src.kind==="bin"?0:1,true);
+ b.set([82,84,76,v2?50:49]); dv.setUint16(4,v2?2:1,true); dv.setUint16(6,src.kind==="bin"?0:1,true);
  let p=8;
  for(const r of rows){
   const ms=r.ms!=null?r.ms:r.t*1000;
@@ -12660,7 +12877,12 @@ function buildBin(s, src){
    b[p+25]=r.fix!=null?r.fix:3; b[p+26]=r.sv||0; dv.setUint16(p+27,u16((r.ha||0)*100),true);
    dv.setInt16(p+29,i16((r.ax||0)*1000),true); dv.setInt16(p+31,i16((r.ay||0)*1000),true); dv.setInt16(p+33,i16((r.az||0)*1000),true);
    dv.setInt16(p+35,i16((r.gx||0)*100),true); dv.setInt16(p+37,i16((r.gy||0)*100),true); dv.setInt16(p+39,i16((r.gz||0)*100),true);
-   p+=41;
+   if(v2 && r.vN!=null){
+    const u8=v=>Math.max(0,Math.min(255,Math.round(v||0)));
+    b[p]=72; dv.setInt16(p+41,i16(r.vN*100),true); dv.setInt16(p+43,i16(r.vE*100),true); dv.setInt16(p+45,i16((r.vD||0)*100),true);
+    b[p+47]=r.sAcc!=null?u8(r.sAcc*100):255; b[p+48]=r.headAcc!=null?u8(r.headAcc*2):255; b[p+49]=r.pdop!=null?u8(r.pdop*10):255; b[p+50]=r.ff||0;
+    p+=51;
+   } else p+=41;
   }else{
    b[p]=73; dv.setUint32(p+1,u32(ms),true);
    dv.setInt16(p+5,i16((r.ax||0)*1000),true); dv.setInt16(p+7,i16((r.ay||0)*1000),true); dv.setInt16(p+9,i16((r.az||0)*1000),true);
@@ -13440,7 +13662,7 @@ function stChecks(){
   const csv=X.buildCsv(rx,src).trim().split("\n");
   stNeed(csv[0]===X.DATA_CSV_HEADER.trim(), "CSV header isn't the RaceLogger schema");
   const body=csv.slice(1).map(l=>l.split(","));
-  stNeed(body.length===src.rows.length && body.every(c=>c.length===21), "CSV rows/columns wrong");
+  stNeed(body.length===src.rows.length && body.every(c=>c.length===X.DATA_CSV_HEADER.trim().split(",").length), "CSV rows/columns wrong");
   for(let i=1;i<body.length;i++) stNeed(+body[i][1]>=+body[i-1][1], "CSV millis go backwards at row "+i);
   const vbo=X.buildVbo(rx,src).split("\r\n");
   const secs=["[header]","[channel units]","[comments]","[column names]","[data]"].map(h=>vbo.indexOf(h));
@@ -13621,7 +13843,7 @@ function stClose(){ const el=document.getElementById("stOverlay"); if(el) el.rem
 function stReportText(){
  const r=stLast; if(!r) return "";
  const lines=[`RaceLogger self-test — ${r.failed?r.failed+" of "+r.rows.length+" FAILED":"all "+r.rows.length+" passed"} in ${r.secs.toFixed(1)} s`,
-  `app build 2026-11-27 21:05`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
+  `app build 2026-11-28 01:12`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
   `browser: ${navigator.userAgent}`, `when: ${new Date(r.at).toISOString()}`, ""];
  for(const x of r.rows) lines.push(`${x.ok?"PASS":"FAIL"}  ${x.name}${x.ms?" ("+(x.ms/1000).toFixed(1)+" s)":""} — ${x.why}`);
  return lines.join("\n");
@@ -13877,7 +14099,7 @@ function driveStage(){
  // the run card / "which layout?" card are the action: the stage points at them
  if(s){
   const ask=typeof layoutAskRun==="function"?layoutAskRun():null;
-  if(ask) return {key:"choose", word:"CHOOSE LAYOUT", line:`run ${ask.n||""} looks like ${ask.ask.name} — choose below`, tone:"wait"};
+  if(ask) return {key:"choose", word:"CHOOSE LAYOUT", line:`run ${typeof layoutRunNo==="function"?layoutRunNo(s,ask):(ask.n||"")} looks like ${ask.ask.name} — choose below`, tone:"wait"};
   const pr=typeof pendingRun==="function"?pendingRun():null;
   if(pr) return {key:"confirm", word:"CONFIRM COURSE", line:`run ${pr.n||""} found — is it the course? answer below`, tone:"wait"};
   if(!live) return {key:"away", word:"LOGGER AWAY", line:"it keeps recording — laps catch up when it's back", tone:"wait"};
@@ -15190,6 +15412,121 @@ function gpsTrackingText(s){
  s=s||st;
  if(!s || s.f>=3 || !(s.st>0)) return "";
  return `tracking ${s.st} · needs sky`;
+}
+
+// ================= Doppler velocity (RTL2 'H' records, fw 3 build 6+) =================
+// From build 6 every GPS record also carries the receiver's own velocity vector
+// (vN/vE/vD, m/s), measured from the satellites' Doppler shift — not from where the
+// fixes landed — so it is good to a few cm/s while a single position wobbles by
+// tens of cm. Where it exists the analysis uses it for:
+//  - gate crossings (dopplerCross): the velocity integrated between fixes gives the
+//    SHAPE of the path to centimetres (constant acceleration within each step); its
+//    position is pinned by averaging (fix − integrated path) over the fixes within
+//    ±0.3 s, so the random part of the position noise averages down; the crossing
+//    is where that path meets the line, solved inside the step;
+//  - standing starts (refineLaunchCross): the speed TOWARD the line (velocity ·
+//    the line's normal), not the speed in whatever direction the car pulled away;
+//  - heading of motion: which way the car was going at the line (wrong-way test,
+//    the gate's travel direction) from the velocity, not from two noisy positions;
+//  - live in-tick timing (crossTimeAt, 01) when the logger is build 6+: constant
+//    acceleration between the two speeds instead of constant speed.
+// Rows without velocity (RTL1 files, IMU rows, the 10 Hz trail) take the old path,
+// so older recordings time exactly as before. analysis/racetel.py doppler_cross is
+// the same method.
+const DOP_WIN=0.3, DOP_STEP=0.25, DOP_MAXSHIFT=0.25;
+// copy the Doppler fields of a parsed record / sample onto o (only when it has them)
+function dopCopy(o, src){
+ if(src && src.vN!=null && src.vE!=null){
+  o.vN=src.vN; o.vE=src.vE;
+  if(src.vD!=null) o.vD=src.vD;
+  if(src.sAcc!=null) o.sAcc=src.sAcc;
+  if(src.headAcc!=null) o.headAcc=src.headAcc;
+ }
+ return o;
+}
+// travel direction [east, north] at row a (→ b): the velocity when both have it, else the step
+function dopDir(a, b){
+ if(a.vE!=null && b && b.vE!=null) return [(a.vE+b.vE)/2, (a.vN+b.vN)/2];
+ if(a.vE!=null && !b) return [a.vE, a.vN];
+ return b ? [b.x-a.x, b.y-a.y] : null;
+}
+// root of c0 + c1·τ + c2·τ² in [0, dt], or null
+function dopQuadRoot(c0, c1, c2, dt){
+ let r;
+ if(Math.abs(c2)<1e-9){ if(Math.abs(c1)<1e-9) return null; r=[-c0/c1]; }
+ else { const disc=c1*c1-4*c2*c0; if(disc<0) return null; const q=Math.sqrt(disc); r=[(-c1-q)/(2*c2), (-c1+q)/(2*c2)]; }
+ r=r.filter(v=>v>=-1e-9 && v<=dt+1e-9);
+ return r.length ? Math.max(0, Math.min(dt, Math.min(...r))) : null;
+}
+// Re-time a crossing found between rows i and i+1 (linear in-step time tLin) of the line
+// A→B (both in the pts frame, metres). pts projected (x/y), sorted by t. Returns tLin
+// unchanged when the fixes around it have no velocity, there's a hole (> 0.25 s between
+// fixes), or the answer moves more than 0.25 s.
+function dopplerCross(pts, i, tLin, A, B){
+ let a=-1, b=-1;
+ for(let k=i;k>=0 && tLin-pts[k].t<=DOP_STEP;k--) if(pts[k].vE!=null){ a=k; break; }
+ for(let k=i+1;k<pts.length && pts[k].t-tLin<=DOP_STEP;k++) if(pts[k].vE!=null){ b=k; break; }
+ if(a<0 || b<0 || pts[b].t-pts[a].t>DOP_STEP) return tLin;
+ const back=[];
+ for(let k=a-1, last=pts[a];k>=0 && tLin-pts[k].t<=DOP_WIN;k--){
+  const q=pts[k]; if(q.vE==null) continue;
+  if(last.t-q.t>DOP_STEP) break;
+  back.push(q); last=q;
+ }
+ const F=back.reverse(); F.push(pts[a], pts[b]);
+ for(let k=b+1, last=pts[b];k<pts.length && pts[k].t-tLin<=DOP_WIN;k++){
+  const q=pts[k]; if(q.vE==null) continue;
+  if(q.t-last.t>DOP_STEP) break;
+  F.push(q); last=q;
+ }
+ const n=F.length, sx=new Float64Array(n), sy=new Float64Array(n);
+ for(let m=1;m<n;m++){
+  const dt=F[m].t-F[m-1].t;
+  sx[m]=sx[m-1]+(F[m-1].vE+F[m].vE)/2*dt;
+  sy[m]=sy[m-1]+(F[m-1].vN+F[m].vN)/2*dt;
+ }
+ let cx=0, cy=0; for(let m=0;m<n;m++){ cx+=F[m].x-sx[m]; cy+=F[m].y-sy[m]; } cx/=n; cy/=n;
+ const lx=B[0]-A[0], ly=B[1]-A[1], L=Math.hypot(lx,ly)||1, nx=-ly/L, ny=lx/L;
+ const f=m=>nx*(cx+sx[m]-A[0])+ny*(cy+sy[m]-A[1]);
+ const w=m=>nx*F[m].vE+ny*F[m].vN;
+ let best=null;
+ for(let m=0;m<n-1;m++){
+  const f0=f(m), f1=f(m+1), dt=F[m+1].t-F[m].t;
+  if(dt<=0 || ((f0<0)===(f1<0) && f0!==0)) continue;
+  const tau=dopQuadRoot(f0, w(m), 0.5*(w(m+1)-w(m))/dt, dt);
+  if(tau==null) continue;
+  const tc=F[m].t+tau;
+  if(best==null || Math.abs(tc-tLin)<Math.abs(best-tLin)) best=tc;
+ }
+ return (best==null || Math.abs(best-tLin)>DOP_MAXSHIFT) ? tLin : best;
+}
+// Standing start with velocity: the moment the speed TOWARD the line (sgn·n·v, n = the
+// line's unit normal) integrated from the still sample e covers dist. null = no velocity
+// here (the caller keeps its scalar-speed answer).
+function dopLaunchCross(pts, e, dist, nx, ny, sgn){
+ const t0=pts[e].t; let k0=-1;
+ for(let k=e;k>=0 && t0-pts[k].t<=DOP_STEP;k--) if(pts[k].vE!=null){ k0=k; break; }
+ if(k0<0) return null;
+ let acc=0, prev=pts[k0];
+ for(let k=k0+1;k<pts.length && pts[k].t-t0<15;k++){
+  const q=pts[k]; if(q.vE==null) continue;
+  const dt=q.t-prev.t; if(dt>1) return null; if(dt<=0) continue;
+  const w0=sgn*(nx*prev.vE+ny*prev.vN), w1=sgn*(nx*q.vE+ny*q.vN), step=(w0+w1)/2*dt;
+  if(acc+step>=dist){
+   const tau=dopQuadRoot(acc-dist, w0, 0.5*(w1-w0)/dt, dt);
+   return prev.t+(tau==null?dt:tau);
+  }
+  acc+=step; prev=q;
+ }
+ return null;
+}
+// Live: fraction of the tick's TIME at which a crossing at fraction u of the tick's
+// DISTANCE happened, the speed going v0 → v1 at constant acceleration (u when the
+// speeds are unknown or equal). s(τ)/S = u with s = v0·τ + ½·a·τ².
+function dopTickFrac(u, v0, v1){
+ if(!(v0>=0) || !(v1>=0) || v0+v1<0.5) return u;
+ const S=(v0+v1)/2, tau=dopQuadRoot(-u*S, v0, 0.5*(v1-v0), 1);
+ return tau==null ? u : tau;
 }
 
 </script></body></html>

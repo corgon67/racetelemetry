@@ -974,5 +974,42 @@ going"): Android logs, iPhones view only; groups = QR + 6-char code, no accounts
   with annotated screenshots in dashboard/guide/, troubleshooting, updating, privacy); linked from
   Settings and the getting-started card; cached by the service worker.
 
+**DONE 2026-11-27 — bench debugging on the owner's logger (fw 3 builds 2–5)**
+- Tool: `firmware-xiao/rlconsole.py` (venv tools/pyenv: bleak + pyserial) — scan / watch / cmd /
+  diag / sky (BLE or --usb) / usb / flash <zip> [--wait] (USB 1200-baud touch + nrfutil) / ota.
+- b2: BLEUart notify() silently truncates writes > 247 B (TXD max_len) → the ~330 B status lost its
+  tail + newline and the app never parsed a line. bleWriteLineRaw writes ≤200 B chunks.
+- b3: `format YES` (Elm Chan FatFs f_mkfs, FAT12 — SdFat can't format < 6 MB) + app REPAIR MEMORY;
+  the USB drive is read-only to a PC so a corrupted FS (sd:0) can only be fixed on the logger.
+- b4: `diag` (MON-VER, MON-RF/HW, NAV-SAT, NAV-STATUS, CFG-VALGET), `gpsreset`, GNSS database
+  backup (MGA-DBD → /GNSSDB.DAT, restored at boot), USB serial commands. A boot-time flash read
+  racing USB MSC wedged the board → every setup() flash read now happens before MSC starts.
+  Finding: module/config/RF healthy; "0 sats for 34 min" = cold start (no backup) under marginal sky.
+- b5: hardware watchdog (8 s; only with bootloader ≥0.6.0, which feeds it in DFU mode; `rr:"wdt"`
+  in status after a watchdog reset — it fired once on the bench in the first minute after a flash
+  while being probed over USB; not reproducible since), phone-assisted start (`aid` → MGA-INI
+  time+pos; accepted, but no help indoors without decodable ephemeris), GPS health `st`/`cn` →
+  "tracking N · needs sky". 199 KB flash, 51 KB RAM. All 23 app suites + backend + stubs green.
+
+**DONE 2026-11-27 (b) — layout identity, RTL2, groups with several courses, link hardening**
+- **layoutUid** on every layout (migrated): carried in track links, group courses, session bundles; an
+  import with a known uid updates exactly that layout, without one it merges only if start/finish +
+  splits + outline/reference line all match. PBs never move. Group boards AND the venue leaderboard key
+  by `lid-<uid>`; old start-line boards are still read/merged. A mid-day "Switch?" keeps earlier laps
+  on their layout (`s.layoutParts`, `sessionBestOn`/`sessionLapCountOn`, per-layout tables).
+- **Groups:** a list of up to 8 courses (newest current; re-set updates in place), course picker +
+  per-course boards. **Tokens are stored as salted SHA-256** (`h1:`) in group/leaderboard/session blobs;
+  raw legacy tokens verify once and are rewritten. Optional env `RL_TOKEN_SALT` — set it BEFORE the first
+  deploy of this version or never: changing it breaks every stored hash ("name taken", can't revoke).
+- **BLE link:** one connect attempt per device (callers join it; no duplicate notification listeners —
+  a race used to process every line up to 5×), writes retried with a 4 s write timeout; start/hires
+  re-sent, gate re-synced, user commands surface "Couldn't send…". Connection log (Details → COPY LOG).
+  "Keep timing with the screen off" is ON by default during a day (`settings.screenOffTiming`).
+- **RTL2 log format (fw 3 build 6):** `H` GPS records (51 B) add Doppler velN/E/D, sAcc, headAcc, pDOP,
+  fix flags; RTL1 still read everywhere, readers switch per record type. ~20.6 min per 2 MB (was 24.1).
+  Doppler crossings (36-doppler.js, racetel.py): sim 4.3→1.5 ms RMS on white noise, 12.3→11.5 ms with
+  realistic wander, skewed standing-start line 32→4 ms. docs/log_format.md updated.
+- After END the day-finder only pauses 3 min (line auto-start still 20 min).
+
 Deploy: upload `dashboard/index.html`, `dashboard/sw.js`, `dashboard/update.html`, `dashboard/guide.html`, `dashboard/guide/`, `dashboard/firmware/`, `dashboard/_headers`, `dashboard/netlify/functions/group.mjs`
 (new; same Blobs setup as the others) — or push the repo; + reflash firmware for v3.

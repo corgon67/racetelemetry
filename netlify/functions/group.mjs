@@ -5,16 +5,24 @@
 //   POST /api/group                    {name, driver, token, car?}        -> {code, adminToken, group}
 //   GET  /api/group/:code[?layout=k]                                      -> group view (below)
 //   POST /api/group/:code/join         {driver, token, car?}              -> {ok, members, group}
-//   PUT  /api/group/:code/course       {adminToken, course:<track bundle>} -> {ok, courseKey, courseRev}
+//   PUT  /api/group/:code/course       {adminToken, course:<track bundle>} -> {ok, courseKey, courseRev, courses}
 //   POST /api/group/:code/lap          {driver, token, layoutKey, time, sectors?, sid?, sess?, runs?, car?}
 //                                                                         -> {ok, improved, best}
 //   POST /api/group/:code/leave        {token}                            -> {ok}
 // group view = {code, name, created, updated, course, courseKey, courseRev,
+//   courses:[{key, name, mode, layoutUid, setAt, rev, current}], layoutCourse,
 //   members:[{driver, car, joined, admin}], layout, layouts:[{key,n}],
 //   board:[{rank, driver, car, best, gapAhead, gapFirst, runs, updated, sid, sectors}], count}
+// SEVERAL COURSES (an autocross event runs two layouts in a day): every SET COURSE of
+// a new layout adds it to meta.courses; the newest set is "current" (course/courseKey
+// in the view — what older phones read). Re-setting a course already on the list
+// (a rename, moved lines) updates it in place and makes it current again. Each course
+// has its own board (its key); ?layout=<key> picks one, and layoutCourse is then its
+// bundle (so a phone can time on it). A group from before this holds meta.course only.
 // Storage: Netlify Blobs, store "groups". One blob per thing that changes
 // independently, so two phones posting at once never overwrite each other:
-//   CODE            meta {name, created, adminToken, course, courseKey, courseRev, courseLegacyKey?}
+//   CODE            meta {name, created, adminToken, courseRev, courseKey,
+//                         courses:[{course, key, legacyKey, setAt, rev}]}  (legacy: course, courseLegacyKey)
 // Board keys: "lid-<layoutUid>" (the layout's stable id), or a legacy start-cell key
 // ("-33.900x18.600xloop") from phones before layout ids; the course's old legacy key
 // is read as part of the course board.
@@ -24,7 +32,9 @@
 // Best-per-driver: each phone session reports its own best (re-posts from the
 // same session correct it — a provisional live time replaced by the logger's
 // recording); across sessions the fastest stands, so a slower day never
-// overwrites a faster one. Tokens are stored but never returned.
+// overwrites a faster one. Tokens (install + admin) are stored only as a salted
+// SHA-256 ("h1:<hex>", hashTok) and never returned; a blob written before that
+// (raw token) still verifies once and is rewritten as the hash.
 
 export const CODE_ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";   // no 0/O/1/I
 export const CODE_RE = /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/;
@@ -37,10 +47,19 @@ export const SESS_RE = /^[A-Za-z0-9_-]{1,40}$/;
 export const UID_RE = /^[a-z0-9]{8,24}$/;   // a layout's stable id (the phone's track.layoutUid)
 export const EXPIRE_MS = 14 * 24 * 3600 * 1000;
 export const LIMITS = { members: 60, entriesPerLayout: 200, layouts: 20, sessionsPerEntry: 30,
-  sectors: 20, body: 64 * 1024, courseBody: 1024 * 1024, outline: 5000, gates: 40, groupName: 40 };
+  sectors: 20, body: 64 * 1024, courseBody: 1024 * 1024, outline: 5000, gates: 40, groupName: 40, courses: 8 };
 const RATE_MAX = 600, RATE_CREATE = 12, RATE_WIN = 60 * 60 * 1000;
 
 const isNum = (v) => typeof v === "number" && Number.isFinite(v);
+// salt: env RL_TOKEN_SALT (per deployment; set it once — changing it orphans every stored
+// token), else a constant. Same scheme in leaderboard.mjs / session.mjs.
+const SALT = (typeof process !== "undefined" && process.env && process.env.RL_TOKEN_SALT) || "racelogger-token-v1";
+export async function hashTok(t) {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(SALT + ":" + String(t)));
+  return "h1:" + [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+// stored = what a blob holds (a hash, or a legacy raw token); raw = what the phone sent; h = hashTok(raw)
+export const tokOk = (stored, raw, h) => typeof stored === "string" && !!stored && (stored === h || (!/^h1:/.test(stored) && stored === raw));
 export const clean = (v, max) => String(v == null ? "" : v).replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, max);
 
 // ---- pure helpers (exported for tests) ----
@@ -101,6 +120,36 @@ export function courseKeyOf(c) {
   if (!c) return null;
   if (c.layoutUid && UID_RE.test(c.layoutUid)) return "lid-" + c.layoutUid;
   return legacyKeyOf(c);
+}
+// the group's courses, oldest first — the last one is current. A group from before
+// several courses holds only meta.course (+ courseKey / courseLegacyKey).
+export function coursesOf(meta) {
+  if (!meta) return [];
+  if (Array.isArray(meta.courses) && meta.courses.length) return meta.courses;
+  return meta.course ? [{ course: meta.course, key: meta.courseKey || courseKeyOf(meta.course),
+    legacyKey: meta.courseLegacyKey || null, setAt: meta.created || 0, rev: meta.courseRev || 1 }] : [];
+}
+export const currentCourse = (meta) => { const cs = coursesOf(meta); return cs.length ? cs[cs.length - 1] : null; };
+// the course a board key belongs to (its own key, or the start-cell key older phones posted it under)
+export const courseForKey = (meta, k) => coursesOf(meta).find((c) => c.key === k || (c.legacyKey && c.legacyKey === k)) || null;
+// SET COURSE: a course already on the list (same key; or an older phone's start-cell course
+// now re-sent with its layout uid) is updated in place; a new one is added. Either way it
+// becomes current (moves to the end). Bounded: the oldest non-current course drops off.
+export function addCourse(meta, course, now) {
+  const key = courseKeyOf(course), lk = legacyKeyOf(course);
+  const legacyKey = lk && lk !== key ? lk : null;
+  const same = (c) => c.key === key || (legacyKey && !(c.course && c.course.layoutUid) && c.key === legacyKey);
+  const list = coursesOf(meta);
+  const was = list.find(same);
+  const rev = (meta.courseRev || 0) + 1;
+  const entry = { course, key, legacyKey: legacyKey || (was && was.legacyKey !== key ? was.legacyKey : null) || null,
+    setAt: now, firstAt: (was && (was.firstAt || was.setAt)) || now, rev };
+  const next = list.filter((c) => !same(c)).concat([entry]);
+  while (next.length > LIMITS.courses) next.shift();
+  meta.courses = next;
+  meta.courseKey = key; meta.courseRev = rev;
+  delete meta.course; delete meta.courseLegacyKey;   // the list is the record now (no second copy of the bundle)
+  return entry;
 }
 // plausibility floor: a lap faster than 70 m/s average over the course isn't a car lap
 export function minTimeFor(course) {
@@ -218,21 +267,21 @@ async function getGroup(store, code, now) {
 }
 // a phone renamed itself: its board entries follow it to the new name (merged
 // into any entry it already has there, so the best still stands)
-async function renameEntries(store, code, token, driver) {
+async function renameEntries(store, code, token, th, driver) {
   const { blobs } = await store.list({ prefix: code + "/l/" });
   const slot = slotOf(driver);
   for (const bl of blobs) {
     const [, , layout, s] = bl.key.split("/");
     if (s === slot) continue;
     const e = await store.get(bl.key, { type: "json" }).catch(() => null);
-    if (!e || e.token !== token) continue;
+    if (!e || !tokOk(e.token, token, th)) continue;
     const nKey = code + "/l/" + layout + "/" + slot;
     const cur = await store.get(nKey, { type: "json" }).catch(() => null);
-    if (cur && cur.token !== token) continue;   // that name's entry belongs to someone else: leave both
+    if (cur && !tokOk(cur.token, token, th)) continue;   // that name's entry belongs to someone else: leave both
     const sessions = { ...((cur && cur.sessions) || {}) };
     for (const [k, v] of Object.entries(e.sessions || {}))
       if (!sessions[k] || (v && v.best < sessions[k].best)) sessions[k] = v;
-    await store.setJSON(nKey, { ...e, driver, sessions, layout });
+    await store.setJSON(nKey, { ...e, driver, sessions, layout, token: th });
     await store.delete(bl.key);
   }
 }
@@ -241,18 +290,25 @@ async function view(store, code, meta, layoutWanted) {
     .sort((a, b) => a.joined - b.joined)
     .map((m) => ({ driver: m.driver, car: m.car || "", joined: m.joined, admin: !!m.admin }));
   const entries = await loadAll(store, code + "/l/");
-  // backward compatible: entries posted under the course's old start-cell key (before
-  // the course carried its layout uid) belong to the course board
-  const legacy = meta.courseLegacyKey && meta.courseLegacyKey !== meta.courseKey ? meta.courseLegacyKey : null;
-  const keyOf = (k) => (legacy && k === legacy ? meta.courseKey : k);
+  const cs = coursesOf(meta), cur = cs.length ? cs[cs.length - 1] : null;
+  // backward compatible: entries posted under a course's old start-cell key (before
+  // the course carried its layout uid) belong to that course's board
+  const fold = {};
+  for (const c of cs) if (c.legacyKey && c.legacyKey !== c.key) fold[c.legacyKey] = c.key;
+  const keyOf = (k) => fold[k] || k;
   const counts = {};
   for (const e of entries) if (e.layout) counts[keyOf(e.layout)] = (counts[keyOf(e.layout)] || 0) + 1;
   const layouts = Object.entries(counts).map(([key, n]) => ({ key, n })).sort((a, b) => b.n - a.n);
   const layout = (layoutWanted && LAYOUT_RE.test(layoutWanted)) ? layoutWanted
-    : (meta.courseKey || (layouts[0] && layouts[0].key) || null);
-  const board = rankBoard(entries.filter((e) => e.layout === layout || (legacy && layout === meta.courseKey && e.layout === legacy)));
+    : ((cur && cur.key) || (layouts[0] && layouts[0].key) || null);
+  const sel = cs.find((c) => c.key === layout) || null;
+  const board = rankBoard(entries.filter((e) => e.layout === layout || (sel && sel.legacyKey && e.layout === sel.legacyKey)));
   return { code, name: meta.name, created: meta.created, updated: await lastActivity(store, code, meta),
-    course: meta.course || null, courseKey: meta.courseKey || null, courseRev: meta.courseRev || 0,
+    course: cur ? cur.course : null, courseKey: cur ? cur.key : null, courseRev: meta.courseRev || 0,
+    courses: cs.map((c) => ({ key: c.key, name: (c.course && c.course.track) || "", mode: (c.course && c.course.mode) || "loop",
+      layoutUid: (c.course && c.course.layoutUid) || null, setAt: c.setAt || 0, rev: c.rev || 0, current: c === cur,
+      n: counts[c.key] || 0 })),
+    layoutCourse: sel && sel !== cur ? sel.course : null,   // the picked course's bundle (the current one is `course`)
     members, layout, layouts, board, count: board.length };
 }
 
@@ -279,10 +335,10 @@ export async function handle(req, context, getStore) {
     }
     if (!code) return err("try again", 503);
     const adminToken = [...crypto.getRandomValues(new Uint8Array(20))].map((b) => "abcdefghjkmnpqrstuvwxyz23456789"[b & 31]).join("").slice(0, 20);
-    const meta = { name, created: now, adminToken, course: null, courseKey: null, courseRev: 0 };
+    const meta = { name, created: now, adminToken: await hashTok(adminToken), course: null, courseKey: null, courseRev: 0 };
     await store.setJSON(code, meta);
     const driver = j.driver.trim();
-    await store.setJSON(code + "/m/" + slotOf(driver), { driver, car: j.car ? clean(j.car, 24) : "", token: j.token, joined: now, admin: true });
+    await store.setJSON(code + "/m/" + slotOf(driver), { driver, car: j.car ? clean(j.car, 24) : "", token: await hashTok(j.token), joined: now, admin: true });
     await touch(store, code, now);
     return json({ code, adminToken, group: await view(store, code, meta) });
   }
@@ -308,25 +364,28 @@ export async function handle(req, context, getStore) {
   if (!meta) return err("group not found (codes expire 14 days after the last activity)", 404);
 
   if (action === "course") {
-    if (typeof j.adminToken !== "string" || !ADMIN_RE.test(j.adminToken) || j.adminToken !== meta.adminToken)
+    if (typeof j.adminToken !== "string" || !ADMIN_RE.test(j.adminToken) || !tokOk(meta.adminToken, j.adminToken, await hashTok(j.adminToken)))
       return err("only the group's creator can set the course", 403);
+    meta.adminToken = await hashTok(j.adminToken);   // a legacy raw admin token is rewritten as its hash
     const course = shapeCourse(j.course);
     if (!course) return err("not a course (needs a start line)", 400);
-    meta.course = course; meta.courseKey = courseKeyOf(course); meta.courseRev = (meta.courseRev || 0) + 1;
-    // entries older phones posted under the course's start-cell key stay on its board
-    meta.courseLegacyKey = meta.courseKey !== legacyKeyOf(course) ? legacyKeyOf(course) : null;
+    // added to the group's courses (or updated in place) and made current; entries older
+    // phones posted under its start-cell key stay on its board (legacyKey)
+    addCourse(meta, course, now);
     await store.setJSON(code, meta);
     await touch(store, code, now);
-    return json({ ok: true, courseKey: meta.courseKey, courseRev: meta.courseRev });
+    return json({ ok: true, courseKey: meta.courseKey, courseRev: meta.courseRev, courses: meta.courses.length });
   }
 
   if (typeof j.token !== "string" || !TOKEN_RE.test(j.token)) return err("bad token", 400);
+  const th = await hashTok(j.token);
+  const isMine = (stored) => tokOk(stored, j.token, th);
 
   if (action === "leave") {
     const mine = (await store.list({ prefix: code + "/m/" })).blobs;
     for (const bl of mine) {
       const m = await store.get(bl.key, { type: "json" }).catch(() => null);
-      if (m && m.token === j.token) await store.delete(bl.key);
+      if (m && isMine(m.token)) await store.delete(bl.key);
     }
     await touch(store, code, now);
     return json({ ok: true });
@@ -336,7 +395,7 @@ export async function handle(req, context, getStore) {
   const driver = j.driver.trim();
   const mKey = code + "/m/" + slotOf(driver);
   const member = await store.get(mKey, { type: "json" }).catch(() => null);
-  if (member && member.token !== j.token) return err("that name is taken in this group by another phone", 409);
+  if (member && !isMine(member.token)) return err("that name is taken in this group by another phone", 409);
 
   if (action === "join") {
     if (!validCar(j.car)) return err("bad car", 400);
@@ -346,13 +405,13 @@ export async function handle(req, context, getStore) {
       for (const bl of blobs) {
         if (bl.key === mKey) continue;
         const m = await store.get(bl.key, { type: "json" }).catch(() => null);
-        if (m && m.token === j.token) { prev = prev || m; await store.delete(bl.key); }
+        if (m && isMine(m.token)) { prev = prev || m; await store.delete(bl.key); }
       }
       if (!prev && blobs.length >= LIMITS.members) return err("group is full", 409);
-      if (prev) await renameEntries(store, code, j.token, driver);
+      if (prev) await renameEntries(store, code, j.token, th, driver);
     }
     const was = member || prev;
-    await store.setJSON(mKey, { driver, car: j.car ? clean(j.car, 24) : ((was && was.car) || ""), token: j.token,
+    await store.setJSON(mKey, { driver, car: j.car ? clean(j.car, 24) : ((was && was.car) || ""), token: th,
       joined: (was && was.joined) || now, admin: !!(was && was.admin) });
     await touch(store, code, now);
     const v = await view(store, code, meta);
@@ -361,18 +420,21 @@ export async function handle(req, context, getStore) {
 
   // action === "lap": membership token = permission to post
   if (!member) return err("join the group first", 403);
-  const bad = validateLap(j, meta.course, meta.courseKey, meta.courseLegacyKey);
+  if (member.token !== th) await store.setJSON(mKey, { ...member, token: th });   // legacy raw token -> hash
+  // plausibility against the course this board belongs to (any of the group's courses)
+  const lc = typeof j.layoutKey === "string" ? courseForKey(meta, j.layoutKey) : null;
+  const bad = validateLap(j, lc && lc.course, lc && lc.key, lc && lc.legacyKey);
   if (bad) return err(bad, 400);
   const lKey = code + "/l/" + j.layoutKey + "/" + slotOf(driver);
   const cur = await store.get(lKey, { type: "json" }).catch(() => null);
-  if (cur && cur.token && cur.token !== j.token) return err("that name is taken in this group by another phone", 409);
+  if (cur && cur.token && !isMine(cur.token)) return err("that name is taken in this group by another phone", 409);
   if (!cur) {
     const { blobs } = await store.list({ prefix: code + "/l/" });
     const lay = new Set(blobs.map((b) => b.key.split("/")[2]));
     if (!lay.has(j.layoutKey) && lay.size >= LIMITS.layouts) return err("too many layouts in this group", 409);
     if (blobs.filter((b) => b.key.split("/")[2] === j.layoutKey).length >= LIMITS.entriesPerLayout) return err("board is full", 409);
   }
-  const { entry, improved, best } = mergeLap(cur, { ...j, driver, car: j.car || (member && member.car) || "" }, now);
+  const { entry, improved, best } = mergeLap(cur, { ...j, token: th, driver, car: j.car || (member && member.car) || "" }, now);
   entry.layout = j.layoutKey;
   await store.setJSON(lKey, entry);
   await touch(store, code, now);
