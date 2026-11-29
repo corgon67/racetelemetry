@@ -14,3 +14,6 @@
   Cache-Control: no-cache
 /guide.html
   Cache-Control: no-cache
+# the circuit database (src/js/47-trackdb.js): revalidate, so a rebuilt tile reaches phones
+/trackdb/*
+  Cache-Control: no-cache

@@ -1065,5 +1065,448 @@ pause; a refused upload no longer holds the time back (trace retries in 5 min); 
 30 s on any tab (DRIVE position + course switch); course-name sync compares against the server-stored
 name; a group course never merges into a layout another listed course uses. Ship functions + app together.
 
+**DONE 2026-11-28 (d) — live ghost / reference lap** (40-ghost.js, css/gh-ghost.css, tests/app/ghost.mjs)
+- DRIVE chip "REFERENCE vs Sam 1:02.4 ▾" (only when there is a choice) → sheet: session best (default, unchanged),
+  best today (today's sessions on this layout), my best on this layout (stored sessions), group mates' shared bests on
+  THIS course's board. Own laps by layout attribution (trackId / layoutParts), group rows by board key, then the trace
+  must pass compareLines against the layout's reference line. Picked trace cached in localStorage `rl_ghost` per
+  layout key (lid-uid): nothing fetched while driving. A stored best today has since beaten → today's best is used.
+- updateDelta (11-status) now projects the car onto the reference polyline and interpolates time (was nearest
+  sample, ±0.05 s at 10 Hz) — for every reference incl. the default; a reference swapped mid-lap re-seeds the
+  window by plausible lap time. Predicted = reference time + delta. Drive pages label "VS SAM 1:02.4" /
+  "PREDICTED VS SAM"; DRIVE gap "now +0.4 s vs Sam" + "S1 +0.35" sector gap; voice split calls use the
+  reference's time at each split. Ghost car (hollow purple ring) on the MAP tab and DRIVE mini map.
+- Not done: group mate's newer best isn't auto-refreshed into the cached pick (re-pick); no ghost in replay/
+  session view; stage (point-to-point) delta still hidden on the drive pages as before.
+
+
+
+**DONE 2026-11-28 (d) — PERFORMANCE mode (drag / 0–100 / braking; branch perf-mode)**
+- **Timing core `38-performance.js`** (pure; live and recording run the same code): speed runs (0–60 mph,
+  0–100/0–200, 100–200, 60–130 mph + the driver's pairs = `settings.accelBrackets`), distance runs (60 ft, 330 ft,
+  ⅛, 1000 ft, ¼, ½ mile: ET + trap), braking (100–0 km/h, 60–0 mph: distance + time), rolling runs outside a
+  launch. Launch: a ramp-in fit (force ramps in over r s, then holds) on the GPS speeds, refined by the same fit
+  on the IMU's forward g (any mounting angle), the IMU clock matched to the GPS clock over the whole pull. 1 ft
+  rollout (distance runs ON, speed runs OFF: `pmRollout`/`pmRolloutSpeed`). Slope = ∫vD / distance (RTL2) or
+  altitude vs distance; corrected = v + g·s·t re-solved. VERIFIED needs ≥23.5 Hz, no hole > 0.2 s, ≥6 sats,
+  sAcc ≤ 0.5 m/s, ha ≤ 2.5 m, slope within ±2 % — else plain-words reasons.
+- Accuracy (tests/app/perfmode.mjs, synthetic truth): 0–100 worst 13 ms (hard, IMU) / 27 ms (soft clutch),
+  ¼ ET worst 7–13 ms, trap ≤ 0.2 km/h, 100–0 distance ≤ 0.11 m, slope ±0.03 %; GPS-only launch RMS 22 ms.
+  Bugs fixed in the inherited core: straight-line launch fit was ~75 ms late; fixes under 0.5 m/s after the
+  launch were skipped (soft-launch rollout 40 ms early); distance runs stopped at the top-speed fix.
+- **`39-perfmode.js`**: DRIVE → PERFORMANCE (also MENU → ADVANCED). READY → RUN (elapsed, speed, distance,
+  targets as they fall) → result card; spoken; the full-screen dash stays away while it's open; accel bracket
+  call-outs muted there. Each run re-timed from the day's recording 3 s after it ends (`src:"rec"`), kept in
+  `s.perf` (no day: `rl_perf`). Session view: "Performance runs" card timed from the saved recording.
+  SHARE TIMESLIP = 720×1080 PNG via `dataShareFile`. Saved fixes now keep `sv` (and `alt` when no vD).
+- Not done: reaction-time tree, density altitude/weather (matrix rows), video of a run.
 Deploy: upload `dashboard/index.html`, `dashboard/sw.js`, `dashboard/update.html`, `dashboard/guide.html`, `dashboard/guide/`, `dashboard/firmware/`, `dashboard/_headers`, `dashboard/netlify/functions/group.mjs`
 (new; same Blobs setup as the others) — or push the repo; + reflash firmware for v3.
+
+**DONE 2026-11-28 (e) — PERFORMANCE mode extras: reaction-time tree, weather / density altitude / J1349, spoken summary (branch perfx)**
+- **`46-perf-tree.js`** — optional drag tree on the PERFORMANCE screen (Settings card there: off / Sportsman .5 / Pro .4,
+  beeps on/off; `settings.pmTree`, `pmTreeBeep`). READY → auto-starts after a random 1–2.5 s (START TREE button; tap
+  the tree to cancel) → full-screen black overlay, big bulbs (stage, 3 ambers, green, red), Web Audio beeps scheduled
+  ahead (minus `outputLatency`) to land with the lights. Moving on the ambers = RED LIGHT at once; the run's verdict
+  is final. R/T = from the green to where the ET clock starts (1 ft rollout point on distance runs; first movement
+  otherwise), so PACKAGE = R/T + ET. Clock: the launch is 38's IMU launch on the LOGGER clock (`run.tOn`; 38 now also
+  returns `lat` = the receiver latency the IMU fit measured — kept as `settings.pmGpsLat` for GPS-only launches); the
+  green is mapped phone → logger with the fastest status arrival of the last 30 s (`ptSyncNote` from 11 onStatus;
+  same idea as 21 noteArrival/minArrOff) + 6 ms Bluetooth + 25 ms screen (both unmeasurable one-way; stated ±).
+  Typical ± ≈ 0.016–0.02 s shown with every R/T. Demo: the tree runs on the demo logger's clock, zero link latency.
+- **`47-perf-weather.js`** — per run: temp / station pressure / RH → ρ (dry + vapour, Buck), DA (ISA), SAE J1349
+  (2004: 1.176·(99/pd)·√((T+273)/298) − 0.176). NB J1349 = 1.000 at 25 °C / 99 kPa dry; an ISA standard day is
+  0.954 (DA 0). Corrected: distance ET ÷ CF^⅓, trap × CF^⅓ (Hale), speed runs ÷ CF, braking none. Open-Meteo
+  current (online, cached 15 min per ~1 km spot); offline → `wx.pending`, filled from `past_days=92` hourly on the
+  `online` event / PERFORMANCE screen / app start. Only rounded lat/lon are sent (no date, no cookies/referrer).
+  Manual entry (EDIT/ENTER WEATHER on the card). `pxWxFetch` = test stand-in; the demo never fetches by itself.
+- **`48-perf-card.js`** — hooks 39 calls: R/T + package + weather + J1349-corrected values on the result card, run
+  lists (also the session view: tree/wx merged from `s.perf`) and timeslip rows (R/T first, PACKAGE, DA, air, CF,
+  corrected). End-of-run spoken summary, one sentence through `speak()` (voice setting respected).
+- Tests: `tests/app/perfx.mjs` (RT within 20 ms over 6 phone↔logger clock offsets incl. a fastest trip ≠ the assumed
+  one, all inside the stated ±; red light; package; GPS-only with learned / nominal latency; sync window; tree
+  timing; DA/CF vs independent NWS formula + hand J1349 (35 °C/1000 hPa/50 %: 3076 ft vs 3092, CF 1.042); URLs;
+  UI: Sportsman tree run, RT/package/card/list/timeslip/speech, online weather, offline red-light run → pending →
+  online → filled; manual entry). Whole suite passes (offline.mjs alone takes ~4 min — run it in a small batch).
+- Not done: video of a run; a firmware "ping" (round trip) would replace the assumed Bluetooth trip with a measured
+  one; the screen lag (25 ms) is a nominal guess per phone — a per-phone calibration could be added.
+
+**DONE 2026-11-28 (e) — review5: fresh-eyes review of performance mode, ghost, optimal lap / overlay / histograms (branch review5)**
+Drove all three headless at 393×852, sun + night (drag run, a run that never reaches 100, braking, link lost,
+end day, session view; ghost vs a group mate, reference swapped mid-lap, offline reload; autocross/stage day,
+imperial, overlay of 6 laps incl. another day). Live cost at 4× CPU throttle: ghost choices/chip ~2 ms a second
+with 150 stored days; PERFORMANCE re-analysis ~12 ms per 250 ms tick per launch in the 2-minute window. Fixed:
+- Ghost: a "best today" pick stayed the reference on later days, labelled "today's best" (now dropped when the
+  day changes); a "my best" saved before a newer best ticked the newer lap in the picker (now listed apart,
+  "saved on this phone · <day>"). Drive-page labels ("VS TODAY'S BEST 0:36.16", long names) were clipped —
+  `dpFitLab` (09) shrinks a label to fit (≥ 16 px).
+- PERFORMANCE: the screen froze on READY/RUN when the link dropped (nothing called the tick) → NO DATA state
+  (1 s check, `pmLive.wall`); timeslip dropped rows past 14 and put the VERIFIED stamp over the footer (rows now
+  scale to fit); trap speed / stop time in result rows were 10 px (now 15 px); a speed pair timed in km/h kept
+  "km/h" after switching to imperial (relabelled from its key); runs kept in `s.perf` weren't tappable after a
+  reload (no card, no timeslip — `pmFind`); a launch moment refined across a 0.2 s rounding step became a new
+  run (said and kept twice — `pmLiveId` matches within 0.5 s).
+- Optimal / overlay: a stage day said "Optimal lap" / "Up to 6 laps … tap a lap"; best = optimal was told
+  "every quicker piece starts at a speed…" (now "quickest in every piece"); another day's chip clipped to
+  "Nov 27 l…" (wraps now); overlay slider 44 px tall.
+Regression checks for each in ghost.mjs / perfmode.mjs / optlap.mjs.
+Left: session-view performance rows open nothing (no timeslip from there); the ghost car stays where it was
+when the link drops mid-lap (as the car marker does); a reverse out of the lanes is analysed as a short launch
+(never kept/spoken: no speed or ⅛-mile result); the result card repeats the headline in its rows.
+
+**DONE 2026-11-29 — automatic GoPro GPS video sync (branch gpsync)**
+- **`49-gpmf.js`** — in-browser port of `analysis/gpmf.py` + `analysis/overlay.py`: walks top-level MP4 boxes via
+  `File.slice` (16 B headers, handles 64-bit `size===1` boxes so multi-GB `mdat` is skipped), reads only `moov` and
+  the `gpmd` track's sample bytes (`stco`/`co64`/`stsz`/`stsc`/`stts`), decodes GPMF KLV (`GPS5` + `GPSU`, `GPS9`
+  per-sample `days`/`secs`). Converts GoPro UTC → GPS iTOW → session data time (using the session's `tw0` / `gpsClock`
+  or raw `.BIN` in IndexedDB, handling Sunday week rollover), refines ±1 s by correlating speed traces; falls back to
+  whole-clip speed-trace matching (top-3 coarse seeds + fine 5 ms polish + correlation gate) when a session has no GPS
+  time; plainly rejects non-overlapping clips, clips without GPS, and non-MP4 files.
+- **Video overlay UI** (`16-obd-video-camera-gopro.js`, `body.html`): auto-syncs when a clip loads, displays
+  `Synced from the GoPro's GPS (±0.0Xs)` or the failure reason, keeps manual nudge buttons (`±1 s`, `±0.1 s`, 1 ms
+  stored / `0.00s` display precision) and a `RE-SYNC` button. Never overwrites a hand-set (or legacy `s.videoOffset`)
+  offset without asking — keeps the manual value and offers an inline `USE AUTO-SYNC` button (`s.videoOffsetSrc`).
+- **Tests** (`tests/app/gpsync.mjs`): synthetic spec-built MP4s (GPS5, GPS9 + `co64` + chunked `stsc`, late GPSU
+  +0.45 s clean & noisy, no-itow fallback, Sunday rollover, non-overlapping, no-GPS, non-MP4, and a 5.0 GB virtual MP4
+  reading only 11.4 KB in 24 slices); all auto-offsets landed within ≤0.4 ms of truth; UI auto-sync, manual-offset
+  protection, apply, and re-sync verified.
+- Not checked: real GoPro MP4 from physical hardware (synthetic spec fixtures only); `ghost.mjs` has a pre-existing
+  midnight-window bug (`Date.now() - 4h` lands on yesterday between 00:00 and 04:00 local time).
+
+**DONE 2026-11-29 — channel choice + math channels (branch mathch)**
+- **Channel registry (`50-channels.js`, `css/zz-channels.css`)**: 9 recorded channels (speed, long g, lat g, combined g,
+  altitude, vertical speed from `-vD` / `d(alt)/dt`, heading with Doppler/path fallback when raw `hd` is unpopulated,
+  GPS accuracy, satellites) + 9 derived channels (distance, lap time, delta to reference, Menger curvature, turn radius,
+  unwrapped yaw rate, power-to-weight estimate when `settings.carMassKg` is set, friction-circle use % of session peak,
+  braking flag). Metric/imperial units via `settings.imperial`; missing data reports plain-words "Not recorded" instead
+  of flat zeros. Telemetry/analysis loaders (`04`, `05`, `18`) now keep `alt`, `sv`, `hd`, `ha` on lap rows.
+- **Safe math channels (`50-channels.js`)**: recursive-descent expression parser & vectorized evaluator (no `eval` or
+  `new Function`, Map-only identifier/function lookup, nesting/token limits, circular-reference detection). Supports
+  `+ − × ÷ ^`, parentheses, `abs`, `min`, `max`, `sqrt`, `pow`, `smooth(x, s)`, `deriv(x)`, `integ(x)`, constants
+  (`pi`, `e`, `g0`), and any channel name. Live plain-words validation + current-session value range preview in the
+  formula editor, tap-to-insert helper chips, saved to `settings.mathChannels` (and `settings.carMassKg` for
+  power-to-weight) via `saveSettings()`. Also accessible from Settings → Advanced.
+- **Channel choice across analysis charts**: N-lap overlay (`42-overlay.js`, defaults Speed + Gap unchanged),
+  histograms (`43-histo.js`, defaults Speed/Combined/Long/Lat g unchanged + `MORE CHANNELS ▾` for any channel,
+  time-weighted bars always sum to lap time), compare lap chart (`20-compare.js`, default Speed unchanged), and a new
+  `Lap channels` card (`#chCard` in `50-channels.js`, works even on 1-lap sessions). Theme/unit switches redraw all
+  channel canvases (`01`, `15`).
+- **Tests (`tests/app/channels.mjs`)**: parser maths/precedence (18/18), plain-words errors (16/16), injection &
+  prototype-pollution rejections (16/16), cycle detection; synthetic constant-radius circle (curvature exact `1/R`,
+  turn radius `R`, yaw rate across 360°→0° wrap, `lat_g` and `v²·κ/g₀` match `v²/r`, `deriv`/`integ`/`smooth`, imperial
+  conversions), accel/brake straight (power/weight with/without car mass, braking flag & `integ(braking)`), delta to
+  ref, legacy phone-only missing-data handling; UI create → overlay/compare/histo/lap-channels → reload persistence;
+  393×852 Sun + Night screenshots (`docs/overhaul/channels/`) visually inspected and polished. All 36/36 app suites pass.
+- Not done / left open: math channels are analysis-only (not yet live widgets on `09-fulldash` drive pages or video
+  overlays); arbitrary X/Y scatter plots (beyond G-G) are not included.
+
+**DONE 2026-11-29 — live coaching cues, spoken reference delta, stage live delta/ghost, small fixes (branch coachlive)**
+- **Real-time per-corner audio cues (`51-coach-live.js`, `css/zz-coachlive.css`)**: speaks one short cue ~3–4 s before
+  entry of a corner that is the driver's focus (`v.focus`) or a saved top opportunity (`v.opportunities`, persisted by
+  `updateVenueMemory` and `renderVerdict`), computed by distance along the lap and current speed (e.g. `"Turn 3: brake
+  later"`). Max one cue per corner per lap, ≥2 s silence after any speech (logger-clock aware so accelerated tests and
+  real driving behave identically), Settings → Display 3-way control (`ALL CORNERS` / `FOCUS ONLY` / `OFF`, default
+  `all` — naturally quiet when no focus or opportunity exists for the layout). After each lap, projects the driven lap
+  through each cued corner against the reference and reports improvement in the debrief (`#debriefCues` in `showDebrief`).
+- **Spoken lap/run delta vs chosen reference (`51-coach-live.js`, `11`, `12`)**: when a non-default reference is chosen
+  in `40-ghost.js`, spoken lap/run call-outs compare against and name it (`"Lap 36.1. plus 0.3 on Sam"` / `"minus … on
+  my best"` / `"level with …"`), keeping default session-best phrasing unchanged otherwise.
+- **Stage (point-to-point) live delta + ghost (`09`, `11`, `12`, `13`, `31`, `40`)**: distance-matched live delta,
+  predicted run time, split deltas, and ghost car on the map now run on stage layouts across both fw v1 (phone-timed
+  `stageT0`) and fw v2/v3 (logger-timed `st.a`), shown on DRIVE (`dsGap` + mini map ghost) and the `AUTOCROSS` drive
+  page (`RUN CLOCK · DELTA · BEST`, falling back cleanly to `SPEED` / `LAT G` on run 1 with no reference).
+- **Small fixes**: (a) `applyTheme` (`01`) and `setUnits` (`15`) now call `optDraw()` so the optimal-lap card updates
+  on theme/unit switches; (b) `camDrawLoop` (`16`) passes real rotated longitudinal g (`liveLonG(st)` in `11`) instead
+  of hardcoded `ax:0`; (c) RTL1 `G` records in `onTelemetry` (`04`) keep `hd` across pre-roll, buffering, and `pmOn`.
+- **Tests (`tests/app/coachlive.mjs`)**: per-corner cue timing/distance, 1/corner/lap, ≥2 s speech cooldown, all/focus/
+  off/empty-default modes, debrief `#debriefCues`, spoken reference delta vs default, stage live delta (fw 1 & fw 3,
+  max err 0.000 s vs synthetic truth, pred err ≤0.037 s, ghost car ≤0.03 m off), and all three small fixes; 393×852 Sun
+  + Night screenshots (`docs/overhaul/coachlive/`) visually inspected. All 37/37 app suites + 4/4 backend suites pass.
+- Not done / left open: field-test real-time voice cues over car stereo/earbuds in a live outing; stage live delta on
+  fw 1 phone-GPS-only mode without a saved reference run still waits for Run 2 (or a picked ghost).
+
+**DONE 2026-11-29 — video on Session View cursor + fast WebCodecs H.264 MP4 export (branch videosv)**
+- **In-page MP4 demuxer & fast-start H.264 MP4 muxer (`55-mp4-codec.js`)**: zero-dependency ISO BMFF reader (`mp4ReadTracks`,
+  `mp4ReadSampleBytes` via coalesced `File.slice` so multi-GB GoPro clips stay out of RAM; handles `avc1`/`hvc1`/`vp09`/`av01`,
+  `ctts`, `elst`, `tkhd` rotation, `co64`, plus `mp4a` AAC audio pass-through) and fast-start writer (`mp4CreateMuxer`:
+  `ftyp` + `moov` + `mdat`, AVCC & Annex-B safe framing, `stco`/`co64`) plus `mp4Inspect` box-walk validator.
+- **Video docked in Session View on ONE cursor (`56-video-session.js`, `css/zz-videosv.css`)**: collapsible `#svVideoPanel`
+  docked above `#replayMap` with live telemetry HUD canvas, Pit-board scrubber (`#svVidScrub`), speed toggle (`0.5×`/`1×`/`2×`),
+  inline sync drawer (`49-gpmf.js` auto-sync, manual nudges, manual-offset protection), and one unified cursor (`svCursorSetTime`)
+  locking video ↔ hero map/replay ↔ Compare (`20`) ↔ N-lap Overlay (`42`) ↔ Lap Channels (`50`). Tapping a Verdict opportunity
+  (`28`), Compare corner chip, or corner-table row seeks the video to that corner; picking a lap jumps to its start; playing the
+  video drives the map and chart cursors. Persists clip metadata (`s.videoClip`: name/size + saved offset) across reloads
+  (`"Re-open GX010123.MP4 to watch"`), storing a `FileSystemFileHandle` in IndexedDB (`racelogger-video`, auto-sandboxed by
+  `00-sandbox.js`) when File System Access API exists and degrading gracefully to `<input type="file">` on Chrome Android.
+- **Fast MP4 export, rich HUD, trim & 9:16 social crop (`57-video-export.js`)**: WebCodecs (`VideoDecoder` → offscreen canvas
+  with immediate `VideoFrame.close()` to avoid hardware surface-pool stalls → `VideoEncoder` H.264 → `mp4CreateMuxer` + AAC
+  pass-through) producing fast-start `.mp4` faster than real time (benchmarked on this PC: 1280×720 30 fps at **8.9–10.1×**,
+  404×720 9:16 social drag run at **14.7–16.3×**, 1920×1080 30 fps at **5.6–6.0×** realtime); automatic fallback to trimmed
+  `MediaRecorder` when WebCodecs or MP4 decode is unavailable. Trim to best lap, any lap, a drag/performance run, full clip, or
+  custom range; 9:16 vertical crop with horizontal pan slider; Pit-board HUD with real longitudinal g (recorded IMU `ax` or GPS
+  `dv/dt` fallback — never 0; `camDrawLoop` in `16` keeps `master`'s `liveLonG(st)`), speed, lap timer, distance-aligned delta
+  to reference, mini track map (with ghost ref dot), and live drag-run timeslip numbers. Session-view performance rows also gain
+  `TIMESLIP` (PNG) and `DRAG VIDEO` actions. Existing `#videoView` (`16`/`49`) preserved and upgraded.
+- **Tests (`tests/app/videosv.mjs`)**: builds a playable H.264 MP4 with a muxed GPMF GPS5 track in-browser, verifies auto-sync
+  (0.0 ms err), map/Compare/Overlay/Lap-Channels scrub → video seek (0.0 ms err, ≤1 frame), Verdict opportunity tap, lap pick,
+  video playback advancing map & chart cursors, `liveLongG` + recorded & GPS-derived longitudinal g HUD, trim ranges, 16:9 &
+  9:16 drag-run WebCodecs MP4 box-walk + `<video>` decode check, `MediaRecorder` fallback, and reload `"Re-open"` state with
+  both FSA handle and `<input type="file">` fallback. 393×852 Sun + Night screenshots (`docs/overhaul/videosv/`) visually
+  inspected and polished. All 38/38 app suites + 4/4 backend suites pass after merging `master` (`coachlive`).
+- Not done / left open: field-test with real GoPro HERO9–13 MP4s (incl. HEVC 4K/60 and AAC audio pass-through) on physical
+  Android Chrome; audio pass-through is MP4 AAC only (non-AAC / `.webm` inputs fall back to MediaRecorder or video-only MP4);
+  custom math channels are not yet selectable widgets inside the video HUD.
+
+**DONE 2026-11-29 — full backup & restore + OBD-II engine channels (branch backup)**
+- **Full backup & restore (`60-backup.js`, `css/zz-backup.css`)**: Settings → Data & storage → FULL BACKUP & RESTORE. One
+  `.rlbackup.gz` = gzip (CompressionStream) NDJSON: header line, `core` line (db minus `_` scratch fields, settings incl. math
+  channels / car mass / drive pages / OBD limits, the `rl_perf` `rl_ghost` group/weather/checkpoint localStorage extras), then
+  one line per IndexedDB record (hires, trails, samples, .BIN as base64 parts, obd, hilive; long strings split at 1.5 M chars),
+  then a `manifest` line (app build, counts, sizes, SHA-256 of every line before it — pure-JS incremental SHA, works offline
+  and on file://). Export streams record by record; the share/download path folds the compressed bytes into a Blob every 4 MB
+  (`backupCreateBlob`); with File System Access it streams straight into a picked folder/file. Restore = pass 1
+  `backupInspect` (verifies gzip + checksum, builds the backup-vs-phone table, nothing written) then pass 2 `backupRestore`:
+  MERGE by default (layouts matched by `layoutUid` else id+name, ids remapped on collision; venue PBs keep the faster; math
+  channels by id/key; same session id → the sheet blocks until KEEP BOTH (copy under `<id>_bkN`, its sample keys remapped) /
+  KEEP NEWEST / KEEP PHONE), or REPLACE after typing REPLACE. Refuses during an active day. .BIN keys keep their type
+  (`num` flag) — the 27 orphan sweep compares with `===`. Reminder in the Sessions banner (`backupReminderHtml`): never
+  backed up, or last backup >14 days and a newer day exists; LATER snoozes 7 days.
+- **OBD-II (`61-obd.js`, `css/zz-obd.css`)**: overrides 16's `connectObd`/`obdCmd`/`obdData` (later file wins). ELM327 BLE,
+  prompt-driven round-robin of 010C 0111 0105 010F 0104 010B 010D — the next PID goes out as soon as `>` arrives (≈33
+  readings/s against a 20 ms mock; the old timer did 2/s); a PID answering NO DATA 3× is skipped for 20 cycles. Readings carry
+  the logger clock (`obdClockNote` in 11 = min-latency phone↔logger offset; demo uses `st.ms`); with no day running the last
+  180 s are kept (`obdPreBuf`) and handed to an auto-started day for its pre-roll stretch. Stored per session in the new
+  IndexedDB store `obd` (RL_IDB_VER 5; `s.hasObd/obdN/obdPids`), never in the logger's .BIN; `ensureHiRes` also loads it.
+  `obdAttachToPts` interpolates onto session/analysis/export points by logger ms (≤3 s gaps, 1.5 s edges) — wired into 05
+  (session view + ANA_STEPS) and 27 `dataSource`. Channels `rpm th clt iat load map boost obd_spd` (group "obd", picker
+  section "Engine (OBD-II)") work everywhere 50 channels do, incl. math. Drive pages: ENGINE preset (RPM / COOLANT /
+  BOOST, also THROTTLE), coolant amber within 5 °C of the settable limit, red over it; shift light = full-screen 2.5 Hz flash
+  at a set RPM (150 rpm hysteresis, steady under reduced-motion). OBD sheet: connect/disconnect, live values + readings/s,
+  coolant limit, shift RPM, test flash, boost zero (baro). No dongle → tiles "-- / NO OBD", channels "not recorded".
+  `startSession`/`endSessionNow` are wrapped in 61 rather than edited, to keep 04 clear for the rtl3 branch.
+- **Tests**: `tests/app/backup.mjs` — demo day + 12 synthetic sessions with every payload kind round-trip REPLACE →
+  bit-identical (SHA of each IDB value, rl_* key, db, settings; again after reload; same lap times); MERGE asks (API + sheet);
+  KEEP BOTH/KEEP PHONE; REPLACE typed confirm; truncated / flipped byte / edited / not-gzip / empty / wrong-gzip rejected in
+  plain words with the phone unchanged; reminder. Memory: 205 MB archive (BK_MB to change) exported in 12 s and restored in
+  12 s with JS heap growth ≤ 19 MB / 14 MB (CDP samples, limit 64 MB). `tests/app/obd.mjs` — parser formulas, mock ELM327
+  rate/round-robin/back-off/split notifications/disconnect, a demo day with OBD (RPM vs GPS speed median error 14 rpm, OBD speed
+  0.5 km/h, 100 % of export rows), reload after END and mid-day, math channel, picker, tiles/limits/shift light, no-dongle day. 40/40 app suites pass.
+- Not done / left open: not tried with a real ELM327 dongle or a phone (real dongles answer in 40–120 ms → expect ~8–20
+  readings/s spread over 7 PIDs); a day in progress checkpoints its OBD stream every 30 s (`obdCheckpoint`), so a
+  mid-day reload loses at most the last 30 s; KEEP NEWEST leaves the replaced session's old lap-sample keys orphaned in IndexedDB (harmless, not swept); restore
+  of video clips restores only the reference (name/offset), never the MP4 itself.
+
+**DONE 2026-11-29 — PRELOADED TRACK DATABASE (OpenStreetMap; branch trackdb)** — closes the matrix row
+"Preloaded global track database" (RaceChrono / Harry's / AiM).
+- **Generator `trackdb-gen/`** (plain node, no deps): `build.mjs` asks the Overpass API for bbox boxes
+  (`highway=raceway` ways, `leisure=track` + motor/kart/rallycross/autocross/drag, `leisure=sports_centre` motor areas for
+  names, `type=circuit` relations), caches every raw response (`--cache=` / `TRACKDB_CACHE`), one request at a time,
+  pauses, retries, splits a box that fails in four. `lib.mjs` (pure): clusters ways by shared nodes (+ endpoints < 6 m,
+  + a loose pit lane < 150 m away), drops pit/gravel bits from a paved circuit, contracts the graph and takes the
+  LONGEST SIMPLE CYCLE (loop) or longest path (stage: drag strips, hill climbs); a circuit relation is used as the exact
+  layout (Prince George 3.9 km incl. its public-road part). Name: relation > surrounding motorsport area > way names
+  (not "Turn 3"/"Pit straight"); duplicates in one place get "(kart track)"/"(2)". Private test/proving/jeep tracks,
+  RC-car/motocross/bicycle tracks left out. S/F suggestion: a tagged start/finish node (`sf:"osm"`) → beside the pit
+  lane (`pit`) → middle of the longest straight (`straight`); the polyline STARTS at it. Direction known only from
+  `oneway` (`d:1`). Country = `is_in` on the start point (batched, cached). Output `dashboard/trackdb/index.json`
+  (tile list + name index `[name, cc, la, lo, kind, len, id]`) + one JSON per 5°×5° tile (polyline 1e-5°, DP 1 m).
+  Run: `TRACKDB_CACHE=… node trackdb-gen/build.mjs --region=za,europe,us,au,world`; `--offline` rebuilds from the cache.
+- **App `47-trackdb.js`** (+ `css/tdb-trackdb.css`, one hook line in 07's layout card, sw.js): on a fix (logger or
+  phone GPS; `autoPickTrack` wrapper + 5 s tick) within 700 m of a known circuit's line with NO layout of the driver's
+  own there (OSM one, or any own start line < 400 m from it) → LIVE card "Killarney Raceway (OSM) — use this track?".
+  USE = `importTrackBundle` (centreline = outline/reference line, S/F line 24 m — kart 14 m — no `dir` unless OSM says),
+  `track.osm={id, sf:"suggested", sfSrc, sf0, …}`, venue named after the circuit, `pendingVenue=false`, `pickLayout`
+  (mid-day: re-timed from the recording), then a sheet: LOOKS RIGHT / CHECK-MOVE IT ON THE MAP. Moving the line in the
+  editor = "moved". `tdbRefine`: the first real lap becomes the reference line (outline reversed if driven the other
+  way). NOT NOW remembered (`settings.tdbNo`). MAP drawer: "Circuit database" — TRACKS NEAR ME (50 km) + search by
+  name/country over index.json; layout card chip "S/F SUGGESTED — CHECK IT" + attribution. Tiles + index kept in
+  IndexedDB `rl-trackdb` (cache first, refetched when the index is newer); the tile for where you are is fetched while
+  there's signal; failed fetches back off 2 min; nothing runs in the self-test sandbox. sw.js: `/trackdb/` network
+  first into its own cache `rl-trackdb` that version bumps don't delete. `_headers`: `/trackdb/*` no-cache.
+  "© OpenStreetMap contributors · ODbL" (link) on the offer, sheet, drawer section and OSM layout cards.
+- Tests: `tests/app/trackdb.mjs` (mocked tile = the demo loop; 9 laps exact vs truth), `tests/backend/trackdb.test.mjs`
+  (generator on `trackdb-gen/fixtures/capetown-overpass.json`). offline.mjs ignores the `rl-trackdb` cache.
+- Not done / next: alternative layouts per venue (only the longest loop; club/national configs are separate cycles
+  the generator could emit), rallycross courses inside paved circuits (gravel dropped), S/F from timing-line imagery,
+  multi-tile search results only from index.json, the rest of the world's tiles (see coverage below).
+Deploy: upload `dashboard/index.html`, `dashboard/sw.js`, `dashboard/_headers`, `dashboard/trackdb/` — or push the repo.
+
+**DONE 2026-11-29 — RTL3 compact log: ~3x the recording time per flash (branch `rtl3`, fw 3 build 9)**
+- **Format** (`docs/log_format.md` "RTL3"): the RTL2 `H`/`I` records stored losslessly in CRC-16-checked `K` blocks — a
+  full `H` keyframe every 2 s (50 fixes; parked: every 10 s), then each record as adaptive-Rice-coded integer residuals:
+  iTOW/ms from the last step, velocity by linear extrapolation, position/altitude by integrating the Doppler velocity over
+  dt, speed = isqrt(vn²+ve²), heading = integer atan of the velocity, IMU vs the previous sample. Decodes to the exact RTL2
+  bytes. Self-synchronising (any block decodes alone; a flipped byte loses one block; a torn tail the last; readers skip
+  to the next good block instead of reading junk records out of a damaged one). IMU rows before the first fix stay plain
+  `I` records.
+- **Size** (synthetic 25 Hz GPS + 25 Hz IMU): smooth ~500 B/s (70 min / 2 MiB), typical ~530 B/s (65 min), noisy
+  ~590 B/s (60 min), rough gravel ~620 B/s (56 min) vs RTL2 1700 B/s (20.6 min); parked ~20 B/s vs 51. IMU noise is
+  ~60% of what's left. **Not yet measured on a real in-car log** — re-encode the first real RTL2 file with
+  `python analysis/rtl3.py LOG.BIN out.BIN` to see the real ratio.
+- **Firmware** (`rtl3.h`, `RaceLoggerXiao.ino`): `Rtl3Enc` builds a block in RAM (~1.7 KB), written in one write +
+  flush per block; flash-full rotation writes the block into the new file (`logWrite`). Backfill (`bfNext`) decodes
+  blocks with `Rtl3Dec` and sends plain RTL2 records, so the phone protocol is unchanged; a pending record/line is kept
+  between passes instead of seeking back. Status JSON adds `"lf":3`. `-DRL_RTL3=0` = the old RTL2 writer. Flash
+  208,020 B (+7.3 KB vs 200,708), RAM 55,376 B (+4.1 KB). The codec helpers are `noinline` — inlined they cost +40 KB.
+- **Readers**: `analysis/rtl3.py` (reference encoder/decoder; `bin2csv.py`, `racetel.load_any`,
+  `generate_synthetic.py --rtl3`), `dashboard/src/js/58-rtl3.js` inside `parseRtl`; "min free" uses 560 B/s on `lf:3`.
+- **Tests**: `tests/firmware/rtl3_test.cpp` (in `run.sh`: round trip, wraps/heading ≥ 360/random records, damage,
+  mid-file start, size ≥ 2.8x), `tests/firmware/backfill_test.cpp` (the sketch's own logGpsRec/logImuRec/stopLog/
+  logWrite + startBackfill/pumpBackfill against an in-memory flash + capturing BLE UART in `stub_mem/`: exact records,
+  damaged block, clogged radio, from-ms, summary, backfill while recording, flash-full rotation — RTL3 and the
+  `-DRL_RTL3=0` build), `test_bin2csv.py --rtl3` (C encoder's file
+  = Python encoder's bytes; CSV identical to RTL2; racetel laps), `tests/app/rtl3.mjs` (Python-written fixture + live
+  Python round trip decode identically in the page).
+- Open: not flashed or field-tested on a logger (the desk harness stubs the radio/flash timing); compression measured on
+  synthetic data only; an app older than this can't read RTL3 file copies (ship app + firmware together);
+  `dashboard/firmware/` release binaries not rebuilt (release.sh not run).
+
+**DONE 2026-11-29 — PUBLIC PER-CAR BOARDS + VERIFIED DRAG BOARD (branch boards)** — closes gap #11 "public global
+per-car drag & circuit leaderboards" (Dragy, Harry's, Catalyst Vault).
+- **Backend `dashboard/netlify/functions/boards.mjs`** (`/api/boards`, Blobs store "boards"; imports `hashTok`/`ipBucket`
+  from leaderboard.mjs, `rid`/`same` from session.mjs). `POST /api/boards/lap {board, name, car, time, lapM, trackLen?,
+  cc?, sid?, token}` · `POST /api/boards/drag {metric, name, car, time, trap?, timeC?, rollout, slope, q, verified:true,
+  cc?, token}` → `{ok, improved, month, pid}` · `GET /api/boards/lap/:board` / `/drag/:metric` with `cls`, `make`, `model`,
+  `period=month|all`, (drag) `cc` · `DELETE /api/boards {token, pid?}` (one entry or all of this phone's).
+  board = `osm-<w|r|n><id>` (layout from the track database — everyone on that circuit shares it) or `lid-<layoutUid>`.
+  One blob per (board, phone, car) `lap/<board>/<hash16>-<make-model>` / `drag/<metric>/<CC|XX>/…`, holding the
+  all-time best + this calendar month's best (`mon.ym`); `own/<hash16>` lists a phone's keys for delete-all.
+  Token only as the salted hash; GET strips it and `mon`. Entries get a public random `pid` (the phone keeps it).
+- **Validation/plausibility**: strict char sets (name like lb.mjs; car `[letters digits space . ' + / _ -]` ≤ 32; class
+  stock|modified|race; drive fwd|rwd|awd; kW 1–2500; cc `[A-Z]{2}`). Laps 5 s–1 h, 3–70 m/s average over lapM; OSM
+  boards need trackLen and lapM within ±30 % of it; once a board has ≥ 3 entries lapM must be within ±30 % of the board
+  median. Drag: `verified:true` AND the facts must pass the app's PM_VERIFY (rate ≥ 23.5, gap ≤ 0.2, sats ≥ 6 if
+  given, sAcc ≤ 0.5, ha ≤ 2.5 if given, |slope| ≤ 2 %); time ≥ Δv/(2 g) (1.5 g for 100–200) or √(2d/2 g); distance
+  runs need a trap within 0.95–2.2× the average speed; timeC within 1.5·g·|slope|/a_avg + 1 % of time.
+- **Abuse limits** (`BD_LIMITS`): JSON only (415), 4 kB body read-capped (413), 60 posts/h per address (IPv6 /64) and
+  20/h per phone (both on POST and DELETE), 2000 entries per board, 3 cars per phone per board, 200 entries per phone.
+  Rate records live in the shared "ratelimit" store (`bd/ip/…`, `bd/tk/…`) so sweep.mjs cleans them.
+- **App `62-boards.js`** (+ `css/zz-boards.css`; one hook line each in 15 settings, 07 layout card + session actions,
+  39 run card / session perf rows / perf screen): Car profile sheet (`settings.car`, `settings.boardName` nickname,
+  `settings.country` guessed once from navigator.language). Public boards sheet: LAP BOARDS (layout from the Tracks
+  card PUBLIC BOARD or the session's PUBLIC LAP BOARD — then SUBMIT THIS SESSION'S BEST) / DRAG BOARD (0–100, 0–60 mph,
+  100–200, ⅛, ¼); filters ALL CARS / MY CLASS / MY CAR · THIS MONTH / ALL TIME · (drag) ALL COUNTRIES / mine.
+  Submitting always goes through a preview table + "exactly what is sent (raw)" JSON; SEND is the only thing that
+  posts. Lap trace only if "Share the lap trace" is ticked (then /api/session first, like SHARE LINK, its id as sid);
+  drag runs never send position. POST TO DRAG BOARD appears only on VERIFIED runs with a board metric; each result can
+  be unticked. Network failure → queue `rl_boards_q` (sent on `online`, on opening the boards, 4 s after load, SEND
+  NOW); 429 stays queued; 4xx dropped with the server's reason shown. `rl_boards_mine` = sent pids → MY ENTRIES with
+  DELETE / DELETE ALL (asks first).
+- Tests: `tests/backend/boards.test.mjs` (75 checks), `tests/app/boards.mjs` (42 checks, real handler behind a mocked
+  fetch, no network; screenshots 393×852 Sun + Night in `docs/overhaul/boards/`, gitignored). All 42 app suites +
+  6 backend suites pass.
+- Not done / next: no server-side trace audit of drag runs (Dragy-style raw-trace review) — the board is plausibility +
+  facts consistency, not proof; GET reads up to 2000 blobs per board per request (fine now, needs a summary blob if a
+  board gets big); "all countries" drag lists every country's prefix; names aren't unique on public boards (car +
+  country shown beside them); make/model are free text (no catalogue — "VW" vs "Volkswagen" are two cars).
+Deploy: `dashboard/netlify/functions/boards.mjs` + `dashboard/index.html` + `dashboard/sw.js` (or push the repo). No new
+env vars (uses RL_TOKEN_SALT like the others).
+
+**DONE 2026-11-29 — session view data restored (branch `sessdata`)**
+Josh: "simplify" meant the UI, never the data. Every number the pre-overhaul session view showed is reachable again
+(inventory + "how the leaders do it": `docs/overhaul/session-data-inventory.md`; 53 old items: 33 kept, 7 one tap
+deep, 13 restored, none missing).
+- **`63-sessdata.js`** (+ `css/zz-sessdata.css`) wraps, at load: `runAnalysis` (captures the session's projected
+  points, OBD attached; runs for free drives too, whose analysis stops at "no start line"), `scrubReplay` (one
+  cursor), `renderReplayBar` (HUD always on + legends + source line), `renderSvRuns` (column sets), `renderAnalysis`,
+  `clearReplayView`. Nothing else is reworked; the verdict / map / best lap stay on top.
+- Playback readout: the old TIME / SPEED / DELTA / STATE HUD always shown (it had been hidden unless a live-timed run
+  was scoped, i.e. never for logger laps), + `#sdHud`: LAT G, LONG G worded/coloured BRAKE / ACCEL, COMB G, LAP n +
+  lap time (or STRETCH n), distance, clock, OBD. DELTA works on the full run (`lapElapsedAt` vs the best lap).
+- Laps table column sets TIMES · SPEED · G · ALL (still the ONE table, DOM-decorated after `renderSvRuns`).
+- `#sdBox` after `#svRuns`: jump row (STATS / GRAPH / COMPARE / STRETCHES), Session stats (summary line, coach
+  consistency, venue PB, 12 📍 tiles), Graph vs time/distance (channel registry, zoom, drag = cursor), Stretches between
+  stops (≥10 s below 1.5 m/s; per-stretch stats + `computeAccel` pull, MAP scopes the replay, compare two stretches).
+- Long g without an IMU x axis: from GPS speed over ±0.5 s (`sdLongG`), marked `*` / "from GPS speed".
+- Small fix in 07 `setupReplay`: the FULL RUN rate label no longer stacks "~10 Hz · ~10 Hz" on every return.
+- Tests: `tests/app/sessdata.mjs` (runs the old app from git 42f39f1 on the same demo day and compares HUD, laps,
+  summary, consistency, accel bests, G-G visibility; then free drive and stage day). `SHOTS=1` writes 393×852 sun +
+  night shots to `docs/overhaul/sessdata-shots/`. `tests/app/_sessinv.mjs` = the inventory dumper. All 43 app suites
+  + 6 backend suites pass.
+- Open: no pinch-zoom on the graph (buttons only); stretch compare is speed vs distance + numbers (no time-gap trace);
+  free-drive compare to *another day's* drive isn't there (laps compare across days already works).
+Deploy: `dashboard/index.html` + `dashboard/sw.js`.
+- **Addendum (same day) — Josh's real drives.** His drive to breakfast (exported session files, no gates, 0 laps)
+  opened as "Track 1, 0 laps". Now any session with no laps / runs / ◦ laps is dressed as a FREE DRIVE whatever its
+  track field says (`sdFreeDriveDress`: title "Free drive · date · km · duration", a result line instead of "no
+  start/finish line", the empty laps table and lap-board buttons hidden; stats / stretches / graph / readout stay).
+  **`64-sd-imu.js`**: his logger sat ~51° off flat (−0.72 g "braking" parked; g vs GPS correlation ~0.2). Before the
+  view analyses a recording, each g axis is checked against GPS (forward = Δspeed, sideways = speed × turn rate):
+  > 0.25 g parked or correlation < 0.5 → replaced by the GPS figure in the view's own point copies (stored data
+  untouched; the replay gets corrected copies too). Stats / readout / graph mark it `*` and say why + RE-LEVEL.
+  Fixtures: `tests/app/fixture-freedrive-hires.json` (first 8 min, every 4th full-rate row, 466 kB) and
+  `fixture-freedrive-trail.json` (trail only, 181 kB), imported through OPEN A SHARED SESSION FILE in `sessdata.mjs`.
+  Not mine (branch `refine`): the 30-minute silent free-drive deletion (`22-day-model.js` abandonDay), the "Track 1"
+  placeholder. A lapped session with a bad g-sensor also gets GPS g in G-G / channels (same copies) — intended.
+
+**DONE 2026-11-29 — WHOLE-APP REFINEMENTS + THE FIRST REAL DRIVE'S BUGS (branch `refine`; B1/B2/B3 merged from `refine-b1/b2/b3`)**
+Source: `docs/overhaul/whole-app-review-2026-11-29.md` (§3 top 20, §4 broken list) + the owner's drive of 2026-11-29
+(two exports, scratch `phone-dl/`).
+- **Free drives kept (review #1, #5)** `73-free-drive.js` (+ `css/fd-freedrive.css`): an auto day with nothing found in
+  30 min is no longer deleted (22 `abandonDay` is no longer called): it becomes `s.kind="drive"`, keeps recording,
+  closes itself after 10 min parked (logger clock). At END any day with no laps / held laps / confirmed-fits-ask runs is
+  a drive (`driveClassify`); drives skip venue memory, PB, debrief and group posts and get a "Drive saved — 18 min ·
+  12 km · top 90 km/h" note. Sessions: type chips ALL · LAPS · RUNS · DRAG · DRIVES (only kinds that exist; hidden
+  when there's one kind) + month headers when the list spans months; drive cards "Free drive · … · top N km/h" with
+  MAKE A TRACK FROM THIS (RaceChrono's create-afterwards): CIRCUIT or POINT-TO-POINT, tap the line on an SVG of the
+  drive, the gate goes across the heading there, the layout is created and the drive re-timed (`svLayoutAccept`).
+  Older 0-lap days under the placeholder read as "Free drive" too (`isDriveSession`).
+- **No phantom "Track 1" (review #3, §4 #1)**: `isBlankTrack(t)` (no lines, outline, ref, osm, import) is the "no track"
+  slot; `realLayouts()` hides it in the picker, `venueGroups` (MAP list) and boards ("No track yet — pick one from the
+  circuit list, or drive a run"); new days under it get `trackName:""`, file `racelog_drive_…json`.
+- **Far gates**: `farGateGuard` at a day's first good fix: lines > 5 km away → a saved layout near here
+  (`arrivalLayout`) or the blank slot (`pendingVenue`), and the strip says "You're 29 km from X's lines, so this day
+  isn't timed on them…". Once per day (`s.farChk`).
+- **Lost full-rate data — root cause**: the logger streams `#T` only for records it WRITES (`logGpsRec`/`logImuRec`
+  return when `!recording`) but sends its 10 Hz status regardless. Trip 2 (15:50→15:56 UTC) had a gapless 10 Hz trail
+  and zero `#T` — not even in the 2.5 min pre-roll — so the logger was connected but not recording from before
+  15:48. Nothing on the phone looked at `st.r` during a day, backfill was only asked on reconnect / screen wake, and
+  the file claimed `hires: "logger full-rate GPS/IMU"` with an empty array. Likeliest trigger: a .BIN pull after trip
+  1's END ("stop" → firmware `autoLogOk=false`) whose "start" never came (`resumeRecAfterXfer` lives only in memory —
+  a failed/abandoned transfer or a reload loses it); also possible: a USB host mounting the drive. No status log
+  survived to prove which. Fix `74-hires-guard.js`: during a day, `!st.r` (not a user stop, no transfer/copy/DFU) →
+  "start" + "hires 1" every 10 s (logger clock) + one plain strip line; 4th try → "is it plugged into a computer or a
+  car USB port that opens its drive?"; recording but no records 5 s → "hires 1", backfill once they're back;
+  `s.noRecS`, `s.hiCov` at END (from END's own copy — no re-read), `hiresCompletenessText(s)` said at END; the session
+  file says `hires: "none: …"` when it has none. Demo logger now behaves like the firmware (no `#T`/log while stopped).
+- **Logger clock (fw 3 build 10, NOT flashed)**: `firmware-xiao/RaceLoggerXiao/wallclock.h` + sketch: `time
+  <unixMs>[,<tzMin>]` (taken only while the GPS hasn't given the date; replies `#TIME ok` / `#TIME gps` / `#ERR time`),
+  NAV-PVT date/time (`GpsFix.year…dateOk`, validDate+validTime) replaces it, `FsDateTime::setCallback` stamps LOG files
+  in the phone's local time (was a fixed 2019-01-01), the open log is re-stamped when the date arrives, status `"ut"`
+  0/1/2. File NAMES stay LOGnnnn.BIN (the ring + phone rely on them). Phone `75-logger-clock.js`: once per connection
+  when `fb>=10 && ut===0`. Flash 210,212 B (+2.2 KB), RAM 55,404 B. Desk: `tests/firmware/wallclock_test.cpp`,
+  backfill_test wall-clock block, stub SdFat time API. `dashboard/firmware/` release binaries not rebuilt.
+- **Guard detail**: a hole in the STATUS too (screen off, link drop) is left to the wake/reconnect backfill;
+  only a stream that stops while status keeps coming is the guard's; nothing while a backfill is running.
+- **§4 #10** header chip refreshes at once on a track change (`refreshTrackSel` → `updateStrip`).
+- Session-view hooks (for `.wt/sessdata`): `freeDriveActionsHtml(s)`, `driveStats(s)`, `driveSummaryText(s)`,
+  `isDriveSession(s)`, `hiresCompletenessText(s)`.
+- Tests: `tests/app/freedrive.mjs` (fresh install, road drive kept/closed/listed, MAKE A TRACK → 12 laps, far gates,
+  guard, coverage text, honest file, clock fb 10 / fb 9, chip refresh).
+- **B1 (`refine-b1`, files 64–66, `css/zz-refine-b1.css`, `tests/app/refine-b1.mjs`)**: layout picker opens with FIND A
+  CIRCUIT (n nearby) → search + TRACKS NEAR ME (AiM nearest list); checklist "Your track" line + FIND A CIRCUIT; MAP
+  draws the selected layout solid white 3 px on a dark casing (others dashed); first launch: CONNECT TO LOGGER is the
+  slab until a source is live ("start timing without a source" link keeps START); pip "LOGGER — NOT CHECKED", tap to
+  check (`ls`); GROUP tab PUBLIC BOARDS row; Settings → Data: FULL BACKUP is the one backup, "▸ TRACKS — SHARE ·
+  IMPORT · GPX" holds a REAL tracks-only export + the old whole-db JSON under an honest label; backup reminder after
+  3 un-backed-up days or 7 days.
+- **B2 (`refine-b2`, files 67–69, `css/zz-refine-b2.css`, `tests/app/refine-b2.mjs`)**: debrief = 2×3 grid BEST ·
+  ACHIEVABLE · TOP SPEED · MAX G · LAPS/RUNS · CONSISTENCY + top opportunity (fallback `debriefGainHtml` from the
+  achievable lap); LAP drive page header "LAP n" + running lap clock; REFERENCE row between runs; stage wording ("run");
+  "12 LAPS TODAY" no longer truncated; perf rows one-line discipline (badge row below); Performance screen: discipline
+  chips 0–100 · 100–200 · ¼ MILE · CUSTOM, MY BEST across all days, settings behind ⚙, tree chips OFF/SPORTSMAN/PRO;
+  recording-timed runs cached in localStorage `rl_perfrec` (not in the blob, not in FULL BACKUP — re-timeable);
+  `rlToast/rlNote/rlConfirm/rlPrompt` replace native dialogs in 09/07/16 (134 → 95 left in src/js, rest outside the
+  brief).
+- **B3 (`refine-b3`, files 70–72, `tests/app/snotes.mjs`, `tests/app/tilecache.mjs`, `docs/overhaul/offline-maps-terms.md`)**:
+  session notes + conditions (`s.note`, `s.surface`, `s.car` snapshot, `s.wx` weather at start via Open-Meteo, filled
+  later when offline) into CSV `#` headers / VBO comments / GPX desc / JSON; `racetel.py` reads CSV with
+  `comment="#"`; one video entry `openSessionVideo(s)` (docked strip / MP4 sheet), MP4 copy fixed; offline maps: Esri
+  ("not intended to export tiles for offline") and OSM forbid prefetch, so ONLY a cache of tiles actually viewed
+  (`rl-tiles`, ≤ 1500, served while fresh by max-age = 1 day) + trackdb tiles for searched circuits.
+- Session-view hooks to wire (`.wt/sessdata`): `freeDriveActionsHtml(s)`, `driveStats(s)`, `isDriveSession(s)`,
+  `hiresCompletenessText(s)` (73/74); `sessionNotesCardHtml(s)` + `openSessionNotes(id)` (70; `sessionConditionsStart`
+  wraps startSession for now); 07:138 VIDEO OVERLAY → `openSessionVideo`.
+- Not done / open: review #20 (native shell); remaining native dialogs outside 07/09/16; fw build 10 not flashed and
+  release files not rebuilt (`release.sh`); the root cause of trip 2's lost data is inferred (no status log survived);
+  MAKE A TRACK places the line on an SVG (fine-tune on the MAP editor); no "download venue for offline" (terms).

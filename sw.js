@@ -7,15 +7,21 @@
 //   vendor/*, guide/*, icons : cache first     -> never re-downloaded
 //   firmware/* : network first, NO http cache   -> latest.json and the update files
 //                are always the current release; the last copy only as an offline fallback
-// Map tiles (other origin) and /api/* are never cached here.
+// /api/* is never cached. Map tiles (Esri World Imagery, other origin): only the tiles the driver
+// actually viewed, in their own cache TILE_CACHE (kept across app updates), served cache-first
+// ONLY while fresh by the server's Cache-Control max-age (Esri: 1 day), at most TILE_MAX of them,
+// oldest out first. No prefetch / area download: the layer's terms say it "is not intended to be
+// used to export tiles for offline" (see docs/overhaul/offline-maps-terms.md).
 // Updates: install precaches the shell bypassing the HTTP cache (so the new cache holds
 // the NEW index, never a stale one), then skipWaiting + clients.claim. A page that was
 // already open when that happens gets a "controllerchange" and shows a gentle
 // "updated — reopen" note (src/js/37-offline.js); it asks GET_VERSION to compare builds.
 // Only ok, same-origin responses are ever written to the cache (a 404/500 mid-deploy
 // must not replace the last good copy).
-const VERSION = "rl-202611281604";
+const VERSION = "rl-202611292048";
 const NAV_TIMEOUT_MS = 4000;
+const TILE_CACHE = "rl-tiles", TILE_MAX = 1500, TILE_DEFAULT_AGE_S = 86400;
+const TILE_RE = /^https:\/\/server\.arcgisonline\.com\/ArcGIS\/rest\/services\/World_Imagery\/MapServer\/tile\/\d+\/\d+\/\d+$/;
 const SHELL = ["./", "./index.html", "./vendor/leaflet.js", "./vendor/leaflet.css", "./manifest.json", "./icon-192.png", "./icon-512.png",
   // the USB updater page (its firmware files are cached when first downloaded, see /firmware/ below)
   "./update.html",
@@ -28,7 +34,7 @@ self.addEventListener("install", (e) => {
     .then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION && k !== TILE_CACHE).map((k) => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 self.addEventListener("message", (e) => {
@@ -42,8 +48,48 @@ function put(req, res) {
   if (!keep(res)) return Promise.resolve();
   return plain(res.clone()).then((r) => caches.open(VERSION).then((c) => c.put(req, r))).catch(() => {});
 }
+// ---- viewed map tiles ----
+// freshness from the response's own headers: Cache-Control no-store/no-cache → never kept,
+// max-age → that long, else Expires, else a day
+function tileLife(res) {
+  const cc = (res.headers.get("cache-control") || "").toLowerCase();
+  if (/no-store|no-cache|private/.test(cc)) return 0;
+  const m = /(?:^|,)\s*max-age=(\d+)/.exec(cc);
+  if (m) return +m[1] * 1000;
+  const ex = Date.parse(res.headers.get("expires") || "");
+  if (isFinite(ex)) return Math.max(0, ex - Date.now());
+  return TILE_DEFAULT_AGE_S * 1000;
+}
+const tileFresh = (r) => !!r && +(r.headers.get("x-rl-exp") || 0) > Date.now();
+let tileTrimAt = 0;
+function tileTrim(c) {
+  if (Date.now() - tileTrimAt < 20000) return Promise.resolve();
+  tileTrimAt = Date.now();
+  return c.keys().then((ks) => {
+    const over = ks.length - TILE_MAX;
+    return over > 0 ? Promise.all(ks.slice(0, over).map((k) => c.delete(k))) : null;   // insertion order: oldest first
+  }).catch(() => {});
+}
+function tileStore(req, res) {
+  const life = tileLife(res);
+  if (!res.ok || res.type !== "cors" || life <= 0) return Promise.resolve();
+  return res.clone().blob().then((b) => {
+    const h = new Headers();
+    for (const k of ["content-type", "cache-control", "etag", "last-modified"]) { const v = res.headers.get(k); if (v) h.set(k, v); }
+    h.set("x-rl-exp", String(Date.now() + life));
+    return caches.open(TILE_CACHE).then((c) => c.delete(req.url).then(() => c.put(req.url, new Response(b, { status: 200, headers: h }))).then(() => tileTrim(c)));
+  }).catch(() => {});
+}
+function tileFetch(e) {
+  const url = e.request.url;
+  e.respondWith(caches.open(TILE_CACHE).then((c) => c.match(url)).catch(() => null).then((hit) => {
+    if (tileFresh(hit)) return hit;
+    return fetch(e.request).then((res) => { e.waitUntil(tileStore(e.request, res)); return res; });
+  }));
+}
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
+  if (e.request.method === "GET" && TILE_RE.test(e.request.url)) return tileFetch(e);
   if (e.request.method !== "GET" || url.origin !== location.origin) return;
   if (url.pathname.startsWith("/api/")) return;
   if (url.pathname.includes("/firmware/")) {
