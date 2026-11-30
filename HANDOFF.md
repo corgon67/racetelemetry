@@ -1539,3 +1539,150 @@ Source: `docs/overhaul/whole-app-review-2026-11-29.md` (§3 top 20, §4 broken l
   each lap exports on its own; battery % is a resting-voltage curve (no load compensation); no field test of the ADC
   (no board flashed); build 11 release files not made (flash/ship decision for the orchestrator).
 All app suites (51 incl. offline) + 6 backend + firmware desk tests pass.
+
+**DONE 2026-11-30 — TRACK DATABASE QUALITY: kinds, alternate layouts, curated Texas (branch `trackq`)**
+- **Kind / surface** (`trackdb-gen/lib.mjs` `classify`): evidence strongest first — sport tags of the LAYOUT'S OWN ways (a kart
+  way inside a circuit's grounds no longer makes the circuit "kart"; the venue area's sport only when the line says nothing),
+  the line's own surface tags (length-weighted; then the area's surface; then "dirt"/"clay" in the name), names, then shape:
+  `turnBalance` (share of turning the "wrong" way; < 0.06, or < 0.15 with a speedway/oval name → **oval**) and straightness
+  (an open 300–2000 m line with end-to-end/length > 0.97 → **drag**, unless hill climb / rally / autocross). New kind `oval`,
+  new field `s` ('p' paved / 'd' dirt). "Motorplex" in a way name no longer forces a loop to be a drag strip (it dropped McAllen).
+  **1,661 of 7,986 tracks changed kind** (circuit→oval 990, dirt→oval 307, circuit→drag 144, circuit→kart 146, kart→circuit 25,
+  circuit→dirt 34, other 15); Texas 31 changed (e.g. Houston Raceway Park / San Antonio Raceway / Little River → drag,
+  Heart O' Texas / San Antonio Speedway / Abilene → oval, Dallas Karting Complex → kart, Eagles Canyon dirt → circuit).
+- **Alternate layouts** (`alternates`): the longest loop is the main layout; every other raceway chain joining it at both ends
+  gives up to two more layouts (swap it for either arc it bypasses), kept when ≥ 30 % of the main, ≠ main by > 80 m, oneway-
+  consistent, not the same length AND place as one already kept; ≤ 5 per venue (3 for karts); none for nameless clusters.
+  Named from the chord's way name unless it's the venue's own name ("Killarney Race Track"), else "2.2 km layout"; two of
+  one name get a compass hint ("Club Circuit (west)"). id `<main id>-<chord way id>`, `alt:1`. Circuit relations are one
+  layout each (COTA GP + COTA Short Track relations). Every track carries `v` (venue key: the sports_centre area, else the
+  main id; same-name clusters < 5 km apart are joined) and `vn` (venue name) / `ln` (layout name). index.json `v:2`,
+  rows gain `[7]` = venue key (0 = own id). **3,119 alternates; 1,371 venues with > 1 layout.** Real hits: COTA GP/Short,
+  MotorSport Ranch full/East/West, Driveway L1/L2/L3, Road Atlanta Club + Short, Thunderhill East/West; also noise (infield
+  service loops) — the app folds generated ones away and only ever offers one that fits what's driven.
+- **S/F**: tags ranked (start-finish / start_finish 3 > finish 2 > start/timing 1); point-to-point lines always start at
+  their end (`end`), tags no longer move them. Curated S/F → `sf:"curated"` + `sc` 'confirmed'|'approx'.
+- **`trackdb-gen/curated.json`** (`applyCurated`, run in build.mjs after the countries): per venue → tracks by OSM id or
+  near+name; venue name, kind/surface, per-layout name (by id, or nearest length within a tolerance, kart flag), direction
+  (cw/ccw: polyline turned, `d:1`) and S/F (loop rotated to it). Texas, with sources in the file:
+  COTA (GP 5.513 km CCW, S/F = OSM start-finish node, F1 guide — confirmed; Short course 2.4 mi NASCAR — S/F shared,
+  inferred; COTA Karting), MSR Houston (full 2.38 mi, karting 0.75 mi + 0.375 mi half loop; S/F approx by pit), Harris Hill
+  (1.82 mi CW; approx), Driveway Austin (closed to the public 2021, now Grand Prix Club; L1/L2/L3 CCW), Eagles Canyon
+  (OSM's surface=dirt overridden — asphalt per Wikipedia; Italian Canyon S/F = OSM start-finish node, confirmed), G2
+  (paved, ~3 mi; S/F not published), MotorSport Ranch (3.1 / East 1.7 / West 1.3 mi), Lone Star Kartpark, Dallas Karting
+  Complex. No public source gives S/F coordinates except COTA (+ OSM tags); the rest are marked approx. San Antonio Karting
+  Complex isn't in OSM (no geometry invented).
+- **build.mjs**: countries reused from the previous build by OSM id (`--prev=DIR`, default = --out; the per-batch lookup
+  cache would otherwise miss everything after the list changes), alternates take their main's, else the nearest circuit's
+  within 30 km. `node trackdb-gen/stats.mjs [dir] [--json]` = counts per kind / region (Texas by polygon) / S/F source.
+  Rebuild: `TRACKDB_CACHE=… node trackdb-gen/build.mjs --offline` (2 min; 3.8 MB tiles + 0.7 MB index, was 2.4 + 0.34).
+- **Counts** (main tracks before → after; nothing dropped — every old id is still there):
+  | region | circuit | oval | dirt | kart | drag | street | total | + alt layouts |
+  |---|---|---|---|---|---|---|---|---|
+  | Texas | 63 → 42 | 0 → 19 | 10 → 2 | 12 → 14 | 8 → 16 | 1 → 1 | 94 → 94 | 28 |
+  | US (rest) | 764 → 345 | 0 → 514 | 261 → 84 | 224 → 227 | 80 → 159 | 59 → 59 | 1388 → 1388 | 451 |
+  | Europe | 1664 → 1444 | 0 → 215 | 534 → 509 | 936 → 1037 | 7 → 17 | 50 → 84 | 3191 → 3306 | 1463 |
+  | ZA | 33 → 28 | 0 → 6 | 2 → 0 | 6 → 5 | 0 → 2 | 1 → 1 | 42 → 42 | 10 |
+  | other | 2077 → 1456 | 0 → 544 | 422 → 351 | 665 → 683 | 37 → 86 | 70 → 36 | 3271 → 3156 | 1167 |
+  | ALL | 4601 → 3315 | 0 → 1298 | 1229 → 946 | 1843 → 1966 | 132 → 280 | 181 → 181 | 7986 → 7986 | 3119 |
+  (Europe/other moved 115 tracks between them: their unknown country `??` is now filled from the nearest circuit.)
+- **App (`47-trackdb.js`, small hooks in `64-find-circuit.js`, `css/tdb-trackdb.css`)**: lists group a venue's layouts
+  (`tdbRows`: venue name + "N layouts · km away", main first, named next, generated "X km layout"s folded under "N MORE
+  LAYOUTS (FROM THE MAP'S SHAPE)"); "(n nearby)" counts places; TRACKS NEAR ME loads every tile within its 50 km (Austin
+  now finds Harris Hill in the next tile); kind words "paved oval", "dirt oval"; the offer takes the venue's main layout
+  and says "N layouts here: drive another and you'll be asked to switch"; **`tdbLayoutCheck`** (every 15 s in a day on a
+  database layout): a timed lap → `compareLines` + `clearlyBetter` (25-layouts) against each layout of the venue; no lap
+  (the layout driven doesn't cross this one's S/F) → how much of each layout's line the last ~3 laps of trail covered
+  (best ≥ 0.9 and ≥ current + 0.1). Offer "Driving Club? … SWITCH LAYOUT / KEEP …" → `tdbSwitch` = tdbAccept (imports,
+  pickLayout re-times the day). `tdbRefine` no longer refines from a lap that doesn't fit the layout's own line.
+  Curated S/F wording: "placed from the circuit's published map" / "beside the pit lane … no published position".
+- **Tests**: `tests/backend/trackdb.test.mjs` +22 (oval/road course by turn balance, dirt oval, drag by straightness, hill
+  climb isn't drag, circuit + kart in one grounds = one venue, line surface, dirt name; ring + chord → main + 2 alternates
+  named "(west)/(east)", unique ids, none for nameless; start-finish beats finish; curated names/venue/S/F rotation/cw;
+  real Texas fixture `trackdb-gen/fixtures/texas-overpass.json` (166 KB, ODbL): COTA 3 layouts one venue + confirmed S/F,
+  MSR ≥ 4 layouts incl. karting, Eagles 3 paved, MotorSport Ranch names, Driveway L1–L3). `tests/app/trackdb.mjs` + a
+  two-layout venue: grouped in near/search, offer = main + "2 layouts", driving the club loop → "Driving Club?", SWITCH,
+  no second question, 9 laps vs truth exact. `refine-b1.mjs` counts places, not USE buttons. All 50 app suites (offline
+  alone) + 6 backend suites pass. Screenshots 393×852 Sun/Night of the Austin finder, MSR search, COTA offer + S/F sheet:
+  scratch `trackq/shots/`.
+- Not done / open: S/F positions for MSR / Harris Hill / G2 / MotorSport Ranch / Driveway need a look at satellite imagery
+  or the clubs' timing loop (no public text gives them); generated alternates include infield service loops (only offered
+  on a fit, folded in lists); multi-chord layouts (two shortcuts at once) aren't generated; no network fetch was made — new
+  countries for ~350 starts came from the nearest circuit; Texas "Unnamed raceway" proving grounds (Uvalde, Pecos, San
+  Angelo) are still listed (unnamed, kept per "don't drop"); oval detection may call a few smooth road courses ovals
+  (tb < 0.06), e.g. some NZ unnamed loops ~900 m (likely trotting tracks mapped as raceway).
+Deploy: `dashboard/index.html`, `dashboard/sw.js`, `dashboard/trackdb/` (or push the repo).
+
+**DONE 2026-11-29 — POLISH: the first ten minutes + finish feel (branch `polish`)**
+Goal: feel as finished as RaceBox / Dragy / RaceChrono / Catalyst for a brand-new user. Before/after contact sheets
+(headless, sun + night, 393×852 and 360×740): scratch `polish/contact/pairs/*.png` (pairs), `polish/contact/*.png`
+(whole tours), tour + audit script `polish/tour.mjs` (flags clipped text, < 44 px buttons, sideways scroll per screen).
+- **Native dialogs gone** (review #16): all 92 remaining `alert/confirm/prompt` in src/js → `rlNote/rlConfirm/rlPrompt/
+  rlToast` (67), in plain words; destructive confirms say the verb (DELETE, REMOVE, ERASE + REPAIR…). Made async:
+  `startSession` (only awaits in the "nothing connected" case — with a source it still starts synchronously),
+  `setDriverName`, `groupEnsureDriver`, track/gate/layout delete-rename helpers, data-drop helpers. Tests answer the
+  in-app dialog via `lib.mjs autoDialog/dialogLog`; `tests/app/dialogs.mjs` asserts 0 native calls + end-to-end paths.
+- **Welcome** `77-polish-onboard.js` (+ `css/zzz-polish.css`): one screen on a fresh install (no source, no sessions, not
+  seen): power → connect → drive, CONNECT MY LOGGER / TRY A DEMO DAY / NO LOGGER (phone GPS) / Look around first.
+  Once only (`settings.plWelcomed`); closes itself when a source goes live. Chrome's install offer
+  (`beforeinstallprompt`) shows as INSTALL ON THIS PHONE on the welcome and an INSTALL line in Getting started.
+- **Empty states that say what to do next**: Sessions (what happens + GO TO DRIVE / TRY A DEMO DAY / OPEN A SHARED
+  SESSION; no longer names START TIMING NOW, which isn't the button before a source); MAP with no track ("No track
+  yet" card + FIND A CIRCUIT); FIND A CIRCUIT with no position (why + USE MY LOCATION).
+- **CONNECT shows it's working**: the band reads CONNECTING… while the device list / link is in flight.
+- **Small phones (≤ 380 px)**: paddock LAST lap time no longer cut ("0:40.0"), the reference chip wraps instead of
+  hiding its time, STATS/GRAPH/COMPARE/STRETCHES 2×2, data pips wrap, laps COLUMNS label on its own line, perf chips
+  one line. Dialog: a 140 ms fade/rise (none with reduced motion). TIMESLIP / DRAG VIDEO buttons 44 px.
+- **Units / formats**: GPS accuracy (status, link sheet, perf verify), optimal-lap piece distances and the full-screen
+  note follow mph/ft; g always 2 decimals with its unit (map peak pins, coach "Peak cornering", hard-brake thresholds,
+  MAX BRAKING / MAX ACCEL tiles say "g" also when from GPS speed).
+- Tests: `tests/app/polish.mjs` (welcome, install, connect state, empty states, 360 px fits, imperial). All 52 app
+  suites (batches of ≤ 11; `offline` alone) + 6 backend suites pass.
+- **Kept, needs Josh's call**: lap times stay **m:ss.00** (hundredths). The brief asked for m:ss.000 (RaceChrono /
+  RaceBox show thousandths), but 29-format.js deliberately rounds to hundredths so one lap never reads two ways, and
+  10–25 Hz GPS timing is good to about ±0.01–0.02 s, so a third digit would be false precision. Official-time maths
+  keeps 3 dp. Switching is one function (`lapClock`/`lapSecs`) plus test strings.
+- Not done / open: no welcome on iPhone beyond the Bluefy line (76 handles CONNECT); the welcome isn't re-openable
+  (the FIELD GUIDE covers the same ground); real BLE pairing, the real Android permission prompts and a real install
+  were not exercised (headless only).
+
+**Glossary — one word for one thing (use these in UI text)**
+| Word | Means | Not |
+|---|---|---|
+| **logger** | the box in the car (RaceLogger-xxxx) | device, unit (ok in Connection Centre), tracker |
+| **recording** | what the logger writes to its memory (.BIN), always on once powered | log (ok for files: "logger files") |
+| **day** | the live outing on the DRIVE page, from drive-off to HOLD TO END ("DAY ENDED", "REVIEW THE DAY") | outing, stint, heat |
+| **session** | a day once saved, as listed in SESSIONS and opened in the session view | — (a day and its session are the same thing, live vs saved) |
+| **drive** | a day with no laps or runs (free drive, `s.kind="drive"`); also the DRIVE tab | trip |
+| **lap** | loop layouts: start/finish line to the same line | — |
+| **run** | stage layouts: start line → finish line; at a loop, one go out of the pits (the run card); in PERFORMANCE one 0–100 / ¼ mile attempt | heat, pass |
+| **track** / **venue** | the place (Killarney); **layout** = one set of lines there (loop / point-to-point) | course (ok in "is this the course?") |
+| **start/finish line**, **start line**, **finish line**, **split line** | the timing lines | gate (code only), S/F (map pins only) |
+| **best** | today's / this session's quickest; **PB** = your quickest ever on that layout | record |
+| **delta** | time vs the reference, "+0.26" slower, "−0.26" faster | gap (ok in compare) |
+| **reference** | the lap the live delta chases ("REFERENCE vs session best") | ghost (code only) |
+| **theoretical best** | best split-line sectors added up (RaceBox's term) | — |
+| **optimal** / **achievable** | best mini-sectors added up / the quickest drivable chain of them (41-optlap) | ideal, potential |
+| units | km/h · m · km or mph · ft · mi from Settings; g with 2 decimals ("1.52 g"); lap times m:ss.00; deltas ±s.ss; clock times in the phone's 12/24 h | kph, G, gs |
+
+**DONE 2026-11-30 — best possible lap video (branch `optvid`; Catalyst's composite optimal lap)**
+- `dashboard/src/js/83-optvid.js` (+ `css/zz-optvid.css`). With a synced session video (56), the optimal-lap card (41)
+  gets ▶ BEST POSSIBLE LAP VIDEO for the view it shows (ACHIEVABLE or OPTIMAL). Pieces = 41's mini-sectors,
+  consecutive ones of the same lap merged; each piece's time range comes from 41's own timing (alignLapToRef +
+  valAtRefD at the bounds; first piece from the lap's line, last to it), video time = data time − svVid.offset. The
+  pieces add up to the achievable time exactly.
+- Hard cuts, not crossfades: a crossfade overlaps pieces and the clock would stop adding up to the lap. Each frame
+  carries 57's HUD with the composite clock and Δ to the best lap at the same distance, plus a "★ BEST POSSIBLE LAP ·
+  FROM LAP n" bar under the lap timer showing the pieces and the current one.
+- Export: `vxRunExport({ranges:[…]})` → `vxRunExportMulti` (a separate path in 83; 57 untouched, single-range calls go
+  straight to 57's code — the test checks the bytes match the 48b18ac build). One encoder, one muxer; each range is
+  decoded from its preceding keyframe, frames kept by centre inside [start, end), re-timed on a constant frame clock
+  (each piece = its own length within a frame); the pieces' audio appended in order. 16:9 and 9:16. No MediaRecorder
+  fallback for the stitched video: without WebCodecs the sheet says so.
+- Pieces outside the video are named on the card and in the sheet ("Not in the video: lap 2 (0 m–24 m)…"), the
+  button says "(7 of 8 pieces)" and the rest still stitch.
+- Test `tests/app/optvid.mjs`: a frame-stamped synthetic clip (12 luma stripes = source frame number), so every output
+  frame is checked: order, cuts exactly at the hand-overs, duration = Σ pieces within a frame each, 9:16, the sheet
+  export, single-range bytes vs the previous build, missing pieces. Shots in `docs/overhaul/optvid-shots/` (ignored).
+- Open: no crossfade option; preview seeks at each hand-over (a short stall on a phone); not tried on a real GoPro file.
+All app suites (55 incl. offline) + 6 backend pass.
