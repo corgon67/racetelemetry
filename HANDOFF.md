@@ -1510,3 +1510,32 @@ Source: `docs/overhaul/whole-app-review-2026-11-29.md` (§3 top 20, §4 broken l
 - Not done / open: review #20 (native shell); remaining native dialogs outside 07/09/16; fw build 10 not flashed and
   release files not rebuilt (`release.sh`); the root cause of trip 2's lost data is inferred (no status log survived);
   MAKE A TRACK places the line on an SVG (fine-tune on the MAP editor); no "download venue for offline" (terms).
+
+**DEPLOY NOTE 2026-11-29 —** deploy the site with `cd dashboard && node build.mjs --min` (esbuild-minified, 1.1 MB vs 1.7 MB): the full app + backend suite passed on the minified build on 2026-11-29. The repo `corgon67/racetelemetry` is public, so the site should serve minified output (the agreed code-protection answer); keep the live firmware at the last build that has been flashed and checked on a real logger.
+
+**DONE 2026-11-29 — battery, X/Y scatter, opportunity clips (branch `extras`; verdict items 6, 9, 10)**
+- **Battery (fw 3 build 11, NOT flashed, no release files made)**: `firmware-xiao/RaceLoggerXiao/battery.h` (pure maths,
+  pins and sources in its header comment) + `battRead`/`battPoll` in the .ino. Seeed core 1.1.13 variant
+  `Seeed_XIAO_nRF52840_Sense`: PIN_VBAT D32 = P0.31 (1 MΩ/510 kΩ divider), VBAT_ENABLE D14 = P0.14 (LOW = divider on),
+  D23 = P0.17 = BQ25100 ~CHG, VBUS from NRF_POWER->USBREGSTATUS. P0.14 is held LOW for good, not pulsed: HIGH leaves
+  P0.31 at ~3.6 V on a full cell (Seeed wiki battery_charging_considerations warns it can burn the pin); LOW costs ~2.8 µA.
+  8 ADC reads every 2 s, mean of the last 8 samples (~16 s). Status gets `"vb"`, `"bp"` (only for a plausible cell),
+  `"usb"`, `"chg"`. Status only, not in the .BIN (a new record type means three decoders). Desk test
+  `tests/firmware/battery_test.cpp` (run.sh step 4c); real compile 211,432 B flash (26 %), 55,468 B RAM (build 10: 210,220 B).
+  App `80-battery.js` (+ `css/zz-battery.css`, one hook line in 24-demo-days for the demo cell): pill chip (glyph + %,
+  ⚡ charging, USB), Connection-centre Battery row (V, %, source, running on it N min, about N left from the measured
+  drain), low (≤20 %) / nearly flat (≤10 %) warning in plain words on the paddock screen and on the drive pages, never
+  while driving. Test `tests/app/battery.mjs`.
+- **X/Y plot** `81-xyplot.js` (+ `css/zz-xyplot.css`): card under the session graph (63): any registry channel against
+  any (recorded, OBD, derived, math) via chSample / chOpenPicker; ALL LAPS / BEST / SESSION (free drive: WHOLE DRIVE,
+  coloured by stretch); presets GRIP BY SPEED, G-G, GEARS / THROTTLE → G when OBD has them; tap/drag = sdJump (map,
+  replay, readout), ring follows ▶ PLAY. Test `tests/app/xyplot.mjs`.
+- **Opportunity clips** `82-oppclips.js` (+ `css/zz-oppclips.css`): with a synced video, ▶ CLIP on each verdict
+  opportunity; window = the verdict's corner (w0 → x1 on the reference lap, alignLapToRef onto each lap, ±1 s); BOTH AT
+  ONCE (stacked) / ONE THEN THE OTHER; EXPORT opens the existing exporter (57) with THIS CORNER as the trim. A lap the
+  video doesn't cover says so. `tests/app/videosv.mjs` part 7 (`_videosv-opc.mjs`). The renderVerdict wrapper keeps the
+  original's toString (refine-b2 reads it).
+- Open: one MP4 with both laps (side by side or back to back) needs compositing two ranges in the exporter — not done,
+  each lap exports on its own; battery % is a resting-voltage curve (no load compensation); no field test of the ADC
+  (no board flashed); build 11 release files not made (flash/ship decision for the orchestrator).
+All app suites (51 incl. offline) + 6 backend + firmware desk tests pass.
