@@ -1874,3 +1874,46 @@ All 58 app suites (offline alone) + 6 backend pass.
   smallest first. qol2.mjs: every layout point projects inside the map minus padding and clear of the control (393,
   360, 852×393 landscape, 1440, after WHOLE OUTING → THE TRACK, cursor in another lap); no two chips intersect (393, 360).
   Note: the white lines leaving the right edge in the demo are the drive in / out of the paddock, not the layout.
+
+**DONE 2026-12-01 — feature-survival audit + restores (branch `feataudit`)**
+Prime rule (Josh): easy to use, never fewer features. Full inventory in `docs/overhaul/feature-survival-2026-12-01.md`
+(94 rows: before 79 same · 8 harder · 2 downgraded · 5 missing; after 88 same · 3 one tap further kept for Josh's word ·
+3 off by default by Josh's ask, now 1 tap). `dashboard/src/js/89-survival.js`, `css/zzzzzz-survival.css` (tokens).
+- Driving screen: status line under the header "17 sats · Session · 4 runs" (amber NO FIX), like the old dash; new
+  channels GPS SATS, RUNS TODAY, ACCEL / BRAKE (green/red), ALL SPLITS (SECTOR kept).
+- DRIVE: Live readout open by default (fix-g2 had folded it; the driver's fold is still remembered); 🎥 VIDEO &
+  CAMERAS one tap on the live map next to 📷 (was ⚙ → ADVANCED → VIDEO & CAMERAS).
+- Session view (phone): jump row under the scrubber naming every panel; an off one reads "+ NAME" and switches on
+  above More in one tap (graph, lap channels, X/Y stay off by default per Josh). Desktop shows the grid, row hidden.
+- Sessions: ≈ CLOCK pip back on old-firmware cards; warning pips amber / red again (paddock restyle had greyed them).
+- Kept, needs Josh: 🗑 delete lap and ⏱ official time in the lap ⋯ menu (1 tap); SHARE AS FILE / CSV / LINK grouped in
+  EXPORT / SHARE (1 tap, more formats).
+- Tests: `tests/app/survival.mjs` (142 strings + 26 checks; fails 10 on master = the restores). `_survey.mjs`
+  (skipped by run-all) re-runs the before/after survey on any build.
+All app suites (offline alone) + 6 backend pass; storage.mjs failed "no page errors" (reading 'length') 2 of 26 runs,
+both in the first batch under load, not reproduced in 24 later runs; master 0 of 7. Stack not captured.
+
+## Round: desktop space use (branch `density`, 2026-12-01)
+Josh: "generally a poor use of space on the desktop app". `dashboard/src/js/85-workspace.js`, new
+`css/zzzzzz-density.css` (design tokens only, desktop only — the phone layout is untouched).
+- Content-sized panels: desk panels in WS_AUTO get h:"auto" — a ResizeObserver sets the grid row span from the
+  panel's own height (wsAutoSpan), capped at the screen (--wsCap) with an inner scroll past it. Resizing a panel in
+  edit mode gives it a fixed height again. Layouts are v2 now: an untouched v1 preset is rebuilt (the driver's own
+  graphs kept, switched off); a v1 layout the driver arranged is kept as it is.
+- Breakpoint tiers with column ZONES (explicit grid-column starts so each zone packs like a masonry column):
+  under 1600 map 1–8 | info 9–12; 1600 and up map 1–7 (as big as the old 8-of-12 map, now full height) | zone W 8–10
+  (tables, verdict) | zone N 11–12 (at the cursor, stats, runs, video, MORE). The readout spans W+N.
+  wsBalance (after each wsApply, and again when late content changes a span; ≤6 passes) tries every split of the
+  movable panels between W and N and keeps the one where the taller column is shortest.
+- Readout: tiles 4 across, 8 across from 960 px (container query); numbers clamp(22px, 24cqw, 46px), STATE ≥18 px.
+- One row under the map: PLAY 1× BIG MAP VIEW (+ mode chips) | data pips, scrubber above it.
+- Order (MAP preset): readout, splits at the cursor, session stats, laps, stretches, verdict, runs, video, MORE; from
+  2200 px the untouched preset shows the verdict above the laps (DOM order only; an arranged layout keeps its order).
+- Stopped at the cursor: SPLITS names the previous stretch (time, distance) and when the next starts.
+- Compact desktop rows in the lap/stretch/corner tables (30 px buttons; phone keeps 48 px), tighter stats tiles.
+- Test `tests/app/density.mjs` (Josh's drive fixture + a demo lap day at 1440, 1920, 2560): no panel >25 % empty
+  inside, readout numbers ≥22 px, no empty hole >120 px in the info columns, the columns end within 300 px of each
+  other, stats + laps/stretches start on the first screen, map biggest with the scrubber, no graph, controls + pips on
+  one row. desktop.mjs follows the new order (stats + laps on the 1440 first screen, verdict in that column) and the
+  1600+ map (≥57 % of 1920 wide, full height).
+- Not done: OBD / battery figures in the session info area (no session-view panel exists for them yet).
