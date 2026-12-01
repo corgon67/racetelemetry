@@ -1686,3 +1686,93 @@ Goal: feel as finished as RaceBox / Dragy / RaceChrono / Catalyst for a brand-ne
   export, single-range bytes vs the previous build, missing pieces. Shots in `docs/overhaul/optvid-shots/` (ignored).
 - Open: no crossfade option; preview seeks at each hand-over (a short stall on a phone); not tried on a real GoPro file.
 All app suites (55 incl. offline) + 6 backend pass.
+
+**DONE 2026-11-30 — quality-of-life pass (branch `qol`)**
+`dashboard/src/js/85-recent-tracks.js`, `86-qol.js`, `css/zz-qol.css` (layout only, no restyle). Hooks only: openLayoutPicker,
+lpOpenFinder, pickLayout, deleteSession / deleteAttempt / mtDeleteLayout, renderHistoryList, openSessionViewNow, closeAna,
+openExportSheet, dataExport. Session-view layout (05/63) untouched.
+- Track picker ("Choose a track"): ★ PINNED (settings.pinLayouts) → RECENT (5 most recently driven or picked, any venue) →
+  NEARBY (FIND A CIRCUIT row + your layouts within 50 km of a live fix, with the distance) → ALL YOUR LAYOUTS (filter box).
+  Each row: line thumbnail, layout · venue, last visit, best (venue memory PB), ☆ pin (76 px). Picking a layout stamps
+  lastUsed. FIND A CIRCUIT: search box, then pinned + "Your recent tracks", then the circuit list (search stays on top,
+  as RaceChrono / RaceBox do).
+- UNDO for 10 s after deleting a session (stored full-rate copy, trail, lap samples, OBD read first, written back), a
+  lap, or a layout. The confirm stays (polish decision + dialogs.mjs).
+- Sessions: a search box (track, venue, date, driver) on top of 73's ALL · LAPS · RUNS · DRAG · DRIVES chips.
+- Dialogs: Enter = OK, Escape = cancel; Escape also closes a sheet, then the session view.
+- After a reload, Drive shows CONTINUE WHERE YOU LEFT OFF for the session view you had open (2 h).
+- EXPORT / SHARE: COPY LAP TIMES (plain text, best + deltas); long press a laps-table row copies it; the last export
+  format moves to the top, marked LAST USED.
+- Test `tests/app/qol.mjs`; shots `docs/overhaul/qol-shots/` (ignored).
+- `tilecache.mjs` "cap: 1506 tiles kept (max 1500)" failed on master 06398f5 too: the test read the cache 400 ms after the
+  store, before sw.js's trim (list ~1,500 keys, delete the oldest) had finished on a busy machine. It now polls up to 5 s.
+All app suites (57 incl. offline) + 6 backend pass.
+
+**DONE 2026-11-30 — DESKTOP ANALYSIS LAYOUT (branch `desktop`)**
+The owner analyses sessions on his PC (desktop Chrome → Sessions → OPEN A SHARED SESSION FILE). At 1440×900 the session view
+was the phone column stretched. Now, like RaceChrono's PC viewer / AiM RS3 / Catalyst desktop:
+- **`84-desktop.js` + `css/zzzz-desktop.css`**: with the session view open at ≥ 1100 px (`body.dk`), the scroller becomes
+  `#dkLeft` (map filling the height, scrubber, PLAY bar, readout boxes, docked video) | `#dkDiv` | `#dkRight` = `#dkCharts`
+  (graph over time/distance with 118 px strips instead of 78, X/Y plot, lap channels) / `#dkHDiv` / tab strip OVERVIEW · LAPS ·
+  STATS · COMPARE · ANALYSIS · MORE over the content column. Nothing is copied: the left items and the content column are
+  moved as whole containers, the three chart cards are re-homed after each re-render (`sdRenderBox` wrapper drops the pane's
+  stale copy), and tabs only add `.dk-off` to cards (`data-dkt` from `dkTabOf`; anything unnamed → MORE; tabs with nothing
+  in them are hidden). Below 1100 px / on close everything goes back in the phone order (`dkRemove`), and `desktop.mjs` checks
+  the 393×852 layout is identical after a round trip. `sdGo` opens the card's tab first. Divider positions remembered
+  (`settings.dkL`, `settings.dkT`). The map re-fits after the layout change.
+- **Keyboard (session view, any width)**: space play/pause, ←/→ 0.1 s, shift+←/→ 1 s, [ ] previous/next lap start (stretch
+  starts on a free drive), + / − graph zoom. Not while typing or with a dialog / sheet up.
+- **Graph with a mouse**: wheel zooms around the pointer, drag pans when zoomed (a click still sets the cursor; at 1× a drag
+  scrubs as on the phone), hover moves the ONE cursor (map car, readout, video) — 63's recentre-on-cursor is held off while
+  zooming / panning.
+- **Drop a file** anywhere: "Drop to open" overlay; .json → `importSession`, .BIN → `analyzeFile`, else a plain note.
+- **Rest of the app at ≥ 1100 px**: tabs in a centred 860 px column (MAP stays full width, its drawer already a side panel),
+  sheets centred 800 px, nav buttons centred.
+- One hook in 63 `sdGraphDraw`: strip height `RH` from `dkGraphRow()` (78 on the phone, unchanged).
+- Tests: `tests/app/desktop.mjs` (panels, tabs + every card reachable, one cursor + hover, keyboard, wheel / pan, divider,
+  1920×1080, phone round trip, centred column, drag-and-drop .json + a wrong file). All app suites (offline alone) + backend pass.
+- Screens (headless): scratch `desktop/shots/{before,after}/`, pairs in `desktop/contact/pairs/`.
+- Not done / open: wheel/pan/hover only on the main graph (the compare / overlay / channel charts keep their own drag-scrub);
+  the video docked under the map was not checked with a real clip (no clip headless; videosv suite passes); the X/Y plot has
+  no hover readout; a .rlbackup dropped on the page is not routed to restore.
+
+**DONE 2026-11-30 (b) — SESSION VIEW = MAP-FIRST, CUSTOMISABLE PANELS (branch `desktop`; replaces the fixed tab layout above)**
+Josh, after the mockups: "the map should be the most prominent thing … I don't like the graph … being up by default … I'm
+missing the drag back and forth … thumbnails … the whole thing should have ultimate customizability" and "no settings up all
+the time … why not put useful information there?"
+- **`85-workspace.js` + `css/zzzz-desktop.css`**: the session view (every width) is a list of PANELS; each existing card is
+  moved (never copied) into its panel's frame and re-homed after re-renders (`wsPlace`; `sdRenderBox` wrapper drops stale
+  twins; anything the app inserts next to a moved card goes back to the content column). Built-ins (`WS_BUILTIN`): map (+
+  scrubber, PLAY bar, splits line, data pips), readout, splits at the cursor (own), verdict, laps, stretches, summary,
+  video, optimal, compare, overlay, histogram, channels, X/Y, classic whole-session graph, performance runs, more (the
+  rest of the column: sector analysis, coach, accel, G-G, export / share / delete). A switched-off panel keeps its card in
+  the page (hidden). Panels with nothing in them fold away outside edit mode (lap tools on a session with no laps).
+- **Default ("MAP" preset)**: desktop ≥ 1100 px = 12-col grid: map 8 cols × full height with the scrubber under it;
+  beside it readout, splits at the cursor, verdict, laps (current lap highlighted, `tr.ws-cur`), stretches; summary etc.
+  below. Phone = one column: map 62 vh, scrubber, readout, splits, verdict, laps … **No graph by default.**
+- **Normal mode shows no settings.** `⚙ LAYOUT` in the header: desktop → edit mode (bar: presets MAP · DATA · VIDEO ·
+  COACH, + ADD PANEL (hidden panels + NEW GRAPH), RESET, DONE; per panel: drag the title bar to move, ◀ ▶, − + width, ✕
+  hide, corner drag to resize); phone → "Customise this view" sheet (presets, ON/OFF, ▲ ▼, + ADD A GRAPH, RESET, DONE).
+  A graph's settings open only from its ⋯ (or SETTINGS in edit mode).
+- **Graph panels** (`cfg.kind="graph"`): any channel of `chAll()` incl. math (`chOpenPicker`), TIME / DISTANCE, WHOLE
+  SESSION / BEST / LAST / ALL / CHOOSE LAPS, STACKED / OVERLAID, colour per channel; own canvas renderer, cursor line +
+  values, point/drag = the ONE cursor (along the cursor's lap on lap graphs), wheel zoom, mouse-drag pan when zoomed,
+  +/− keys zoom them all.
+- Layouts saved per device and width: `settings.wsLayout.{desk,phone}` = `{v:1, preset, panels:[{id,on,w,h,cfg}]}`.
+  A preset / RESET keeps the driver's own graphs (switched off).
+- **Splits at the cursor**: lap n, time into it, Δ vs best, and each corner (from `verdictCache.out`) this lap vs the
+  session's best through it, current corner highlighted; on a drive: stretch n of N, time / distance into it, speed now
+  and top. Cursor hook: `sdOnScrub` → `wsOnCursor` (splits, highlighted lap / stretch row, graph cursors).
+- **Thumbnails**: Sessions cards (the layout's outline for a lapped session, else the drive's own route, decimated to
+  ≤60 pts and kept as `s.thumb`; trails in IndexedDB are read one at a time in the background), the layout picker and
+  MAP list rows (outline), circuit-database rows (`tdbRow`, the OSM line).
+- `84-desktop.js` now only: keyboard (unchanged keys), classic graph mouse, file drop. 63 hook unchanged (`dkGraphRow`).
+- Tests: `desktop.mjs` rewritten (42 checks: phone + 1440 + 1920 defaults, Customise sheet, edit mode, add/hide/move/
+  resize, graph settings and drawing, presets, RESET keeps own graph, reload keeps both layouts, one cursor + splits +
+  highlighted lap, keyboard, wheel/pan, thumbnails, drop, a drive's fold-away). `sessdata`, `xyplot`, `channels` switch
+  the graph / X-Y / channel panels on first (they're added panels now); `coach` checks verdict-before-laps in page order;
+  `polish` checks every shown panel fits 360 px (the jump row is replaced by panels).
+- **Needs Josh's OK**: with the route thumbnail a phone Sessions card is ~157 px (was ≤130, review4 F13); F13 now allows
+  165 px when a thumbnail is present (pips still one row, "loop" once). Alternative: thumbnails on desktop only.
+- Open: X/Y / compare / overlay / channel cards keep their own interactions (no wheel zoom); panel heights on the phone
+  are natural (graphs: SHORTER / TALLER in their settings); no drag-to-reorder on the phone (▲ ▼ instead).
