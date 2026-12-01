@@ -1776,3 +1776,101 @@ the time … why not put useful information there?"
   165 px when a thumbnail is present (pips still one row, "loop" once). Alternative: thumbnails on desktop only.
 - Open: X/Y / compare / overlay / channel cards keep their own interactions (no wheel zoom); panel heights on the phone
   are natural (graphs: SHORTER / TALLER in their settings); no drag-to-reorder on the phone (▲ ▼ instead).
+
+**DONE 2026-11-30 — THE NEW VISUAL DESIGN, "Paddock" (branch `design`; spec docs/overhaul/design/direction.md incl. Revision 3)**
+Owner's choices applied: delta = colour FIELD in Sun / tinted in Night, green faster, amber slower, neutral within ±0.05 s,
+purple for 2 s on a new best; throttle BLUE; drive page = LAST | BEST side by side + S1 S2 S3; numerals Roboto Condensed
+(`sans-serif-condensed`, no download) tabular; Night = graphite #0E1114.
+- **Tokens, one source**: `docs/overhaul/design/tokens.mjs` (now committed with the docs, check.mjs, mockups, compare
+  images). `dashboard/build.mjs` imports it and generates `--t-*` CSS custom properties (Sun on `:root`, Night on
+  `body.night`), `RL_TOKENS` for canvases, and the same block into `guide.html` (between `/*@TOKENS*/` markers, Night on
+  `html.night`, following the app's saved theme). The app's older colour names (`--bg --fg --card --ink --pb --faster …`) are
+  mapped onto the tokens in `styles.css` — declared on `:root,body` so they resolve against Night's values.
+- **Frames out**: every `2px/3px solid var(--ink|--fg|--border)` (incl. `#000` fallbacks) → a hairline `var(--t-line)`;
+  `css/zzzzz-paddock.css` (loaded last) turns cards/buttons/sheets/dialogs/nav/strip/pips into tone surfaces (bg → surface1 →
+  surface2), quiet 12 px labels (the only caps besides small button labels), Roboto Condensed tabular numerals,
+  destructive = brake on its tint, the END band a quiet brake tint (still press-and-hold), GROUP/connection state tinted.
+- **Drive page** (`86-design.js`, ids `dz*` — `ds*` belong to 31-drive-status): `dpValue` wrapper (±0.05 s dead band,
+  FASTER/SLOWER word, "Δ TO BEST · m:ss.00" label, NEW BEST purple for the first 2 s of the lap after a new best — timed on
+  the lap clock), centre bar (±1 s = full half), S1–S3 = the live delta latched at thirds of the reference lap, LAST | BEST
+  side by side with a gap / "PB · this layout" chip. Night PB = purple numerals on graphite with a purple edge (purple on its
+  own tint is 6.5:1, under AAA).
+- **Canvases from the tokens**: `tk(name) / tkCat(i) / tkRamp(i) / tkA(hex,a)`; chart series = tokens `cat` (Okabe–Ito
+  based) via `optPalette()` / `wsPal()` / 63 graph; compare draws the studied lap in chart 1 and the reference dashed in ink;
+  map phases brake red / power BLUE, corner + coast neutral; G-G in info; the video HUD on the Night tokens; the timeslip
+  on the Sun tokens. A real theme switch redraws graphs, X/Y, stretches compare, workspace graphs, the drive page and the
+  replay map (keeping its view) — `saveSettings()` calls `applyTheme()`, so it only acts when the theme changed.
+- **Session map**: satellite kept, desaturated, a light veil by day / darkened by night (tile-pane filter); a white line on
+  a dark casing; DELTA (default) colours only where the studied lap gained (green) / lost (amber), SPEED (ramp, new), PHASE,
+  G FORCE all kept; value chips on the three corners with the most time; 63's legends/source line kept.
+- Tests: `tests/app/design.mjs` (tokens = tokens.mjs; key colours vs tokens both themes; delta states / sectors / LAP
+  layout; no pure #000/#FFF text on pure #000/#FFF; AAA for glance numbers; canvases from tokens). Updated to the new look
+  (behaviour kept): drive (delta label wording), channels + maptab (12 px design labels excepted from the 14 px floor),
+  layouts + maptab + stage (no 2 px ink frames; graphite Night; END brake-on-tint). `check.mjs`: 0 failures both themes.
+- Screens: scratch `design/shots/{before,after}/` (393, 360, 1440, 1920 × Sun/Night, cold + a demo day + the desktop
+  workspace + the guide); pairs in `design/contact/pairs/`.
+- Not done / open: the in-app "Colour the map by" sheet and the mockups' track-picker venue banners and Sessions
+  type tags (DRIVE / LAPS on the thumbnail) are not built; some inline-styled cards in older files (perf-tree full-screen
+  tree, OBD shift bar, video panels) keep their own dark styling; S1–S3 are thirds of the reference lap, not split lines;
+  the screenshots are headless only.
+- **Fix (review, 2026-12-01)**: the lap day's map opened plain white — DELTA only coloured a *scoped* lap. Now the whole
+  session view studies one lap (the cursor's lap, else the latest): its corners (the verdict's windows) are coloured where
+  it lost (amber) / gained (green) ≥ 0.05 s vs the best lap (the best lap itself: vs the best through each corner), with
+  chips on its 3 biggest corners (stepping apart on a small map); it follows the cursor into another lap. The verdict
+  is watched (not wrapped: refine-b2 reads `renderVerdict`'s own text). design.mjs checks the default colouring + chips
+  and that SPEED / PHASE / G FORCE are reachable and draw (fails on 84bc68f). refine-b1's backup-reminder check fails on
+  2026-12-01 on the previous build too (date-dependent); layouts/maptab name checks are intermittent on both builds.
+
+**DONE 2026-12-01 — wsfix: layouts.mjs / maptab.mjs failures on master (branch `wsfix`)**
+- Not the workspace merge: b8362a6 fails the same way. The suites called OpenStreetMap's live reverse geocoder (07
+  townFor). With a town the venue is named after it and layouts keep their full names ("Kart FULL"); when Nominatim
+  doesn't answer (it rate-limited us after a night of runs: HTTP 629) the venue falls back, by design, to the layouts'
+  common prefix ("Kart" / "Lot") and the labels become "FULL" / "SHORT" — every "Lot FULL" / "Kart FULL" expectation
+  then fails. `tests/app/lib.mjs` now answers the geocoder with one town ("Testville") in every suite;
+  `GEO=live node <suite>.mjs` uses the real one.
+- Two real app bugs the offline naming exposed, fixed:
+  1. `63-sessdata.js` sdIsFree: a day timed on another layout earlier (layoutParts) or with runs held for "which
+     layout?" was dressed as a FREE DRIVE — title "Free drive" and the current layout's laps section hidden (the "no
+     SHORT section" in the report). It now counts the day's other parts and held runs; layouts.mjs checks it.
+  2. `25-layouts.js` layoutPartsNote: the which-layout banner said "This looks like Lot FULL … 2 earlier runs on FULL";
+     it now names the layout in full throughout.
+- `tests/app/refine-b1.mjs`: the backup reminder's 3-day case used now−2 d / now−1 d / now−3 h, which is two calendar
+  days between midnight and 2 am; it now uses three calendar days (the app counts days on purpose).
+- Shots: `docs/overhaul/wsfix-shots/` (session view with both layouts, 393 + 1440, sun + night; ignored) and
+  `docs/overhaul/maptab-shots/`. All 57 app suites (offline alone) + 6 backend pass.
+- Waits on the condition, not fixed sleeps (layouts.mjs session-view checks, maptab.mjs peek / HALF / SELECT):
+  `tests/app/lib.mjs` installWaits(p) → in the page `__until(cond)`, `__svOpen(id)` / `__svMark()` + `__svReady(id, n)`
+  (THIS opening ran its layout check — svLayoutCheck counted — its staged analysis finished, a shown banner is laid out;
+  the old 1.5 s sleep could read a banner left by an earlier opening of the same day) and `__drawerSettled({snap|not})`
+  (snap reached, height steady 3 frames, map not animating). Both suites passed 3× each, twice, with 8 Chromes running
+  at once (days + groupday, then review4 + groups alongside). No behaviour check changed.
+- **design ← master af6cd04 (wsfix) merged 2026-12-01.** On the design build maptab's "fits the selected layout" read the map
+  before the app's 220 ms fit after SELECT (the drawer settled first); the test now also waits for the fit itself
+  (`__until(() => !followMe && !map._animatingZoom)`). Full suite (offline alone) + backend pass; check.mjs 0 failures.
+
+**DONE 2026-12-01 — quality of life, round 2 (branch `qol2`)**
+`dashboard/src/js/87-mapfit.js`, `88-qol2.js`, `css/zz-qol2.css` (design tokens only). Hooks, no rework.
+- Map frames the TRACK (phone + desktop): lap / stage day → the layout's reference line (else the lap at the cursor,
+  else the best lap); one lap scoped → that lap; free drive → the route. THE TRACK / WHOLE OUTING control top-left on
+  the map (settings.mapFit). The draw's own whole-outing fit now runs unanimated (an animated zoom starts a frame later
+  and undid the track fit).
+- Inline rename: tap the session title (session view) or a layout's name on its MAP card; Enter / blur saves, Escape
+  cancels. A session's name (s.title) shows via sessionNames on its card and in its view. The RENAME sheet stays.
+- Pull to refresh: Sessions (list + logger `ls`) and the Group board (groupRefresh).
+- Connection: pill CONNECTING… / RETRY IN n s; Connection centre "Reconnect" row: try count, next try, the last
+  failure in plain words; after 10 tries "stopped the fast retries … still checking quietly every 6 s" + TRY AGAIN NOW.
+  The retry loop itself is unchanged.
+- Same as last time: END saves settings.lastSetup[venue] = {layout, units, drive pages}; at that venue with something
+  different (no day running) Drive offers SAME AS LAST TIME (one tap) / NOT TODAY; the reference lap shown is 40-ghost's
+  per-layout pick.
+- Compare: lap B from another session is remembered per layout (settings.cmpRef) and restored when a session on that
+  layout opens; picking a lap of this session forgets it.
+- Test `tests/app/qol2.mjs`; shots `docs/overhaul/qol2-shots/` (393 + 360, sun + night, 1440 map; ignored).
+All 58 app suites (offline alone) + 6 backend pass.
+- Review fixes (same day): THE TRACK fit sizes the map first (invalidateSize), keeps the control's height clear in the
+  top padding, and refits when the map's container resizes (rotation, BIG MAP, desktop panels) unless the driver has
+  moved the map. Corner chips (86 rmStudy) pass through `mfDeclutter`: biggest |Δ| keeps its spot, the next ones are
+  nudged by whole chip heights (with a leader line back to the corner), and a chip with no free spot is hidden,
+  smallest first. qol2.mjs: every layout point projects inside the map minus padding and clear of the control (393,
+  360, 852×393 landscape, 1440, after WHOLE OUTING → THE TRACK, cursor in another lap); no two chips intersect (393, 360).
+  Note: the white lines leaving the right edge in the demo are the drive in / out of the paddock, not the layout.
