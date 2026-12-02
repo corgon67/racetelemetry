@@ -2228,6 +2228,29 @@ body.ws-desk .sv-jump{display:none}
 .wsm-more[data-off]:not([data-off=""]){opacity:1}
 .wsm-more[data-off]:not([data-off=""])::after{content:attr(data-off);display:inline-block;margin-left:3px;min-width:15px;padding:0 3px;border-radius:3px;background:var(--warn,#e8a10c);color:#111;font-size:10px;font-weight:700;line-height:15px;vertical-align:middle}
 
+/* ---- free grid (86-wsgrid): move and resize modules where they sit, in ⚙ LAYOUT on a desktop ---- */
+body.ws-desk #ws{position:relative}
+.wsp-rzr,.wsp-rzb{display:none}
+body.ws-edit.ws-desk .wsp-rzr{display:block;position:absolute;top:44px;right:0;bottom:22px;width:8px;cursor:ew-resize;z-index:1002}
+body.ws-edit.ws-desk .wsp-rzb{display:block;position:absolute;left:0;right:22px;bottom:0;height:8px;cursor:ns-resize;z-index:1002}
+body.ws-edit.ws-desk .wsp-rzr:hover,body.ws-edit.ws-desk .wsp-rzb:hover,.wsp.wsg-rz .wsp-rzr,.wsp.wsg-rz .wsp-rzb{background:var(--t-info);opacity:.45}
+body.ws-edit.ws-desk .wsp-rz{background:linear-gradient(135deg,transparent 55%,var(--t-info) 55%);border-bottom-right-radius:12px;z-index:1002}
+body.ws-edit.ws-desk .wsp-h{cursor:grab;touch-action:none}
+body.wsg-busy,body.wsg-busy *{cursor:grabbing!important;user-select:none}
+/* the module being dragged floats above the rest; the dashed box is where it will land */
+#ws > .wsp.wsg-drag{z-index:60;box-shadow:0 12px 32px rgba(0,0,0,.28);opacity:.94;pointer-events:none}
+#ws > .wsp.wsg-drag .wsp-h{pointer-events:auto}
+.wsg-ph{border:2px dashed var(--t-info);border-radius:12px;background:var(--t-info-fill);margin:0 0 8px;pointer-events:none}
+/* the 12 columns show while a module is moved or resized, so it is clear where it will snap */
+body.wsg-busy.ws-desk #ws{background-image:linear-gradient(to right,var(--t-info-fill) calc(100% - 10px),transparent 0);
+ background-size:calc((100% + 10px) / 12) 100%;background-origin:content-box;background-clip:content-box}
+/* a module sized shorter than what it shows scrolls inside instead of cutting it off (the map and graphs fill their box) */
+body.ws-desk #ws > .wsp:not(.ws-auto):not([data-p="map"]):not(.ws-graphp) > .wsp-b{flex:1 1 auto;min-height:0;overflow:auto}
+/* the title bar always leaves room to grab it: on a narrow module its buttons wrap to a second line */
+body.ws-edit.ws-desk .wsp-h{flex-wrap:wrap;row-gap:4px}
+body.ws-edit.ws-desk .wsp-h .wsp-t{flex:1 0 90px;min-width:90px}
+body.ws-edit.ws-desk .wsp-h .wsp-ctl{flex-wrap:wrap;margin-left:auto}
+
 </style></head><body>
 <!-- STATUS STRIP: link state (word + dot) · venue/layout chip · data indicator · settings.
      Always visible. Tap the link part = Connection centre. -->
@@ -9061,7 +9084,7 @@ function openSettings(){
   ${typeof runSelfTest==="function"?`<button class="b" id="selfTestBtn" style="margin-top:6px" onclick="runSelfTest()">RUN SELF-TEST</button>
   ${note("about 20 s: demo days, imports, exports and the board through a sealed copy of the app — your data isn't touched")}`:""}`;
  // plain words (review4 F17): no design codename, the firmware as "3 (build 6)"
- html+=`<div class="muted" style="text-align:center;margin:10px 0">App ${"2026-12-02 02:54".split(" ")[0]}${st&&st.fw?" · logger firmware "+st.fw+(st.fb?" (build "+st.fb+")":""):""}</div>`;
+ html+=`<div class="muted" style="text-align:center;margin:10px 0">App ${"2026-12-02 04:16".split(" ")[0]}${st&&st.fw?" · logger firmware "+st.fw+(st.fb?" (build "+st.fb+")":""):""}</div>`;
  document.getElementById("sheetbtns").innerHTML=html;
  // Data & storage lives in ONE place — its own sheet (MANAGE); Settings carries the one-line
  // summary (review4 F16: it used to be rendered here AND as the DATA & STORAGE sheet)
@@ -16650,7 +16673,7 @@ function stClose(){ const el=document.getElementById("stOverlay"); if(el){ el.re
 function stReportText(){
  const r=stLast; if(!r) return "";
  const lines=[`RaceLogger self-test — ${r.failed?r.failed+" of "+r.rows.length+" FAILED":"all "+r.rows.length+" passed"} in ${r.secs.toFixed(1)} s`,
-  `app build 2026-12-02 02:54`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
+  `app build 2026-12-02 04:16`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
   `browser: ${navigator.userAgent}`, `when: ${new Date(r.at).toISOString()}`, ""];
  for(const x of r.rows) lines.push(`${x.ok?"PASS":"FAIL"}  ${x.name}${x.ms?" ("+(x.ms/1000).toFixed(1)+" s)":""} — ${x.why}`);
  return lines.join("\n");
@@ -18411,7 +18434,7 @@ function dopTickFrac(u, v0, v1){
 //    may be running). Builds are compared by stamp (sw.js VERSION = rl-<build digits>).
 //  - map pictures (satellite tiles) need signal: when they fail, the map keeps the lines and
 //    trail on a plain background and says "Map pictures need signal" instead of looking broken.
-const OFF_BUILD="2026-12-02 02:54".replace(/\D/g,"");
+const OFF_BUILD="2026-12-02 04:16".replace(/\D/g,"");
 let offSwReg=null, offUpdNoted=false, offLastCheck=Date.now();
 function offSwVersion(){
  return new Promise(res=>{
@@ -28003,7 +28026,7 @@ async function backupExportToWritable(writable, opts){
  }catch(_){}
 
  const createdAt = opts.createdAt || Date.now();
- const appVersion = "2026-12-02 02:54";
+ const appVersion = "2026-12-02 04:16";
  const enc = new TextEncoder();
  const sha = new BackupSha256();
  const cs = new CompressionStream("gzip");
@@ -33993,14 +34016,12 @@ function wsFrame(p){
  let f=document.getElementById(wsFid(p.id));
  if(!f){
   f=document.createElement("section"); f.className="wsp"; f.id=wsFid(p.id); f.dataset.p=p.id;
-  f.innerHTML=`<div class="wsp-h"></div><div class="wsp-b"></div><div class="wsp-rz" title="Drag to resize" aria-hidden="true"></div>`;
-  f.querySelector(".wsp-rz").addEventListener("pointerdown", e=>wsResizeStart(e, f.dataset.p));
-  const h=f.querySelector(".wsp-h");
-  h.addEventListener("dragstart", e=>{ if(!ws.edit){ e.preventDefault(); return; } ws.drag=f.dataset.p; try{ e.dataTransfer.setData("text/plain", ws.drag); e.dataTransfer.effectAllowed="move"; }catch(_){} f.classList.add("dragging"); });
-  h.addEventListener("dragend", ()=>{ f.classList.remove("dragging"); ws.drag=null; document.querySelectorAll(".wsp.dropto").forEach(x=>x.classList.remove("dropto")); });
-  f.addEventListener("dragover", e=>{ if(!ws.drag || ws.drag===f.dataset.p) return; e.preventDefault(); f.classList.add("dropto"); });
-  f.addEventListener("dragleave", ()=>f.classList.remove("dropto"));
-  f.addEventListener("drop", e=>{ if(!ws.drag) return; e.preventDefault(); f.classList.remove("dropto"); wsMoveBefore(ws.drag, f.dataset.p); });
+  // (edit mode on a desktop: drag the title bar anywhere, the right / bottom edge or the corner to resize — 86-wsgrid)
+  f.innerHTML=`<div class="wsp-h"></div><div class="wsp-b"></div><div class="wsp-rzr" title="Drag to change the width" aria-hidden="true"></div><div class="wsp-rzb" title="Drag to change the height" aria-hidden="true"></div><div class="wsp-rz" title="Drag to resize" aria-hidden="true"></div>`;
+  f.querySelector(".wsp-rz").addEventListener("pointerdown", e=>wsgResizeStart(e, f.dataset.p, "rb"));
+  f.querySelector(".wsp-rzr").addEventListener("pointerdown", e=>wsgResizeStart(e, f.dataset.p, "r"));
+  f.querySelector(".wsp-rzb").addEventListener("pointerdown", e=>wsgResizeStart(e, f.dataset.p, "b"));
+  f.querySelector(".wsp-h").addEventListener("pointerdown", e=>wsgDragStart(e, f.dataset.p));
   document.getElementById("ws").appendChild(f);
  }
  return f;
@@ -34019,10 +34040,11 @@ function wsApply(){
   f.classList.toggle("ws-graphp", wsIsGraph(p));
   f.classList.toggle("ws-fixed", !!(WS_BUILTIN[p.id]&&WS_BUILTIN[p.id].fixed));
   if(ws.mode==="desk"){
-   { const [c0,sp]=wsZone(p.w), n=Math.max(2,Math.min(12,sp||6)); f.style.gridColumn=c0?`${c0} / span ${n}`:`span ${n}`; }
+   const free=!!L.free;   // moved / resized by hand: wsgFlow places it (86-wsgrid)
+   if(!free){ const [c0,sp]=wsZone(p.w), n=Math.max(2,Math.min(12,sp||6)); f.style.gridColumn=c0?`${c0} / span ${n}`:`span ${n}`; }
    const auto=p.h==="auto"; f.classList.toggle("ws-auto", auto);
-   if(auto){ if(!f._span) f.style.gridRow="span 12"; f.style.setProperty("--wsCap", wsFillH()+"px"); wsAutoWatch(f); }
-   else { const h=wsH(p.h); f.style.gridRow=`span ${Math.ceil((h+WS_GAP)/WS_ROW)}`; f._span=0; }
+   if(auto){ if(!f._span && !free) f.style.gridRow="span 12"; f.style.setProperty("--wsCap", wsFillH()+"px"); wsAutoWatch(f); }
+   else { const h=wsH(p.h); if(!free) f.style.gridRow=`span ${Math.ceil((h+WS_GAP)/WS_ROW)}`; f._span=0; }
    f.style.removeProperty("--wsH");
   } else {
    f.style.gridColumn=""; f.style.gridRow="";
@@ -34032,12 +34054,13 @@ function wsApply(){
  }
  // the untouched MAP preset from 2200 px: the verdict (most to find) goes above the lap list — there is room for both on
  // the first screen there; narrower, the laps come first so their rows stay on screen. An arranged layout keeps its order.
- if(ws.mode==="desk" && L.preset==="map" && wsTier()>2){ const v=document.getElementById(wsFid("verdict")), l=document.getElementById(wsFid("laps")); if(v && l) root.insertBefore(v, l); }
+ if(ws.mode==="desk" && L.preset==="map" && !L.free && wsTier()>2){ const v=document.getElementById(wsFid("verdict")), l=document.getElementById(wsFid("laps")); if(v && l) root.insertBefore(v, l); }
  for(const f of [...root.children]) if(!L.panels.some(p=>wsFid(p.id)===f.id)) f.remove();   // a deleted graph
  wsPlace();
  wsBarRender();
  wsRedrawAll();
  wsAutoSize();
+ if(ws.mode==="desk" && L.free){ wsgFlow(); requestAnimationFrame(()=>wsgFlow()); return; }   // a hand-made layout: no balancing
  // balance once the content-sized panels have their heights (two frames: layout, then the ResizeObserver spans)
  requestAnimationFrame(()=>requestAnimationFrame(()=>{ wsBalance(); }));
  clearTimeout(ws._bal); ws._bal=setTimeout(wsBalance, 900); ws._balN=0;   // and again when late content (verdict, stats) has landed
@@ -34053,7 +34076,7 @@ function wsAutoSpan(f){
  if(!f.classList.contains("ws-auto") || ws.mode!=="desk") return;
  const h=f.offsetHeight; if(!h) return;
  const span=Math.max(1, Math.ceil((h+WS_GAP)/WS_ROW));
- if(f._span!==span){ f._span=span; f.style.gridRow=`span ${span}`; wsBalanceSoon(); }
+ if(f._span!==span){ f._span=span; if(wsgFree()){ wsgFlowSoon(); return; } f.style.gridRow=`span ${span}`; wsBalanceSoon(); }
 }
 // the map's box changes with the grid (tiers, auto panels, BIG MAP): Leaflet must hear about it or it paints a band
 let _wsMapRO=null;
@@ -34067,7 +34090,7 @@ function wsMapWatch(){
 // pass (wsApply), after the content-sized heights are known; the tables and the verdict keep their wide zone.
 const WS_MOVABLE=["cur","stats","runs","side","more"];
 function wsBalance(){
- if(!ws.on || ws.mode!=="desk" || wsTier()===1) return;
+ if(!ws.on || ws.mode!=="desk" || wsTier()===1 || wsLayout().free) return;
  const t=wsTier(), Z=WS_ZONES[t], zones=[Z.tbl,Z.cur];   // [first, span] of the two zones
  const key=z=>z[0], hgt={}; zones.forEach(z=>hgt[key(z)]=0);
  const L=wsLayout(), mov=[];
@@ -34096,12 +34119,14 @@ function wsAutoSize(){ wsMapWatch(); if(!ws.on || ws.mode!=="desk") return; docu
 function wsHeader(p, f){
  const d=wsPanelDef(p), h=f.querySelector(".wsp-h"), g=wsIsGraph(p);
  const title=wsTitleOf(p), edit=ws.edit && ws.mode==="desk";
- h.draggable=edit;
- const key=[edit, title, p.on, p.w, !!d.fixed].join("|");
+ h.draggable=false;   // (moving is a pointer drag, 86-wsgrid)
+ const fit=p.h!=="auto" && WS_AUTO.includes(p.id) && !!wsLayout().free;
+ const key=[edit, title, p.on, p.w, !!d.fixed, fit].join("|");
  if(h._k===key) return; h._k=key;
  h.innerHTML=edit
   ? `<span class="wsp-grip" aria-hidden="true">⠿</span><span class="wsp-t">${esc(title)}</span>
     <span class="wsp-ctl">${g?`<button class="minib" onclick="wsGraphSettings('${p.id}')">SETTINGS</button>`:""}
+     ${fit?`<button class="minib" title="Height fits what the module shows" onclick="wsgFit('${p.id}')">FIT</button>`:""}
      <button class="minib" aria-label="move earlier" onclick="wsMove('${p.id}',-1)">◀</button><button class="minib" aria-label="move later" onclick="wsMove('${p.id}',1)">▶</button>
      <button class="minib" aria-label="narrower" onclick="wsWidth('${p.id}',-1)">−</button><button class="minib" aria-label="wider" onclick="wsWidth('${p.id}',1)">+</button>
      ${d.fixed?"":`<button class="minib" aria-label="hide this panel" onclick="wsShow('${p.id}',false)">✕</button>`}</span>`
@@ -34177,7 +34202,7 @@ function wsBarRender(){
    <button class="minib" onclick="wsAddGraph()">+ NEW GRAPH</button>
    ${hidden.map(p=>`<button class="minib" data-p="${esc(p.id)}" onclick="wsShow('${p.id}',true)">${esc(wsTitleOf(p))}</button>`).join("")}</div></span>
   <button class="minib" onclick="wsReset()">RESET</button>
-  <span class="ws-hint">drag a title bar to move it · drag the corner to resize</span>
+  <span class="ws-hint">drag a title bar to move it anywhere · drag an edge or the corner to resize · the others make room</span>
   <button class="minib ws-done" onclick="wsEditToggle(false)">DONE</button>`;
 }
 function wsAddMenu(){ const m=document.getElementById("wsAddMenu"); if(m) m.hidden=!m.hidden; }
@@ -34198,6 +34223,7 @@ function wsShow(id, on){
  wsAfterChange();
 }
 function wsMove(id, dir){
+ if(wsgFree()){ wsgSwap(id, dir); wsAfterChange(); return; }
  const P=wsLayout().panels, i=P.findIndex(p=>p.id===id); if(i<0) return;
  let j=i+dir; while(j>=0 && j<P.length && !P[j].on) j+=dir;   // step over switched-off panels: one tap visibly moves it
  if(j<0 || j>=P.length) return;
@@ -34208,22 +34234,8 @@ function wsMoveBefore(id, beforeId){
  const [x]=P.splice(i,1); const j=P.findIndex(p=>p.id===beforeId); P.splice(j<0?P.length:j,0,x);
  wsLayout().preset=null; wsSave(); wsApply();
 }
-function wsWidth(id, d){ const p=wsFind(id); if(!p) return; p.w=Math.max(2,Math.min(12,(wsW(p.w)||6)+d)); wsLayout().preset=null; wsSave(); wsApply(); }
-function wsResizeStart(e, id){
- if(!ws.edit || ws.mode!=="desk") return;
- e.preventDefault(); e.stopPropagation();
- const p=wsFind(id), f=e.target.closest(".wsp"), root=document.getElementById("ws"); if(!p || !f) return;
- const colW=(root.clientWidth+WS_GAP)/12, r0=f.getBoundingClientRect(), x0=e.clientX, y0=e.clientY, el=e.target;
- try{ el.setPointerCapture(e.pointerId); }catch(_){}
- const mv=ev=>{
-  p.w=Math.max(2, Math.min(12, Math.round((r0.width+WS_GAP+ev.clientX-x0)/colW))); f.classList.remove("ws-auto");
-  p.h=Math.max(140, Math.round(r0.height+ev.clientY-y0));
-  f.style.gridColumn=`span ${p.w}`; f.style.gridRow=`span ${Math.ceil((p.h+WS_GAP)/WS_ROW)}`;
- };
- const up=()=>{ el.removeEventListener("pointermove", mv); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up);
-  wsLayout().preset=null; wsSave(); wsApply(); };
- el.addEventListener("pointermove", mv); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
-}
+function wsWidth(id, d){ if(ws.mode==="desk"){ wsgWidth(id, d); return; } const p=wsFind(id); if(!p) return; p.w=Math.max(2,Math.min(12,(wsW(p.w)||6)+d)); wsLayout().preset=null; wsSave(); wsApply(); }
+// (resizing: 86-wsgrid wsgResizeStart — the right edge, the bottom edge or the corner)
 // the phone: one sheet — presets, each panel on/off and up/down, a graph's settings
 function wsCustomiseSheet(){
  const L=wsLayout();
@@ -35390,6 +35402,144 @@ function qolCopyLapTimes(id){ const s=db.sessions.find(x=>String(x.id)===String(
  dataExport=function(id, fmt){ if(fmt){ settings.lastExportFmt=fmt; saveSettings(); } return _dx.apply(this, arguments); };
  setTimeout(()=>{ try{ qolResumeOffer(); }catch(_){} }, 1200);
 })();
+
+// ================= FREE GRID (86): move and resize modules right where they sit =================
+// Josh (2026-12-01): "why can't I mess with and change the modules within their space? move them around, resize them
+// etc. Ultimate flexibility." The presets lay panels out in fixed column zones (85-workspace). The first time a module is
+// dragged or resized in ⚙ LAYOUT, the layout is FROZEN where it stands into free coordinates — every panel gets
+// x (column 1–12), y (10 px row) and w (columns); h stays its height (px, "fill" or "auto" = fits its content) —
+// and from then on it is a dashboard grid like Grafana / AiM workbooks:
+//  - drag a title bar anywhere: the module follows the pointer, a dashed outline shows where it will land and the
+//    others make room live;
+//  - drag the right edge, the bottom edge or the corner to resize (columns across, pixels down);
+//  - modules slide up to fill gaps (vertical gravity), so nothing overlaps and no holes are left;
+//  - FIT gives a resized module back its content height. A preset or RESET returns to the zone layout.
+// Saved per screen (settings.wsLayout / wsLayoutK and named screens), the phone keeps its own one-column order.
+function wsgFree(){ const L=wsLayout(); return !!(L && L.free && ws.mode==="desk"); }
+function wsgPad(root){ const cs=getComputedStyle(root); return {l:parseFloat(cs.paddingLeft)||0, r:parseFloat(cs.paddingRight)||0, t:parseFloat(cs.paddingTop)||0}; }
+function wsgGap(root){ const g=parseFloat(getComputedStyle(root).columnGap); return isFinite(g)?g:WS_GAP; }
+function wsgColW(root){ const P=wsgPad(root), g=wsgGap(root); return (root.clientWidth-P.l-P.r+g)/12; }
+// rows a panel takes (its height + the gap, in 10 px rows)
+function wsgRows(p, f){
+ if(p.h==="auto") return Math.max(1, f._span || Math.ceil(((f.offsetHeight||200)+WS_GAP)/WS_ROW));
+ return Math.ceil((wsH(p.h)+WS_GAP)/WS_ROW);
+}
+// freeze the layout as it is on screen into free coordinates (nothing moves)
+function wsgFreeze(){
+ const L=wsLayout(); if(L.free) return;
+ const root=document.getElementById("ws"), cw=wsgColW(root), r0=root.getBoundingClientRect(), P=wsgPad(root);
+ let end=1;
+ for(const p of L.panels){
+  const f=document.getElementById(wsFid(p.id)), vis=f && p.on && f.offsetHeight>0;
+  if(vis){ const r=f.getBoundingClientRect();
+   p.x=Math.max(1, Math.min(12, Math.round((r.left-r0.left-P.l)/cw)+1));
+   p.w=Math.max(1, Math.min(13-p.x, Math.round((r.width+wsgGap(root))/cw)));
+   p.y=Math.max(1, Math.round((r.top-r0.top-P.t)/WS_ROW)+1); end=Math.max(end, p.y+wsgRows(p,f));
+  } else { const w=Math.max(2, Math.min(12, wsW(p.w)||6)); p.w=w; p.x=1; p.y=null; }
+ }
+ // switched-off / empty panels go to the end, in their old order, if they come back
+ for(const p of L.panels) if(p.y==null) p.y=end++;
+ L.free=true; L.preset=null;
+}
+// lay every visible panel out: reading order (y, then x; the dragged one wins a tie), then each slides up as far as it can
+function wsgFlow(dragId){
+ if(!wsgFree()) return;
+ const L=wsLayout(), items=[];
+ for(const p of L.panels){
+  const f=document.getElementById(wsFid(p.id)); if(!f) continue;
+  if(!p.on || (!ws.edit && f.classList.contains("empty"))) continue;
+  const w=Math.max(1, Math.min(12, typeof p.w==="number"?p.w:(wsW(p.w)||6))), x=Math.max(1, Math.min(13-w, p.x||1));
+  items.push({p, f, x, w, rows:wsgRows(p,f), y0:(p.y||9999)-(p.id===dragId?0.5:0)});
+ }
+ items.sort((a,b)=>a.y0-b.y0 || a.x-b.x);
+ const placed=[];
+ for(const it of items){
+  let y=1, c;
+  while((c=placed.find(q=>q.x<it.x+it.w && it.x<q.x+q.w && q.y<y+it.rows && y<q.y+q.rows))) y=c.y+c.rows;
+  it.y=y; placed.push(it);
+  it.f.style.gridColumn=`${it.x} / span ${it.w}`; it.f.style.gridRow=`${y} / span ${it.rows}`;
+  if(it.p.id!==dragId){ it.p.y=y; it.p.x=it.x; it.p.w=it.w; }
+ }
+ // the saved order follows reading order, so ◀ ▶, the phone order and named screens agree with what is on screen
+ const rank=new Map(placed.map((it,i)=>[it.p.id,i]));
+ L.panels.sort((a,b)=>(rank.has(a.id)?rank.get(a.id):1e6+L.panels.indexOf(a))-(rank.has(b.id)?rank.get(b.id):1e6+L.panels.indexOf(b)));
+ wsgPh(dragId && placed.find(it=>it.p.id===dragId));
+}
+function wsgFlowSoon(){ cancelAnimationFrame(ws._gfR); ws._gfR=requestAnimationFrame(()=>wsgFlow(ws._gDrag||null)); }
+// the dashed outline where a dragged module will land
+function wsgPh(it){
+ const root=document.getElementById("ws"); let ph=document.getElementById("wsgPh");
+ if(!it){ if(ph) ph.remove(); return; }
+ if(!ph){ ph=document.createElement("div"); ph.id="wsgPh"; ph.className="wsg-ph"; ph.setAttribute("aria-hidden","true"); root.appendChild(ph); }
+ ph.style.gridColumn=`${it.x} / span ${it.w}`; ph.style.gridRow=`${it.y} / span ${it.rows}`;
+}
+// the scrolling box the session view sits in (so a drag near the edge scrolls it)
+function wsgScroller(el){ for(let e=el; e && e!==document.body; e=e.parentElement){ const o=getComputedStyle(e).overflowY; if((o==="auto"||o==="scroll") && e.scrollHeight>e.clientHeight) return e; } return document.scrollingElement; }
+function wsgAutoScroll(el, cy){ const s=wsgScroller(el), r=s===document.scrollingElement?{top:0,bottom:innerHeight}:s.getBoundingClientRect();
+ if(cy>r.bottom-50) s.scrollTop+=Math.min(24, cy-(r.bottom-50)); else if(cy<r.top+50) s.scrollTop-=Math.min(24, r.top+50-cy); }
+
+// ---- drag a title bar ----
+function wsgDragStart(e, id){
+ if(!ws.edit || ws.mode!=="desk" || e.button!==0) return;
+ if(e.target.closest("button,a,input,select,label")) return;   // the header's own buttons keep working
+ e.preventDefault();
+ const f=document.getElementById(wsFid(id)), root=document.getElementById("ws"), p=wsFind(id); if(!f || !p) return;
+ wsgFreeze();
+ const r=f.getBoundingClientRect(), gx=e.clientX-r.left, gy=e.clientY-r.top, h=e.currentTarget;
+ let tx=0, ty=0, moved=false;
+ ws._gDrag=id; f.classList.add("wsg-drag"); document.body.classList.add("wsg-busy");
+ try{ h.setPointerCapture(e.pointerId); }catch(_){}
+ const at=ev=>{
+  const r0=root.getBoundingClientRect(), P=wsgPad(root), cw=wsgColW(root), w=typeof p.w==="number"?p.w:6;
+  const left=ev.clientX-gx-r0.left-P.l, top=ev.clientY-gy-r0.top-P.t;
+  p.x=Math.max(1, Math.min(13-w, Math.round(left/cw)+1)); p.y=Math.max(1, Math.round(top/WS_ROW)+1);
+  wsgFlow(id);
+  // the module follows the pointer; its grid slot (under the outline) is where it lands
+  const s=f.getBoundingClientRect(); tx=ev.clientX-gx-(s.left-tx); ty=ev.clientY-gy-(s.top-ty);
+  f.style.transform=`translate(${tx}px,${ty}px)`;
+ };
+ const mv=ev=>{ if(!moved && Math.hypot(ev.clientX-e.clientX, ev.clientY-e.clientY)<4) return; moved=true; wsgAutoScroll(root, ev.clientY); at(ev); };
+ const up=()=>{
+  h.removeEventListener("pointermove", mv); h.removeEventListener("pointerup", up); h.removeEventListener("pointercancel", up);
+  ws._gDrag=null; f.classList.remove("wsg-drag"); document.body.classList.remove("wsg-busy"); f.style.transform="";
+  wsgPh(null); wsgFlow(); wsSave(); wsApply();
+ };
+ h.addEventListener("pointermove", mv); h.addEventListener("pointerup", up); h.addEventListener("pointercancel", up);
+}
+// ---- resize from the right edge ("r"), the bottom edge ("b") or the corner ("rb") ----
+function wsgResizeStart(e, id, how){
+ if(!ws.edit || ws.mode!=="desk" || e.button!==0) return;
+ e.preventDefault(); e.stopPropagation();
+ const f=document.getElementById(wsFid(id)), root=document.getElementById("ws"), p=wsFind(id), el=e.currentTarget; if(!f || !p) return;
+ wsgFreeze();
+ const r=f.getBoundingClientRect(), x0=e.clientX, y0=e.clientY, cw=wsgColW(root), g=wsgGap(root), minH=id==="map"?240:120;
+ f.classList.add("wsg-rz"); document.body.classList.add("wsg-busy");
+ try{ el.setPointerCapture(e.pointerId); }catch(_){}
+ const mv=ev=>{
+  if(how.includes("r")) p.w=Math.max(2, Math.min(13-(p.x||1), Math.round((r.width+g+ev.clientX-x0)/cw)));
+  if(how.includes("b")){ p.h=Math.max(minH, Math.round(r.height+ev.clientY-y0)); f.classList.remove("ws-auto"); f._span=0; wsgAutoScroll(root, ev.clientY); }
+  wsgFlow();
+ };
+ const up=()=>{ el.removeEventListener("pointermove", mv); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up);
+  f.classList.remove("wsg-rz"); document.body.classList.remove("wsg-busy"); wsLayout().preset=null; wsSave(); wsApply(); };
+ el.addEventListener("pointermove", mv); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
+}
+// FIT: back to the module's own content height
+function wsgFit(id){ const p=wsFind(id); if(!p) return; p.h="auto"; wsLayout().preset=null; wsSave(); wsApply(); }
+// ◀ ▶ on a free layout: swap places with the module before / after it in reading order
+function wsgSwap(id, dir){
+ const L=wsLayout(), vis=L.panels.filter(p=>p.on), i=vis.findIndex(p=>p.id===id), j=i+dir; if(i<0 || j<0 || j>=vis.length) return;
+ const a=vis[i], b=vis[j];
+ [a.x,b.x]=[b.x,a.x]; [a.y,b.y]=[b.y,a.y];
+ a.x=Math.min(a.x, 13-a.w); b.x=Math.min(b.x, 13-b.w);
+ L.preset=null; wsgFlow(); wsSave(); wsApply();
+}
+// − / + on a free layout: one column narrower / wider (wider runs left when it hits the edge)
+function wsgWidth(id, d){
+ const p=wsFind(id); if(!p) return; wsgFreeze();
+ p.w=Math.max(2, Math.min(12, (typeof p.w==="number"?p.w:6)+d)); if((p.x||1)+p.w>13) p.x=13-p.w;
+ wsLayout().preset=null; wsSave(); wsApply();
+}
 
 // MODULE PARTS (Josh 2026-12-01: "modular means I'm able to pick exactly what's being shown").
 // Every module's ⋯ lists each piece it shows — tiles, table columns, lines, charts, buttons, notes — with a
