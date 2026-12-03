@@ -2228,7 +2228,7 @@ body.ws-desk .sv-jump{display:none}
 .wsm-more[data-off]:not([data-off=""]){opacity:1}
 .wsm-more[data-off]:not([data-off=""])::after{content:attr(data-off);display:inline-block;margin-left:3px;min-width:15px;padding:0 3px;border-radius:3px;background:var(--warn,#e8a10c);color:#111;font-size:10px;font-weight:700;line-height:15px;vertical-align:middle}
 
-/* ---- free grid (86-wsgrid): move and resize modules where they sit, in ⚙ LAYOUT on a desktop ---- */
+/* ---- column layout (86-wsgrid): move and resize modules where they sit, in ⚙ LAYOUT on a desktop ---- */
 body.ws-desk #ws{position:relative}
 .wsp-rzr,.wsp-rzb{display:none}
 body.ws-edit.ws-desk .wsp-rzr{display:block;position:absolute;top:44px;right:0;bottom:22px;width:8px;cursor:ew-resize;z-index:1002}
@@ -2241,15 +2241,64 @@ body.wsg-busy,body.wsg-busy *{cursor:grabbing!important;user-select:none}
 #ws > .wsp.wsg-drag{z-index:60;box-shadow:0 12px 32px rgba(0,0,0,.28);opacity:.94;pointer-events:none}
 #ws > .wsp.wsg-drag .wsp-h{pointer-events:auto}
 .wsg-ph{border:2px dashed var(--t-info);border-radius:12px;background:var(--t-info-fill);margin:0 0 8px;pointer-events:none}
-/* the 12 columns show while a module is moved or resized, so it is clear where it will snap */
-body.wsg-busy.ws-desk #ws{background-image:linear-gradient(to right,var(--t-info-fill) calc(100% - 10px),transparent 0);
- background-size:calc((100% + 10px) / 12) 100%;background-origin:content-box;background-clip:content-box}
 /* a module sized shorter than what it shows scrolls inside instead of cutting it off (the map and graphs fill their box) */
 body.ws-desk #ws > .wsp:not(.ws-auto):not([data-p="map"]):not(.ws-graphp) > .wsp-b{flex:1 1 auto;min-height:0;overflow:auto}
 /* the title bar always leaves room to grab it: on a narrow module its buttons wrap to a second line */
 body.ws-edit.ws-desk .wsp-h{flex-wrap:wrap;row-gap:4px}
 body.ws-edit.ws-desk .wsp-h .wsp-t{flex:1 0 90px;min-width:90px}
 body.ws-edit.ws-desk .wsp-h .wsp-ctl{flex-wrap:wrap;margin-left:auto}
+/* the line between two columns: drag it to change their widths */
+.wsg-div{position:absolute;top:0;bottom:0;width:10px;cursor:col-resize;z-index:1003;touch-action:none}
+.wsg-div::after{content:"";position:absolute;left:4px;top:0;bottom:0;width:2px;background:var(--t-info);opacity:.35}
+.wsg-div:hover::after,.wsg-div.on::after{opacity:1}
+.wsg-emptyc{border:2px dashed var(--t-line);border-radius:12px;display:flex;align-items:flex-start;justify-content:center;padding-top:40px;
+ color:var(--t-ink3);font:600 14px var(--t-f-ui);margin:0 0 8px}
+.ws-ncols{display:inline-flex;align-items:center;gap:4px}
+.ws-bt2{font:700 12px var(--t-f-ui);letter-spacing:.06em;color:var(--t-ink2);margin-right:2px}
+
+/* ================= MORE, SPLIT UP (87-wsmore): quiet modules, one heading and one button style ================= */
+/* a module with nothing for this session: one line — its name, why, SHOW — instead of a box of empty states */
+/* (name and SHOW on the first row, the reason under it — two short rows fit even the narrowest column) */
+.wsq{display:flex;align-items:center;flex-wrap:wrap;gap:2px 8px;padding:8px 40px 8px 12px}   /* (right: room for the ⋯) */
+.wsq-t{flex:1 1 auto;font-family:var(--f-lab);font-stretch:condensed;font-weight:800;font-size:14px;letter-spacing:.05em;text-transform:uppercase;color:inherit;   /* (the same heading as an open module's title) */white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.wsq-m{order:2;flex:1 1 100%;min-width:0;color:var(--t-ink3,var(--muted));font-size:12.5px;line-height:1.3}
+.wsq .minib{min-height:26px;padding:0 9px;font-size:11.5px;border-radius:5px;white-space:nowrap;margin:0}
+.wsq .wsq-act{order:3;margin-top:4px}
+.wsp.ws-quiet > .wsp-b{display:none!important}
+body.ws-edit .wsp.ws-quiet > .wsq{opacity:.9}
+.wsx-none{display:none!important}
+
+/* the split-out modules: their card title is the heading, in the same style as every module title */
+#ws .wsp[data-p="sectors"] .card,#ws .wsp[data-p="coach"] .card,#ws .wsp[data-p="accel"] .card,
+#ws .wsp[data-p="gg"] .card,#ws .wsp[data-p="board"] .card,#ws .wsp[data-p="more"] .card{margin:0 0 8px!important}
+#ws details.g3-foldcard>summary,#ws #lbCard > .l,#ws #anaPerfCard > .l{font-family:var(--f-lab);font-stretch:condensed;font-weight:800;font-size:14px;
+ letter-spacing:.05em;text-transform:uppercase;min-height:40px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* the leaderboard is a module now: shown whenever its module is on (VENUE LEADERBOARD / HIDE switch the module) */
+#ws #lbCard{display:block!important}
+/* the coach's extra lines: a plain disclosure (it was a bold sentence that looked like a heading) */
+details.coach-more{margin-top:6px}
+details.coach-more>summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600;color:var(--t-ink2,var(--muted));font-size:14px}
+#ws details.coach-more>summary{display:none}
+
+/* one button style inside the modules split out of More (other modules keep their sized buttons): sized to the label, never wrapping, squared corners (no full-width phone slabs) */
+#ws .wsp[data-p="sectors"] .wsp-b button.b,#ws .wsp[data-p="coach"] .wsp-b button.b,#ws .wsp[data-p="accel"] .wsp-b button.b,#ws .wsp[data-p="gg"] .wsp-b button.b,#ws .wsp[data-p="board"] .wsp-b button.b,#ws .wsp[data-p="more"] .wsp-b button.b{width:auto;display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:0 14px;
+ font-size:13px;white-space:nowrap;border-radius:5px;margin:4px 6px 4px 0}
+#ws .wsp[data-p="sectors"] .wsp-b .minib,#ws .wsp[data-p="coach"] .wsp-b .minib,#ws .wsp[data-p="accel"] .wsp-b .minib,#ws .wsp[data-p="gg"] .wsp-b .minib,#ws .wsp[data-p="board"] .wsp-b .minib,#ws .wsp[data-p="more"] .wsp-b .minib{border-radius:5px;white-space:nowrap}
+#ws .wsp[data-p="sectors"] .segrow,#ws .wsp[data-p="coach"] .segrow,#ws .wsp[data-p="accel"] .segrow,#ws .wsp[data-p="gg"] .segrow,#ws .wsp[data-p="board"] .segrow,#ws .wsp[data-p="more"] .segrow{flex-wrap:wrap}
+#ws .wsp[data-p="sectors"] .segrow .minib,#ws .wsp[data-p="coach"] .segrow .minib,#ws .wsp[data-p="accel"] .segrow .minib,#ws .wsp[data-p="gg"] .segrow .minib,#ws .wsp[data-p="board"] .segrow .minib,#ws .wsp[data-p="more"] .segrow .minib{flex:0 0 auto;min-height:36px;padding:0 12px}
+/* More's action list: a tidy wrap of buttons, not a column of full-width slabs */
+/* (each row stretches its buttons to the full width, so rows line up instead of a ragged wrap; right: room for the ⋯) */
+#ws #svActions{display:flex;flex-wrap:wrap;gap:6px;padding-right:30px}
+#ws #svActions button.b{margin:0;min-height:44px!important;flex:1 1 auto}
+/* the G-G diagram keeps its circle when the column is wider than when it was drawn */
+#ws #anagg{object-fit:contain}
+/* a button's own caption (EXPORT / SHARE over its format list): a designed second line, not a wrapped label */
+button.b .b-sub{display:block;font-size:.72em;font-weight:500;letter-spacing:.03em;opacity:.75;margin-top:2px}
+#ws .wsp-b button.b:has(.b-sub){flex-direction:column;padding:4px 14px}
+
+/* modules grow and the page scrolls: no scrollbar inside a module */
+body.ws-desk #ws .wsp.ws-auto{max-height:none!important}
+body.ws-desk #ws .wsp.ws-auto > .wsp-b{overflow-y:hidden;overflow-x:auto}   /* (a wide table still scrolls sideways) */
 
 </style></head><body>
 <!-- STATUS STRIP: link state (word + dot) · venue/layout chip · data indicator · settings.
@@ -2460,13 +2509,13 @@ body.ws-edit.ws-desk .wsp-h .wsp-ctl{flex-wrap:wrap;margin-left:auto}
    <div class="card" id="anaPerfCard" style="display:none;margin-bottom:10px"><div class="l">Performance runs</div>
     <div id="anaperf"></div></div>
    <div id="anaout" style="display:none">
-    <div class="card" style="margin-bottom:10px"><div class="l">Session</div>
+    <div class="card" id="anaSessCard" style="margin-bottom:10px"><div class="l">Session</div>
      <div id="anasum" style="font-size:1em"></div></div>
     <table style="margin-bottom:10px"><thead><tr id="anahead"></tr></thead>
      <tbody id="anabody"></tbody></table>
-    <div class="card" style="margin-bottom:10px"><div class="l">Sector analysis</div>
+    <div class="card" id="anaSecCard" style="margin-bottom:10px"><div class="l">Sector analysis</div>
      <div id="anasec" style="font-size:.95em;margin-top:4px"></div></div>
-    <div class="card" style="margin-bottom:10px"><div class="l">Coach — tap 📍 to see it on the map</div>
+    <div class="card" id="anaCoachCard" style="margin-bottom:10px"><div class="l">Coach — tap 📍 to see it on the map</div>
      <div id="anacoach" style="font-size:.95em;margin-top:4px"></div></div>
     <!-- leaderboard is OPT-IN here: boards live on the Tracks tab; this card
          only appears for people who ask for it (LEADERBOARD in the actions row) -->
@@ -2474,12 +2523,11 @@ body.ws-edit.ws-desk .wsp-h .wsp-ctl{flex-wrap:wrap;margin-left:auto}
      <div id="lbBody" class="muted" style="font-size:.95em;margin-top:4px">tap REFRESH to load</div>
      <div class="segrow" style="margin-top:8px">
       <button class="minib" onclick="lbRefresh()">REFRESH</button>
-      <button class="minib" style="background:var(--best);color:var(--best-ink)"
-       onclick="lbSubmit()">SUBMIT MY BEST</button>
+      <button class="minib" onclick="lbSubmit()">SUBMIT MY BEST</button>
       <button class="minib" onclick="lbHideInSession()">HIDE</button>
      </div>
     </div>
-    <div class="card" style="margin-bottom:10px"><div class="l">Acceleration (best in this run)</div>
+    <div class="card" id="anaAccelCard" style="margin-bottom:10px"><div class="l">Acceleration</div>
      <div id="anaaccel" style="font-size:.95em;margin-top:4px"></div></div>
     <div class="card cmp-card" id="cmpCard" style="margin-bottom:10px"><div class="l" id="cmpCardL">Compare laps</div>
      <div id="cmpTitle" class="cmp-title"></div>
@@ -2503,13 +2551,13 @@ body.ws-edit.ws-desk .wsp-h .wsp-ctl{flex-wrap:wrap;margin-left:auto}
        Tap a corner above to jump to it. To compare with a friend, tap them on the GROUP board or pick them under the right-hand button.</div>
      </div>
     </div>
-    <div class="card" style="margin-bottom:10px"><div class="l">G-G diagram (laps only)</div>
+    <div class="card" id="anaGGCard" style="margin-bottom:10px"><div class="l">G-G diagram</div>
      <canvas id="anagg" style="width:100%;border-radius:3px"></canvas>
      <div class="muted" style="font-size:.78em;margin-top:4px">every dot is a moment of the session:
       left/right = cornering force, up = accelerating, down = braking. Fast drivers fill the
       outer ring — gaps show grip you're not using.</div></div>
    </div>
-   <div class="card" style="margin-bottom:10px"><div class="l">Result</div>
+   <div class="card" id="anaResCard" style="margin-bottom:10px"><div class="l">Result</div>
     <div id="anamsg" class="muted">No data analysed yet.</div></div>
    <div id="svActions"></div>
   </div>
@@ -5700,7 +5748,7 @@ function renderSvActions(s){
  el.innerHTML=`
   <button class="b" style="font-size:1em" onclick="${typeof openSessionVideo==="function"?"openSessionVideo":"openVideoView"}('${s.id}')">VIDEO OVERLAY (GOPRO / PHONE)</button>
   ${typeof openExportSheet==="function"   /* 27-data: one EXPORT sheet holds every format + share */
-   ?`<button class="b" style="min-height:76px;font-size:1em" onclick="openExportSheetId('${s.id}')">EXPORT / SHARE — CSV · VBO · GPX · .BIN · LINK</button>`
+   ?`<button class="b" style="min-height:76px;font-size:1em" onclick="openExportSheetId('${s.id}')">EXPORT / SHARE<small class="b-sub">CSV · VBO · GPX · .BIN · LINK</small></button>`
    :`<button class="b" style="background:var(--ok);color:#F9F9F9;font-size:1em" onclick="uploadSession('${s.id}')">${s.shareId?"RE-SHARE LINK":"SHARE LINK"}</button>
   ${s.shareId?`<button class="b" style="font-size:.95em" onclick="revokeShare('${s.id}')">REVOKE SHARE LINK</button>`:""}
   <button class="b" style="font-size:.95em" onclick="shareSession('${s.id}')">SHARE AS FILE (OFFLINE)</button>
@@ -9084,7 +9132,7 @@ function openSettings(){
   ${typeof runSelfTest==="function"?`<button class="b" id="selfTestBtn" style="margin-top:6px" onclick="runSelfTest()">RUN SELF-TEST</button>
   ${note("about 20 s: demo days, imports, exports and the board through a sealed copy of the app — your data isn't touched")}`:""}`;
  // plain words (review4 F17): no design codename, the firmware as "3 (build 6)"
- html+=`<div class="muted" style="text-align:center;margin:10px 0">App ${"2026-12-02 04:16".split(" ")[0]}${st&&st.fw?" · logger firmware "+st.fw+(st.fb?" (build "+st.fb+")":""):""}</div>`;
+ html+=`<div class="muted" style="text-align:center;margin:10px 0">App ${"2026-12-02 20:31".split(" ")[0]}${st&&st.fw?" · logger firmware "+st.fw+(st.fb?" (build "+st.fb+")":""):""}</div>`;
  document.getElementById("sheetbtns").innerHTML=html;
  // Data & storage lives in ONE place — its own sheet (MANAGE); Settings carries the one-line
  // summary (review4 F16: it used to be rendered here AND as the DATA & STORAGE sheet)
@@ -10516,7 +10564,7 @@ function renderCoach(laps,best){
  const body=rows.map(r=>`<div style="padding:6px 0;min-height:32px;${r.t!=null?"cursor:pointer":""}"
    ${r.t!=null?`onclick="coachJump(${r.t.toFixed(2)})"`:""}>${r.t!=null?"📍 ":""}${r.txt}</div>`).join("");
  el.innerHTML=head
-  +`<details id="coachMore" style="margin-top:6px"><summary style="min-height:48px;display:flex;align-items:center;font-weight:800;cursor:pointer">More — consistency, top speed, peak g</summary>`
+  +`<details id="coachMore" class="coach-more"><summary>Consistency, top speed, peak g</summary>`
   +(body||'<span class="muted">Not enough data for more on this session.</span>')+`</details>`;
 }
 function coachJump(tAbs){
@@ -16673,7 +16721,7 @@ function stClose(){ const el=document.getElementById("stOverlay"); if(el){ el.re
 function stReportText(){
  const r=stLast; if(!r) return "";
  const lines=[`RaceLogger self-test — ${r.failed?r.failed+" of "+r.rows.length+" FAILED":"all "+r.rows.length+" passed"} in ${r.secs.toFixed(1)} s`,
-  `app build 2026-12-02 04:16`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
+  `app build 2026-12-02 20:31`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
   `browser: ${navigator.userAgent}`, `when: ${new Date(r.at).toISOString()}`, ""];
  for(const x of r.rows) lines.push(`${x.ok?"PASS":"FAIL"}  ${x.name}${x.ms?" ("+(x.ms/1000).toFixed(1)+" s)":""} — ${x.why}`);
  return lines.join("\n");
@@ -18434,7 +18482,7 @@ function dopTickFrac(u, v0, v1){
 //    may be running). Builds are compared by stamp (sw.js VERSION = rl-<build digits>).
 //  - map pictures (satellite tiles) need signal: when they fail, the map keeps the lines and
 //    trail on a plain background and says "Map pictures need signal" instead of looking broken.
-const OFF_BUILD="2026-12-02 04:16".replace(/\D/g,"");
+const OFF_BUILD="2026-12-02 20:31".replace(/\D/g,"");
 let offSwReg=null, offUpdNoted=false, offLastCheck=Date.now();
 function offSwVersion(){
  return new Promise(res=>{
@@ -28026,7 +28074,7 @@ async function backupExportToWritable(writable, opts){
  }catch(_){}
 
  const createdAt = opts.createdAt || Date.now();
- const appVersion = "2026-12-02 04:16";
+ const appVersion = "2026-12-02 20:31";
  const enc = new TextEncoder();
  const sha = new BackupSha256();
  const cs = new CompressionStream("gzip");
@@ -34055,12 +34103,15 @@ function wsApply(){
  // the untouched MAP preset from 2200 px: the verdict (most to find) goes above the lap list — there is room for both on
  // the first screen there; narrower, the laps come first so their rows stay on screen. An arranged layout keeps its order.
  if(ws.mode==="desk" && L.preset==="map" && !L.free && wsTier()>2){ const v=document.getElementById(wsFid("verdict")), l=document.getElementById(wsFid("laps")); if(v && l) root.insertBefore(v, l); }
- for(const f of [...root.children]) if(!L.panels.some(p=>wsFid(p.id)===f.id)) f.remove();   // a deleted graph
+ // two columns (under 1600 px): every info panel stacks beside the map, and the full live readout leaves no room above the
+ // fold for splits + stats + laps — splits at the cursor go just under the lap list (stats and laps stay on the first screen)
+ if(ws.mode==="desk" && L.preset==="map" && !L.free && wsTier()===1){ const s=document.getElementById(wsFid("splits")), l=document.getElementById(wsFid("laps")); if(s && l) root.insertBefore(s, l.nextSibling); } for(const f of [...root.children]) if(!L.panels.some(p=>wsFid(p.id)===f.id)) f.remove();   // a deleted graph
  wsPlace();
  wsBarRender();
  wsRedrawAll();
  wsAutoSize();
- if(ws.mode==="desk" && L.free){ wsgFlow(); requestAnimationFrame(()=>wsgFlow()); return; }   // a hand-made layout: no balancing
+ wsgDividers();   // ⚙ LAYOUT: the lines between columns (86-wsgrid)
+ if(ws.mode==="desk" && L.free){ wsgFlow(); requestAnimationFrame(()=>wsgFlow()); return; }   // a hand-made layout: columns, no balancing
  // balance once the content-sized panels have their heights (two frames: layout, then the ResizeObserver spans)
  requestAnimationFrame(()=>requestAnimationFrame(()=>{ wsBalance(); }));
  clearTimeout(ws._bal); ws._bal=setTimeout(wsBalance, 900); ws._balN=0;   // and again when late content (verdict, stats) has landed
@@ -34088,7 +34139,8 @@ function wsMapWatch(){
 // ---- balancing (1600 px and up): the movable panels — at the cursor, stats, runs, video, MORE — go to whichever info
 // zone is shorter, so the two (or three) columns end together instead of one leaving a tall empty band. Once per layout
 // pass (wsApply), after the content-sized heights are known; the tables and the verdict keep their wide zone.
-const WS_MOVABLE=["cur","stats","runs","side","more"];
+// (splits at the cursor keep their own narrow zone: moved over the tables they'd push the stats and laps off the first screen)
+const WS_MOVABLE=["stats","runs","side","more"];
 function wsBalance(){
  if(!ws.on || ws.mode!=="desk" || wsTier()===1 || wsLayout().free) return;
  const t=wsTier(), Z=WS_ZONES[t], zones=[Z.tbl,Z.cur];   // [first, span] of the two zones
@@ -34127,8 +34179,8 @@ function wsHeader(p, f){
   ? `<span class="wsp-grip" aria-hidden="true">⠿</span><span class="wsp-t">${esc(title)}</span>
     <span class="wsp-ctl">${g?`<button class="minib" onclick="wsGraphSettings('${p.id}')">SETTINGS</button>`:""}
      ${fit?`<button class="minib" title="Height fits what the module shows" onclick="wsgFit('${p.id}')">FIT</button>`:""}
-     <button class="minib" aria-label="move earlier" onclick="wsMove('${p.id}',-1)">◀</button><button class="minib" aria-label="move later" onclick="wsMove('${p.id}',1)">▶</button>
-     <button class="minib" aria-label="narrower" onclick="wsWidth('${p.id}',-1)">−</button><button class="minib" aria-label="wider" onclick="wsWidth('${p.id}',1)">+</button>
+     <button class="minib" aria-label="move to the column on the left" title="Move to the column on the left" onclick="wsMove('${p.id}',-1)">◀</button><button class="minib" aria-label="move to the column on the right" title="Move to the column on the right" onclick="wsMove('${p.id}',1)">▶</button>
+     <button class="minib" aria-label="span one column fewer" title="Span one column fewer" onclick="wsWidth('${p.id}',-1)">−</button><button class="minib" aria-label="span one more column" title="Span one more column" onclick="wsWidth('${p.id}',1)">+</button>
      ${d.fixed?"":`<button class="minib" aria-label="hide this panel" onclick="wsShow('${p.id}',false)">✕</button>`}</span>`
   : g?`<span class="wsp-t">${esc(title)}</span><button class="wsp-more" aria-label="graph settings" title="Graph settings" onclick="wsGraphSettings('${p.id}')">⋯</button>`
   : "";
@@ -34165,7 +34217,7 @@ function wsPlace(){
   const f=document.getElementById(wsFid(p.id)); if(!f || !p.on) continue;
   const d=WS_BUILTIN[p.id];
   // (the readout's tiles are laid out with display:contents on a desktop — never "empty")
-  if(!d || d.own || d.fixed || p.id==="more" || p.id==="readout"){ f.classList.remove("empty"); continue; }
+  if(!d || d.own || d.fixed || d.quiet || p.id==="more" || p.id==="readout"){ f.classList.remove("empty"); continue; }   // (87: quiet modules say so in one line instead)
   const b=f.querySelector(".wsp-b");
   // the analysis cards lived inside #anaout, which the app hides for a raw file or a drive with no laps: so do they
   const ao=document.getElementById("anaout");
@@ -34201,8 +34253,9 @@ function wsBarRender(){
   <span class="ws-add"><button class="minib" id="wsAddBtn" onclick="wsAddMenu()">+ ADD PANEL ▾</button><div id="wsAddMenu" class="ws-addmenu" hidden>
    <button class="minib" onclick="wsAddGraph()">+ NEW GRAPH</button>
    ${hidden.map(p=>`<button class="minib" data-p="${esc(p.id)}" onclick="wsShow('${p.id}',true)">${esc(wsTitleOf(p))}</button>`).join("")}</div></span>
+  <span class="ws-ncols"><span class="ws-bt2">COLUMNS</span>${[2,3,4].map(n=>`<button class="minib${(L.free?L.cols.length:wsgZoneCols().length)===n?" on":""}" onclick="wsgSetCols(${n})">${n}</button>`).join("")}</span>
   <button class="minib" onclick="wsReset()">RESET</button>
-  <span class="ws-hint">drag a title bar to move it anywhere · drag an edge or the corner to resize · the others make room</span>
+  <span class="ws-hint">drag a title bar into any column · drag the line between columns to widen one · drag a bottom edge for height</span>
   <button class="minib ws-done" onclick="wsEditToggle(false)">DONE</button>`;
 }
 function wsAddMenu(){ const m=document.getElementById("wsAddMenu"); if(m) m.hidden=!m.hidden; }
@@ -34223,7 +34276,7 @@ function wsShow(id, on){
  wsAfterChange();
 }
 function wsMove(id, dir){
- if(wsgFree()){ wsgSwap(id, dir); wsAfterChange(); return; }
+ if(ws.mode==="desk"){ wsgSwap(id, dir); return; }   // desktop: into the next column (86-wsgrid); the phone: up / down
  const P=wsLayout().panels, i=P.findIndex(p=>p.id===id); if(i<0) return;
  let j=i+dir; while(j>=0 && j<P.length && !P[j].on) j+=dir;   // step over switched-off panels: one tap visibly moves it
  if(j<0 || j>=P.length) return;
@@ -35403,143 +35456,270 @@ function qolCopyLapTimes(id){ const s=db.sessions.find(x=>String(x.id)===String(
  setTimeout(()=>{ try{ qolResumeOffer(); }catch(_){} }, 1200);
 })();
 
-// ================= FREE GRID (86): move and resize modules right where they sit =================
+// ================= COLUMN LAYOUT (86): move and resize modules where they sit, tidily =================
 // Josh (2026-12-01): "why can't I mess with and change the modules within their space? move them around, resize them
-// etc. Ultimate flexibility." The presets lay panels out in fixed column zones (85-workspace). The first time a module is
-// dragged or resized in ⚙ LAYOUT, the layout is FROZEN where it stands into free coordinates — every panel gets
-// x (column 1–12), y (10 px row) and w (columns); h stays its height (px, "fill" or "auto" = fits its content) —
-// and from then on it is a dashboard grid like Grafana / AiM workbooks:
-//  - drag a title bar anywhere: the module follows the pointer, a dashed outline shows where it will land and the
-//    others make room live;
-//  - drag the right edge, the bottom edge or the corner to resize (columns across, pixels down);
-//  - modules slide up to fill gaps (vertical gravity), so nothing overlaps and no holes are left;
-//  - FIT gives a resized module back its content height. A preset or RESET returns to the zone layout.
-// Saved per screen (settings.wsLayout / wsLayoutK and named screens), the phone keeps its own one-column order.
+// etc." — then, after a day with free placement: "maybe having too much flexibility here is a bad thing" (modules left
+// floating, holes, the live readout stranded at the bottom). So the desktop is COLUMNS, like AiM / RaceChrono
+// dashboards and docked tool windows:
+//  - the screen is 2–4 columns (COLUMNS 2 · 3 · 4 in ⚙ LAYOUT); each column is a stack of modules with no gaps;
+//  - drag a title bar: the module goes into whichever column is under the pointer, above or below the others there
+//    (a dashed box shows where it lands, the others make room);
+//  - drag the line between two columns to change their widths (snaps to twelfths);
+//  - a module can span the next column too (− / + or its right edge), e.g. the readout across both info columns;
+//  - drag its bottom edge for height; FIT gives it back its content height.
+// The presets stay the zone layouts of 85-workspace (they follow the window's width); the first change in ⚙ LAYOUT
+// turns the layout into columns exactly as it stands (L.free, L.cols = spans; panel c = column, cs = columns spanned,
+// y = order). A preset or RESET returns to the zone layout. The phone keeps its own one-column order.
 function wsgFree(){ const L=wsLayout(); return !!(L && L.free && ws.mode==="desk"); }
 function wsgPad(root){ const cs=getComputedStyle(root); return {l:parseFloat(cs.paddingLeft)||0, r:parseFloat(cs.paddingRight)||0, t:parseFloat(cs.paddingTop)||0}; }
 function wsgGap(root){ const g=parseFloat(getComputedStyle(root).columnGap); return isFinite(g)?g:WS_GAP; }
 function wsgColW(root){ const P=wsgPad(root), g=wsgGap(root); return (root.clientWidth-P.l-P.r+g)/12; }
-// rows a panel takes (its height + the gap, in 10 px rows)
 function wsgRows(p, f){
  if(p.h==="auto") return Math.max(1, f._span || Math.ceil(((f.offsetHeight||200)+WS_GAP)/WS_ROW));
  return Math.ceil((wsH(p.h)+WS_GAP)/WS_ROW);
 }
-// freeze the layout as it is on screen into free coordinates (nothing moves)
+// the columns of the zone layout at this width (tier 1: map | info; wider: map | tables | side)
+function wsgZoneCols(){ return wsTier()===1?[8,4]:[7,3,2]; }
+function wsgStarts(cols){ const s=[]; let a=1; for(const w of cols){ s.push(a); a+=w; } return s; }
+function wsgColAt(cols, x){ const s=wsgStarts(cols); let c=0; for(let i=0;i<s.length;i++) if(x>=s[i]) c=i; return c; }
+// a layout saved by the free grid of the day before (x / w per panel, no columns): columns from where things stood
+function wsgMigrate(L){
+ if(!L.free || Array.isArray(L.cols)) return;
+ const xs=[...new Set(L.panels.filter(p=>p.on && p.x).map(p=>p.x))].sort((a,b)=>a-b).filter(x=>x<=11).slice(0,4);
+ const starts=xs.length && xs[0]===1?xs:[1].concat(xs).slice(0,4);
+ L.cols=starts.map((s,i)=>(starts[i+1]||13)-s);
+ for(const p of L.panels){ const c=wsgColAt(L.cols, p.x||1), s=wsgStarts(L.cols), end=(p.x||1)+(typeof p.w==="number"?p.w:4);
+  let cs=1; while(c+cs<L.cols.length && s[c+cs]<end-1) cs++; p.c=c; p.cs=cs; }
+}
+// turn the zone layout into columns, exactly as it stands on screen (nothing moves)
 function wsgFreeze(){
- const L=wsLayout(); if(L.free) return;
- const root=document.getElementById("ws"), cw=wsgColW(root), r0=root.getBoundingClientRect(), P=wsgPad(root);
- let end=1;
+ const L=wsLayout(); wsgMigrate(L); if(L.free) return;
+ const cols=wsgZoneCols(), starts=wsgStarts(cols), root=document.getElementById("ws");
+ const seen=[];
  for(const p of L.panels){
   const f=document.getElementById(wsFid(p.id)), vis=f && p.on && f.offsetHeight>0;
-  if(vis){ const r=f.getBoundingClientRect();
-   p.x=Math.max(1, Math.min(12, Math.round((r.left-r0.left-P.l)/cw)+1));
-   p.w=Math.max(1, Math.min(13-p.x, Math.round((r.width+wsgGap(root))/cw)));
-   p.y=Math.max(1, Math.round((r.top-r0.top-P.t)/WS_ROW)+1); end=Math.max(end, p.y+wsgRows(p,f));
-  } else { const w=Math.max(2, Math.min(12, wsW(p.w)||6)); p.w=w; p.x=1; p.y=null; }
+  const m=f && /^(\d+)\s*\/\s*span\s*(\d+)/.exec(f.style.gridColumn||"");
+  const x=m?+m[1]:(wsZone(p.w)[0]||1), w=m?+m[2]:(wsW(p.w)||4);
+  const c=wsgColAt(cols, x); let cs=1; while(c+cs<cols.length && starts[c+cs]<x+w-1) cs++;
+  p.c=c; p.cs=cs;
+  seen.push([p, vis?f.offsetTop:1e7+seen.length]);
  }
- // switched-off / empty panels go to the end, in their old order, if they come back
- for(const p of L.panels) if(p.y==null) p.y=end++;
- L.free=true; L.preset=null;
+ seen.sort((a,b)=>a[1]-b[1]).forEach(([p],i)=>{ p.y=i; });
+ L.cols=cols; L.free=true; L.preset=null; void root;
 }
-// lay every visible panel out: reading order (y, then x; the dragged one wins a tie), then each slides up as far as it can
-function wsgFlow(dragId){
- if(!wsgFree()) return;
- const L=wsLayout(), items=[];
+// where every visible panel goes: column by column, in order, stacked (a spanning one starts below all it covers)
+function wsgCompute(skipId){
+ const L=wsLayout(), n=L.cols.length, starts=wsgStarts(L.cols), out=[], bottom=new Array(n).fill(1);
+ const items=[];
  for(const p of L.panels){
-  const f=document.getElementById(wsFid(p.id)); if(!f) continue;
-  if(!p.on || (!ws.edit && f.classList.contains("empty"))) continue;
-  const w=Math.max(1, Math.min(12, typeof p.w==="number"?p.w:(wsW(p.w)||6))), x=Math.max(1, Math.min(13-w, p.x||1));
-  items.push({p, f, x, w, rows:wsgRows(p,f), y0:(p.y||9999)-(p.id===dragId?0.5:0)});
+  if(p.id===skipId) continue;
+  const f=document.getElementById(wsFid(p.id)); if(!f || !p.on || (!ws.edit && f.classList.contains("empty"))) continue;
+  const c=Math.max(0, Math.min(n-1, p.c|0)), cs=Math.max(1, Math.min(n-c, p.cs|0||1));
+  items.push({p, f, c, cs, rows:wsgRows(p,f), y0:p.y==null?1e6:p.y});
  }
- items.sort((a,b)=>a.y0-b.y0 || a.x-b.x);
- const placed=[];
+ items.sort((a,b)=>a.y0-b.y0 || a.c-b.c);
  for(const it of items){
-  let y=1, c;
-  while((c=placed.find(q=>q.x<it.x+it.w && it.x<q.x+q.w && q.y<y+it.rows && y<q.y+q.rows))) y=c.y+c.rows;
-  it.y=y; placed.push(it);
-  it.f.style.gridColumn=`${it.x} / span ${it.w}`; it.f.style.gridRow=`${y} / span ${it.rows}`;
-  if(it.p.id!==dragId){ it.p.y=y; it.p.x=it.x; it.p.w=it.w; }
+  let y=1; for(let k=it.c;k<it.c+it.cs;k++) y=Math.max(y, bottom[k]);
+  it.y=y; for(let k=it.c;k<it.c+it.cs;k++) bottom[k]=y+it.rows;
+  let w=0; for(let k=it.c;k<it.c+it.cs;k++) w+=L.cols[k];
+  it.x=starts[it.c]; it.w=w; out.push(it);
  }
- // the saved order follows reading order, so ◀ ▶, the phone order and named screens agree with what is on screen
- const rank=new Map(placed.map((it,i)=>[it.p.id,i]));
- L.panels.sort((a,b)=>(rank.has(a.id)?rank.get(a.id):1e6+L.panels.indexOf(a))-(rank.has(b.id)?rank.get(b.id):1e6+L.panels.indexOf(b)));
- wsgPh(dragId && placed.find(it=>it.p.id===dragId));
+ return {items:out, bottom};
+}
+function wsgFlow(dragId){
+ if(!wsgFree()) { wsgDividers(); return; }
+ const L=wsLayout(); wsgMigrate(L);
+ const {items, bottom}=wsgCompute();
+ for(const it of items){ it.f.style.gridColumn=`${it.x} / span ${it.w}`; it.f.style.gridRow=`${it.y} / span ${it.rows}`; }
+ // order follows the screen (reading order: top to bottom, left to right) so the phone, ◀ ▶ and named screens agree
+ const rank=new Map([...items].sort((a,b)=>a.y-b.y || a.c-b.c).map((it,i)=>[it.p.id,i]));
+ if(!dragId){ L.panels.sort((a,b)=>(rank.has(a.id)?rank.get(a.id):1e6+L.panels.indexOf(a))-(rank.has(b.id)?rank.get(b.id):1e6+L.panels.indexOf(b)));
+  items.forEach(it=>{ it.p.y=items.indexOf(it); }); }
+ wsgPh(dragId && items.find(it=>it.p.id===dragId));
+ wsgEmptyCols(bottom);
+ wsgDividers();
 }
 function wsgFlowSoon(){ cancelAnimationFrame(ws._gfR); ws._gfR=requestAnimationFrame(()=>wsgFlow(ws._gDrag||null)); }
-// the dashed outline where a dragged module will land
+// the dashed box where a dragged module will land
 function wsgPh(it){
  const root=document.getElementById("ws"); let ph=document.getElementById("wsgPh");
  if(!it){ if(ph) ph.remove(); return; }
  if(!ph){ ph=document.createElement("div"); ph.id="wsgPh"; ph.className="wsg-ph"; ph.setAttribute("aria-hidden","true"); root.appendChild(ph); }
  ph.style.gridColumn=`${it.x} / span ${it.w}`; ph.style.gridRow=`${it.y} / span ${it.rows}`;
 }
+// an empty column in ⚙ LAYOUT says so (and is a place to drop)
+function wsgEmptyCols(bottom){
+ const root=document.getElementById("ws"); root.querySelectorAll(".wsg-emptyc").forEach(e=>e.remove());
+ if(!ws.edit || !wsgFree()) return;
+ const L=wsLayout(), s=wsgStarts(L.cols);
+ bottom.forEach((b,c)=>{ if(b>1) return; const e=document.createElement("div"); e.className="wsg-emptyc"; e.textContent="Empty column — drag a module here";
+  e.style.gridColumn=`${s[c]} / span ${L.cols[c]}`; e.style.gridRow="1 / span 12"; root.appendChild(e); });
+}
+// ---- the lines between columns: drag to change widths ----
+function wsgDividers(){
+ const root=document.getElementById("ws"); if(!root) return;
+ const want=ws.edit && ws.mode==="desk" && ws.on;
+ root.querySelectorAll(".wsg-div").forEach(e=>{ if(!want) e.remove(); });
+ if(!want) return;
+ const cols=wsgFree()?wsLayout().cols:wsgZoneCols(), s=wsgStarts(cols), P=wsgPad(root), cw=wsgColW(root), g=wsgGap(root);
+ const have=[...root.querySelectorAll(".wsg-div")];
+ for(let i=1;i<cols.length;i++){
+  let d=have[i-1];
+  if(!d){ d=document.createElement("div"); d.className="wsg-div"; d.title="Drag to change the column widths"; d.setAttribute("role","separator");
+   d.addEventListener("pointerdown", e=>wsgDivStart(e, +d.dataset.i)); root.appendChild(d); }
+  d.dataset.i=i; d.style.left=(P.l+(s[i]-1)*cw-g/2-5)+"px";
+ }
+ have.slice(cols.length-1).forEach(e=>e.remove());
+}
+function wsgDivStart(e, i){
+ if(!ws.edit || e.button!==0) return; e.preventDefault(); e.stopPropagation();
+ wsgFreeze(); const L=wsLayout(), root=document.getElementById("ws"), el=e.currentTarget, cw=wsgColW(root), x0=e.clientX, a0=L.cols[i-1], b0=L.cols[i];
+ document.body.classList.add("wsg-busy"); el.classList.add("on");
+ try{ el.setPointerCapture(e.pointerId); }catch(_){}
+ const mv=ev=>{ const d=Math.round((ev.clientX-x0)/cw), a=Math.max(2, Math.min(a0+b0-2, a0+d)); if(a!==L.cols[i-1]){ L.cols[i-1]=a; L.cols[i]=a0+b0-a; wsgFlow(); } };
+ const up=()=>{ el.removeEventListener("pointermove", mv); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up);
+  document.body.classList.remove("wsg-busy"); el.classList.remove("on"); L.preset=null; wsSave(); wsApply(); };
+ el.addEventListener("pointermove", mv); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
+}
+// COLUMNS 2 · 3 · 4: more splits the widest column; fewer moves the last column's modules into the one before it
+function wsgSetCols(n){
+ wsgFreeze(); const L=wsLayout(); n=Math.max(2, Math.min(4, n));
+ // (the map's column keeps its width unless every other column is too narrow to split)
+ const mapC=()=>{ const m=wsFind("map"); return m&&m.on?(m.c|0):-1; };
+ while(L.cols.length<n){ let k=-1; L.cols.forEach((w,i)=>{ if(i!==mapC() && w>=4 && (k<0 || w>L.cols[k])) k=i; });
+  if(k<0) L.cols.forEach((w,i)=>{ if(w>=4 && (k<0 || w>L.cols[k])) k=i; }); if(k<0) break; const a=Math.ceil(L.cols[k]/2);
+  L.cols.splice(k, 1, a, L.cols[k]-a); for(const p of L.panels){ if(p.c>k) p.c++; else if(p.c===k && p.cs>1) p.cs++; } }
+ while(L.cols.length>n){ const last=L.cols.length-1; L.cols[last-1]+=L.cols.pop(); for(const p of L.panels){ if(p.c===last){ p.c=last-1; p.y=(p.y||0)+1000; } p.cs=Math.min(p.cs||1, L.cols.length-p.c); } }
+ L.preset=null; wsSave(); wsApply();
+}
 // the scrolling box the session view sits in (so a drag near the edge scrolls it)
 function wsgScroller(el){ for(let e=el; e && e!==document.body; e=e.parentElement){ const o=getComputedStyle(e).overflowY; if((o==="auto"||o==="scroll") && e.scrollHeight>e.clientHeight) return e; } return document.scrollingElement; }
 function wsgAutoScroll(el, cy){ const s=wsgScroller(el), r=s===document.scrollingElement?{top:0,bottom:innerHeight}:s.getBoundingClientRect();
  if(cy>r.bottom-50) s.scrollTop+=Math.min(24, cy-(r.bottom-50)); else if(cy<r.top+50) s.scrollTop-=Math.min(24, r.top+50-cy); }
 
-// ---- drag a title bar ----
+// ---- drag a title bar into a column ----
 function wsgDragStart(e, id){
  if(!ws.edit || ws.mode!=="desk" || e.button!==0) return;
  if(e.target.closest("button,a,input,select,label")) return;   // the header's own buttons keep working
  e.preventDefault();
  const f=document.getElementById(wsFid(id)), root=document.getElementById("ws"), p=wsFind(id); if(!f || !p) return;
- wsgFreeze();
+ wsgFreeze(); const L=wsLayout();
  const r=f.getBoundingClientRect(), gx=e.clientX-r.left, gy=e.clientY-r.top, h=e.currentTarget;
  let tx=0, ty=0, moved=false;
- ws._gDrag=id; f.classList.add("wsg-drag"); document.body.classList.add("wsg-busy");
  try{ h.setPointerCapture(e.pointerId); }catch(_){}
  const at=ev=>{
-  const r0=root.getBoundingClientRect(), P=wsgPad(root), cw=wsgColW(root), w=typeof p.w==="number"?p.w:6;
-  const left=ev.clientX-gx-r0.left-P.l, top=ev.clientY-gy-r0.top-P.t;
-  p.x=Math.max(1, Math.min(13-w, Math.round(left/cw)+1)); p.y=Math.max(1, Math.round(top/WS_ROW)+1);
+  const r0=root.getBoundingClientRect(), P=wsgPad(root), cw=wsgColW(root);
+  // the column under the pointer, and the place in it: before the first module whose middle is below the pointer
+  const col=wsgColAt(L.cols, Math.floor((ev.clientX-r0.left-P.l)/cw)+1);
+  const row=(ev.clientY-r0.top-P.t)/WS_ROW+1;
+  const others=wsgCompute(id).items.filter(it=>it.c<=col && col<it.c+it.cs).sort((a,b)=>a.y-b.y);
+  const before=others.find(it=>it.y+it.rows/2>row);
+  p.c=col; p.cs=Math.min(p.cs||1, L.cols.length-col);
+  p.y=before?before.p.y-0.5:(others.length?others[others.length-1].p.y+0.5:-0.5);
   wsgFlow(id);
-  // the module follows the pointer; its grid slot (under the outline) is where it lands
   const s=f.getBoundingClientRect(); tx=ev.clientX-gx-(s.left-tx); ty=ev.clientY-gy-(s.top-ty);
   f.style.transform=`translate(${tx}px,${ty}px)`;
  };
- const mv=ev=>{ if(!moved && Math.hypot(ev.clientX-e.clientX, ev.clientY-e.clientY)<4) return; moved=true; wsgAutoScroll(root, ev.clientY); at(ev); };
+ const mv=ev=>{ if(!moved){ if(Math.hypot(ev.clientX-e.clientX, ev.clientY-e.clientY)<4) return; moved=true; ws._gDrag=id; f.classList.add("wsg-drag"); document.body.classList.add("wsg-busy"); }
+  wsgAutoScroll(root, ev.clientY); at(ev); };
  const up=()=>{
   h.removeEventListener("pointermove", mv); h.removeEventListener("pointerup", up); h.removeEventListener("pointercancel", up);
   ws._gDrag=null; f.classList.remove("wsg-drag"); document.body.classList.remove("wsg-busy"); f.style.transform="";
-  wsgPh(null); wsgFlow(); wsSave(); wsApply();
+  wsgPh(null); if(moved){ L.preset=null; wsgFlow(); wsSave(); wsApply(); }
  };
  h.addEventListener("pointermove", mv); h.addEventListener("pointerup", up); h.addEventListener("pointercancel", up);
 }
-// ---- resize from the right edge ("r"), the bottom edge ("b") or the corner ("rb") ----
+// ---- resize: the right edge spans more / fewer columns ("r"), the bottom edge sets the height ("b"), the corner both ----
 function wsgResizeStart(e, id, how){
  if(!ws.edit || ws.mode!=="desk" || e.button!==0) return;
  e.preventDefault(); e.stopPropagation();
  const f=document.getElementById(wsFid(id)), root=document.getElementById("ws"), p=wsFind(id), el=e.currentTarget; if(!f || !p) return;
- wsgFreeze();
- const r=f.getBoundingClientRect(), x0=e.clientX, y0=e.clientY, cw=wsgColW(root), g=wsgGap(root), minH=id==="map"?240:120;
+ wsgFreeze(); const L=wsLayout();
+ const r=f.getBoundingClientRect(), y0=e.clientY, minH=id==="map"?240:120;
  f.classList.add("wsg-rz"); document.body.classList.add("wsg-busy");
  try{ el.setPointerCapture(e.pointerId); }catch(_){}
  const mv=ev=>{
-  if(how.includes("r")) p.w=Math.max(2, Math.min(13-(p.x||1), Math.round((r.width+g+ev.clientX-x0)/cw)));
+  if(how.includes("r")){ const r0=root.getBoundingClientRect(), P=wsgPad(root), cw=wsgColW(root), x=Math.round((ev.clientX-r0.left-P.l)/cw)+1, s=wsgStarts(L.cols);
+   let cs=1; while(p.c+cs<L.cols.length && x>s[p.c+cs]+L.cols[p.c+cs]/2) cs++; p.cs=cs; }
   if(how.includes("b")){ p.h=Math.max(minH, Math.round(r.height+ev.clientY-y0)); f.classList.remove("ws-auto"); f._span=0; wsgAutoScroll(root, ev.clientY); }
   wsgFlow();
  };
  const up=()=>{ el.removeEventListener("pointermove", mv); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up);
-  f.classList.remove("wsg-rz"); document.body.classList.remove("wsg-busy"); wsLayout().preset=null; wsSave(); wsApply(); };
+  f.classList.remove("wsg-rz"); document.body.classList.remove("wsg-busy"); L.preset=null; wsSave(); wsApply(); };
  el.addEventListener("pointermove", mv); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
 }
 // FIT: back to the module's own content height
 function wsgFit(id){ const p=wsFind(id); if(!p) return; p.h="auto"; wsLayout().preset=null; wsSave(); wsApply(); }
-// ◀ ▶ on a free layout: swap places with the module before / after it in reading order
+// ◀ ▶: into the column to the left / right
 function wsgSwap(id, dir){
- const L=wsLayout(), vis=L.panels.filter(p=>p.on), i=vis.findIndex(p=>p.id===id), j=i+dir; if(i<0 || j<0 || j>=vis.length) return;
- const a=vis[i], b=vis[j];
- [a.x,b.x]=[b.x,a.x]; [a.y,b.y]=[b.y,a.y];
- a.x=Math.min(a.x, 13-a.w); b.x=Math.min(b.x, 13-b.w);
+ wsgFreeze(); const L=wsLayout(), p=wsFind(id); if(!p) return;
+ const c=Math.max(0, Math.min(L.cols.length-1, (p.c|0)+dir)); if(c===p.c) return;
+ // (at the bottom of it: dropping in on top would push the map down off the screen)
+ const last=L.panels.filter(q=>q.on && q.c===c && q!==p).reduce((m,q)=>Math.max(m, q.y==null?0:q.y), 0);
+ p.c=c; p.cs=Math.min(p.cs||1, L.cols.length-c); p.y=last+0.5;
  L.preset=null; wsgFlow(); wsSave(); wsApply();
 }
-// − / + on a free layout: one column narrower / wider (wider runs left when it hits the edge)
+// − / +: span one column fewer / more
 function wsgWidth(id, d){
- const p=wsFind(id); if(!p) return; wsgFreeze();
- p.w=Math.max(2, Math.min(12, (typeof p.w==="number"?p.w:6)+d)); if((p.x||1)+p.w>13) p.x=13-p.w;
- wsLayout().preset=null; wsSave(); wsApply();
+ wsgFreeze(); const L=wsLayout(), p=wsFind(id); if(!p) return;
+ p.cs=Math.max(1, Math.min(L.cols.length-(p.c|0), (p.cs||1)+d));
+ L.preset=null; wsSave(); wsApply();
 }
+
+// ================= MORE LIVE DATA (86): the readout shows any channel at the cursor =================
+// Josh (2026-12-01): "I should also have MORE live data, as much data is available to us when this thing is playing."
+// The readout (time, speed, delta, state, lat / long / comb g, lap) gets a third row of values at the cursor, like the
+// configurable data fields of RaceChrono / AiM: by default every one of heading, altitude, climb, yaw rate, corner
+// radius, grip used, power, GPS accuracy and satellites that this session recorded, and ANY channel of the registry (50-channels:
+// recorded, derived, car / OBD, math channels) can be added from the readout's ⋯ (+ ADD A VALUE). Each value is a tile
+// like the others, so it can also be ticked off in the ⋯ parts list. Saved in settings.modCfg.readout.extra.
+const WSL_DEF=["alt","hdg","vspd","yaw","radius","grip","pwr","acc","sats"];
+let _wslCache={pts:null, v:{}};
+function wslList(){ const c=wsmCfg("readout"); return Array.isArray(c.extra)?c.extra:WSL_DEF; }
+function wslVals(id){
+ if(_wslCache.pts!==sdPts) _wslCache={pts:sdPts, v:{}};
+ if(!(id in _wslCache.v)){ let v=null; try{ v=wsSampleSession(id); }catch(_){} _wslCache.v[id]=v&&v.length?v:null; }
+ return _wslCache.v[id];
+}
+function wslHas(v){ if(!v) return false; for(let i=0;i<v.length;i+=Math.max(1, v.length>>6)) if(v[i]!=null && isFinite(v[i])) return true; return false; }
+function wslRow(i){
+ const ids=wslList(), shown=[];
+ for(const id of ids){
+  const ch=typeof chGet==="function"&&chGet(id); if(!ch) continue;
+  const v=wslVals(id);
+  // a channel this session didn't record stays out of the readout (the ⋯ lists it as "not recorded in this session")
+  if(!wslHas(v)) continue;
+  const x=v&&v[i]!=null&&isFinite(v[i])?v[i]:null;
+  shown.push(`<div class="card sd-xv" data-ch="${esc(id)}"><div class="l">${esc(ch.shortName||ch.name)}</div><div class="v">${x==null?"–":chFmt(ch, x, true)}</div></div>`);
+ }
+ return shown.length?`<div class="sd-row sd-xrow">${shown.join("")}</div>`:"";
+}
+{ const _hd=sdHudDraw;
+ sdHudDraw=function(){ const r=_hd.apply(this, arguments);
+  try{ const h=document.getElementById("sdHud"); if(h && sdPts){ const t=sdCursorT!=null?sdCursorT:sdPts[0].t, i=sdIdxAt(sdPts, t);
+   const l2=h.querySelector(".sd-line2"), row=wslRow(i); if(row){ if(l2) l2.insertAdjacentHTML("beforebegin", row); else h.insertAdjacentHTML("beforeend", row); }
+   if(typeof wspApply==="function") wspApply("readout"); } }catch(e){ console.warn("readout values", e); }
+  return r; };
+}
+// ---- the readout's ⋯: which values, in what order, + any channel ----
+function wslSet(list){ wsmCfg("readout").extra=list; saveSettings(); sdHudDraw(); if(typeof wsSchedule==="function") wsSchedule(); wsmSheet("readout"); }
+function wslAdd(){
+ if(typeof chOpenPicker!=="function") return;
+ chOpenPicker({title:"Add a value to the readout", onPick:id=>{ if(!id) return; const L=wslList().slice(); if(!L.includes(id)) L.push(id); wslSet(L); }});
+}
+function wslDel(id){ wslSet(wslList().filter(x=>x!==id)); }
+function wslUp(id){ const L=wslList().slice(), i=L.indexOf(id); if(i>0){ [L[i-1],L[i]]=[L[i],L[i-1]]; wslSet(L); } }
+function wslReset(){ delete wsmCfg("readout").extra; saveSettings(); sdHudDraw(); wsmSheet("readout"); }
+function wslHtml(){
+ const L=wslList(), custom=Array.isArray(wsmCfg("readout").extra);
+ const rows=L.map(id=>{ const ch=typeof chGet==="function"&&chGet(id), has=wslHas(wslVals(id));
+  return `<div class="wsc-row wsl-row"><span class="wsc-n">${esc(ch?(ch.name||ch.shortName):id)}${has?"":` <small class="muted">· not recorded in this session</small>`}</span>
+   <button class="minib" aria-label="move up" title="Move up" onclick="wslUp('${esc(id)}')">▲</button><button class="minib" aria-label="remove" title="Remove" onclick="wslDel('${esc(id)}')">✕</button></div>`; }).join("");
+ return `<div class="sd-l2">More values at the cursor</div>${rows||'<div class="muted wsc-note">None — add any channel.</div>'}
+  <div class="ws-pre"><button class="minib" onclick="wslAdd()">+ ADD A VALUE</button>${custom?'<button class="minib" onclick="wslReset()">DEFAULTS</button>':""}</div>
+  <div class="muted wsc-note">Any recorded, worked-out, car (OBD) or math channel. ${custom?"":"By default: every one of altitude, heading, climb, yaw rate, corner radius, grip used, power, GPS accuracy and satellites this session has."}</div>`;
+}
+WS_MOD.readout={t:"Readout at the cursor", html:wslHtml};
 
 // MODULE PARTS (Josh 2026-12-01: "modular means I'm able to pick exactly what's being shown").
 // Every module's ⋯ lists each piece it shows — tiles, table columns, lines, charts, buttons, notes — with a
@@ -35792,6 +35972,154 @@ function mfDeclutter(){
  const _ma=mfApply; mfApply=function(){ wire(); const r=_ma.apply(this, arguments); try{ mfDeclutter(); }catch(_){} return r; };
 })();
 
+// ================= MORE, SPLIT UP (87): every analysis card is its own module =================
+// Josh (2026-12-02), on the desktop "More" panel (sector analysis, coach, leaderboard, acceleration, G-G stacked in one
+// narrow box, half of it "0 laps · best --", "not reached", "no entries"): "This is all bad ui". So:
+//  - Sector analysis, Coach, Acceleration, G-G diagram and Venue leaderboard are modules of their own (library, ⋯ parts,
+//    their own place in the columns); "More" keeps what's left: export / share / video / delete and the full-rate fetch.
+//  - a module with nothing to show for THIS session shrinks to one quiet line (its name, why, SHOW) instead of a box
+//    of empty states; SHOW opens it anyway. Nothing is removed: every card is still there, one tap away.
+//  - saved layouts: each new module takes More's place (column, on / off), and a section ticked off in More's ⋯ stays off.
+const WSX_NEW=["sectors","coach","accel","gg","board"];
+Object.assign(WS_BUILTIN, {
+ sectors:{t:"Sector analysis", sel:["#anaSecCard"], quiet:true},
+ coach:  {t:"Coach", sel:["#anaCoachCard"], quiet:true},
+ accel:  {t:"Acceleration", sel:["#anaAccelCard"], quiet:true},
+ gg:     {t:"G-G diagram", sel:["#anaGGCard"], quiet:true},
+ board:  {t:"Venue leaderboard", sel:["#lbCard"], quiet:true},
+});
+WS_BUILTIN.more.t="Export, share and tools";
+// (More's library entry moves to the end, after the modules split out of it)
+{ const m=WS_BUILTIN.more; delete WS_BUILTIN.more; WS_BUILTIN.more=m; }
+WS_AUTO.push(...WSX_NEW);
+// the old "Sections" of More's ⋯ (by their fold title) → the module that holds that card now
+const WSX_SEC={"sec:Sector analysis":"sectors","sec:Coach":"coach","sec:Acceleration (best in this run)":"accel","sec:Acceleration":"accel",
+ "sec:G-G diagram (laps only)":"gg","sec:G-G diagram":"gg"};
+// presets: the split-out modules sit where More was (More itself stays last); the leaderboard stays opt-in (off)
+{
+ const ins=(list, ids, mk)=>{ const i=list.findIndex(x=>(Array.isArray(x)?x[0]:x)==="more"); const add=ids.filter(id=>!list.some(x=>(Array.isArray(x)?x[0]:x)===id)).map(mk);
+  if(i<0) list.push(...add); else list.splice(i, 0, ...add); };
+ const order={map:["sectors","coach","accel","gg"], drive:["accel","gg","coach","sectors"], perf:["accel","gg","coach","sectors"],
+  data:["gg","sectors","coach","accel"], video:["coach","sectors","accel","gg"], coach:["coach","sectors","gg","accel"]};
+ for(const [k,P] of Object.entries(WS_PRESETS)){ const ids=order[k]||WSX_NEW.slice(0,4);
+  const numeric=P.desk.some(r=>typeof r[1]==="number");
+  ins(P.desk, ids, id=>numeric?[id, 4, 300]:[id, "side", "auto"]);
+  ins(P.phone, ids, id=>id);
+  // More (now export / share / tools) sits in the info column like the rest — full width it waited below every
+  // column and left a hole under the map's column
+  const m=P.desk.find(r=>r[0]==="more"); if(m && m[1]==="more") m[1]="side"; }
+}
+// a layout saved before the split: put each new module where More is
+function wsxMigrate(L){
+ if(!L || L.mx===1 || !Array.isArray(L.panels)) return L;
+ const more=L.panels.find(p=>p.id==="more"); const off=(wsmCfg("more").off)||[];
+ const fresh=L.preset && WS_PRESETS[L.preset] && !L.free ? wsPresetLayout(L.preset, ws.mode) : null;
+ let at=more?L.panels.indexOf(more):L.panels.length, k=0;
+ for(const id of WSX_NEW){
+  // (wsLayout has already added it switched off, at the end, like any new built-in: take it out and place it properly)
+  let p=L.panels.find(x=>x.id===id);
+  if(p) L.panels.splice(L.panels.indexOf(p), 1);
+  const f=fresh&&fresh.panels.find(x=>x.id===id);
+  p=f?Object.assign({}, f):{id, on:false, w:more?more.w:6, h:"auto"};
+  if(more && !fresh){ p.on=!!more.on; if(more.c!=null){ p.c=more.c; p.cs=more.cs; p.y=(more.y||0)-0.5+k*0.01; } }
+  if(id==="board") p.on=!!(settings.lbInSession && (!more || more.on));
+  if(Object.entries(WSX_SEC).some(([sk,m])=>m===id && off.includes(sk))) p.on=false;
+  at=more?L.panels.indexOf(more):L.panels.length;
+  L.panels.splice(at, 0, p); k++;
+ }
+ L.mx=1;
+ return L;
+}
+{ const _wl=wsLayout; wsLayout=function(){ const L=_wl.apply(this, arguments); if(L && L.mx!==1){ wsxMigrate(L); try{ wsSave(); }catch(_){} } return L; }; }
+{ const _pl=wsPresetLayout; wsPresetLayout=function(){ const L=_pl.apply(this, arguments); L.mx=1; return L; }; }
+
+// ---- each module's ⋯: the pieces it shows ----
+Object.assign(WSP, {
+ sectors:[["intro","Explanation","#anasec > .muted"],["add","ADD SPLITS BETWEEN CORNERS","#anasec > .b"],{g:"col", t:"Sector table columns", cols:"#anasec table"}],
+ coach:[["pb","Venue PB line","#anacoach > div:not(.muted):first-child"],{g:"row", t:"Lines", each:"#coachMore > div"}],
+ accel:[{g:"row", t:"Speed brackets", each:"#anaaccel .h3-acc-row", lab:".h3-acc-b"}],
+ gg:[["cv","Diagram","#anagg"],["note","Explanation","#anaGGCard .muted"]],
+ board:[["body","The board","#lbBody"],["btns","REFRESH · SUBMIT MY BEST · HIDE","#lbCard .segrow"]],
+ more:[["hires","FETCH FULL-RATE TELEMETRY","#anaHiRes"],["sess","Laps · best line","#anaSessCard"],{g:"btn", t:"Buttons", each:"#svActions > button"},
+  {g:"sec", t:"Sections", each:"#anaout > details", lab:"summary"}],
+});
+
+// ---- the quiet line: what each module says when it has nothing for this session ----
+function wsxLaps(){ try{ return wsLapsAll().length; }catch(_){ return 0; } }
+function wsxDrive(){ try{ const s=db.sessions.find(x=>x.id===anaSessionId); return !!(s && typeof isDriveSession==="function" && isDriveSession(s)); }catch(_){ return false; } }
+function wsxAnaOff(){ const ao=document.getElementById("anaout"); return !ao || ao.style.display==="none"; }
+const WSX_QUIET={
+ sectors(){
+  const sec=document.getElementById("anasec"); if(sec && sec.querySelector("table")) return null;
+  if(!wsxLaps()) return {msg:wsxDrive()?"Needs laps — a free drive has none.":"Needs timed laps — none in this session."};
+  return {msg:"No splits on this course yet.", act:["ADD SPLITS BETWEEN CORNERS", "splitsFromCorners(anaSessionId)"]};
+ },
+ coach(){
+  const c=document.getElementById("anacoach"), t=c?(c.innerText||"").trim():"";
+  if(wsxAnaOff() || !t || /^Not enough data/i.test(t)) return {msg:"Not enough data in this session to coach."};
+  return null;
+ },
+ accel(){
+  const a=document.getElementById("anaaccel"); if(!a) return null;
+  if(a.querySelector(".h3-acc-t")) return null;
+  if(/No brackets/i.test(a.innerText||"")) return {msg:"No speed brackets set — Settings → Advanced → Acceleration."};
+  const b=[...a.querySelectorAll(".h3-acc-b")].map(e=>e.textContent.trim()).filter(Boolean);
+  return {msg:b.length?`No ${b.join(" or ")} in this session.`:"Worked out from laps — none found in this session."};
+ },
+ gg(){
+  const c=document.getElementById("anaGGCard");
+  if(wsxAnaOff() || !c || c.style.display==="none") return {msg:"No g-sensor data in this session."};
+  return null;
+ },
+ board(){
+  if(wsxDrive()) return {msg:"A free drive has no venue board."};
+  const b=document.getElementById("lbBody"), t=b?(b.innerText||"").trim():"";
+  if(/No entries yet/i.test(t)) return {msg:"No times on this venue's board yet.", act:["SUBMIT MY BEST", "lbSubmit()"]};
+  return null;
+ },
+};
+const wsxOpen=new Set();   // modules opened with SHOW (this session view only)
+function wsxShow(id){ wsxOpen.add(id); wsxQuiet(); }
+function wsxQuiet(){
+ if(typeof ws==="undefined" || !ws.on) return;
+ for(const id of Object.keys(WSX_QUIET)){
+  const f=document.getElementById(wsFid(id)); if(!f) continue;
+  let q=null; try{ q=wsxOpen.has(id)?null:WSX_QUIET[id](); }catch(_){}
+  f.classList.toggle("ws-quiet", !!q);
+  let el=f.querySelector(":scope > .wsq");
+  if(!q){ if(el) el.remove(); continue; }
+  const key=q.msg+"|"+(q.act||[]).join("|");
+  if(el && el.dataset.k===key) continue;
+  if(!el){ el=document.createElement("div"); el.className="wsq"; const h=f.querySelector(":scope > .wsp-h"); f.insertBefore(el, h?h.nextSibling:f.firstChild); }
+  el.dataset.k=key;
+  el.innerHTML=`<span class="wsq-t">${esc(WS_BUILTIN[id].t)}</span><span class="wsq-m">${esc(q.msg)}</span>`
+   +(q.act?`<button class="minib wsq-act" onclick="${q.act[1]}">${esc(q.act[0])}</button>`:"")
+   +`<button class="minib wsq-show" title="Show it anyway" onclick="wsxShow('${id}')">SHOW</button>`;
+ }
+ // the coach's lines are the module: open (its own title bar is the heading)
+ const cm=document.getElementById("coachMore"); if(cm && cm.closest("#ws") && !cm.open) cm.open=true;
+ // "0 laps · best --" says nothing: the line shows once there are laps
+ // and while the session stats module is on, its headline IS this line — the copy here only shows without it
+ const sc=document.getElementById("anaSessCard"); if(sc){ const t=(document.getElementById("anasum")||{}).textContent||"", st=wsFind("summary");
+  sc.classList.toggle("wsx-none", !!sc.closest("#ws") && (/^0 /.test(t.trim()) || !!(st && st.on))); }
+}
+// SHOW is per session view: a new session starts quiet again
+{ const _o=openSessionView; openSessionView=function(){ wsxOpen.clear(); return _o.apply(this, arguments); }; }
+{ const _pl=wsPlace; wsPlace=function(){ const r=_pl.apply(this, arguments); try{ wsxQuiet(); }catch(e){ console.warn("quiet modules", e); } return r; }; }
+
+// ---- the leaderboard: VENUE LEADERBOARD / HIDE switch its module on and off ----
+function wsxBoard(on){
+ if(typeof ws==="undefined" || !ws.on) return false;
+ const p=wsFind("board"); if(!p) return false;
+ if(p.on!==on){ p.on=on; wsSave(); wsApply(); }
+ if(on){ const f=document.getElementById(wsFid("board")); if(f) setTimeout(()=>f.scrollIntoView({behavior:"smooth", block:"center"}), 60); }
+ return true;
+}
+{ const _s=lbShowInSession; lbShowInSession=function(){ const r=_s.apply(this, arguments); wsxBoard(true); return r; };
+  const _h=lbHideInSession; lbHideInSession=function(){ const r=_h.apply(this, arguments); wsxBoard(false); return r; }; }
+// the board loads after the module is laid out: once it lands, check again whether it has anything to show
+{ const _r=lbRefresh; lbRefresh=async function(){ try{ return await _r.apply(this, arguments); } finally { try{ wsxQuiet(); }catch(_){} } }; }
+
 // ================= quality of life, round 2 (88) =================
 //  1. Inline rename: tap a session's title (session view) or a layout's name (MAP drawer card) and type in place;
 //     Enter or leaving the box saves, Escape cancels. A session's own name shows on its Sessions card and in its
@@ -35821,12 +36149,15 @@ function qeInline(el, value, save, o){
 // a session's own name: shown in place of the venue (the layout follows it)
 function qeSessTitle(s){
  const tl=document.getElementById("anaTitle"); if(!tl || !s) return;
- const t1=tl.querySelector(".r4-t1"); if(t1 && s.title) t1.textContent=s.title;
+ const t1=tl.querySelector(".r4-t1"); if(!t1) return;
+ t1.dataset.def=t1.textContent;   // the name the app gave it (a shared session: whose it is), for "reset to default"
+ if(s.title) t1.textContent=s.title;
 }
 function qeRenameSession(){
- const s=anaSessionId&&db.sessions.find(x=>x.id===anaSessionId); if(!s || s.imported) return;
+ // (a session shared with you is your copy: it can be renamed too — the ✎ shows on it, so it must work)
+ const s=anaSessionId&&db.sessions.find(x=>x.id===anaSessionId); if(!s) return;
  const t1=document.querySelector("#anaTitle .r4-t1"); if(!t1) return;
- const base=(()=>{ const k=s.title; delete s.title; const n=sessionLayoutName(s); if(k) s.title=k; return n; })();
+ const base=s.imported?(t1.dataset.def||t1.textContent):(()=>{ const k=s.title; delete s.title; const n=sessionLayoutName(s); if(k) s.title=k; return n; })();
  qeInline(t1, s.title||base, v=>{
   if(!v || v===base) delete s.title; else s.title=v.slice(0,40);
   saveDb(); t1.textContent=s.title||(document.querySelector("#anaTitle")&&base);
