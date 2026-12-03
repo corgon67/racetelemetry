@@ -2373,6 +2373,132 @@ body:not(.ws-desk) .sd-hud .sd-row > .card > .l:first-child{text-overflow:ellips
 .hs-fav.on{color:#e8b400;border-color:#e8b400}
 .bestcol .hs-fav{display:block;margin:0 0 4px auto}
 
+/* ================= TRACK PAGE (93-trackpage.js): the MAP tab's panel, dense, timing-screen style ================= */
+/* Josh 2026-12-03: "creeping back to that old chunky, uninformative look" — numbers first, slim controls, one heading
+   style, squarer 4 px corners, an empty section is one quiet line.
+   Sizes: a phone keeps the app's touch floor (48 px targets, 14 px text; 12 px field labels .lab); a computer (landscape,
+   1100 px+, a mouse) gets the dense sizes at the bottom of this file. */
+#tpPage[hidden]{display:none}
+#tpPage{font-family:var(--t-f-ui, inherit);color:var(--t-ink1, var(--fg))}
+/* one button style for the page: square-ish, one row */
+.tp-btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 12px;margin:0;font:inherit;font-size:14px;
+ font-weight:700;letter-spacing:.03em;white-space:nowrap;cursor:pointer;border-radius:4px;border:1px solid var(--t-line, #3a3f47);
+ background:var(--t-surface2, #1c1f24);color:var(--t-ink1, #eee)}
+.tp-btn:hover{border-color:var(--t-ink3, #888)}
+.tp-btn:disabled{opacity:.4;cursor:default}
+.tp-btn.tp-pri{background:var(--t-ink1, #eee);color:var(--t-bg, #111);border-color:var(--t-ink1, #eee)}
+.tp-btn.tp-del{color:var(--t-brake, #e5484d);background:var(--t-brake-tint, transparent);border-color:transparent;margin-left:auto}
+.tp-link{background:none;border:0;padding:0 4px;min-height:48px;font:inherit;font-size:14px;font-weight:700;letter-spacing:.05em;
+ color:var(--t-info, #5aa9e6);cursor:pointer;white-space:nowrap}
+.tp-chip{display:inline-flex;align-items:center;min-height:48px;padding:0 10px;font-size:14px;font-weight:700;border-radius:4px;
+ border:1px solid var(--t-faster, #2b9348);color:var(--t-faster, #2b9348)}
+.tp-tools{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+
+/* one heading style: small caps label, count, actions, ⋯ */
+.tp-sec{border-top:1px solid var(--t-line, #333);padding:6px 0 10px}
+.tp-h{display:flex;align-items:center;gap:8px;min-height:48px}
+.tp-ht{font-size:14px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--t-ink2, #bbb);white-space:nowrap}
+.tp-n{font-size:14px;color:var(--t-ink3, #888);font-variant-numeric:tabular-nums;white-space:nowrap}
+.tp-q{flex:1;min-width:0;font-size:14px;color:var(--t-ink3, #888);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tp-more{margin-left:auto;flex:none;width:48px;min-height:48px;padding:0;border:0;border-radius:4px;background:none;cursor:pointer;
+ color:var(--t-ink2, #bbb);font-size:22px;line-height:1;font-weight:400;letter-spacing:0}
+.tp-more:hover{background:var(--t-surface2, #1c1f24)}
+.tp-quiet{padding:0}
+
+/* facts / times: number tiles (labels are the design's 12 px field labels, .lab) */
+.tp-tiles{display:grid;grid-template-columns:repeat(auto-fill, minmax(104px, 1fr));gap:4px;margin-top:2px}
+.tp-tile{background:var(--t-surface1, #15181c);border-radius:4px;padding:5px 8px 6px;min-width:0}
+.tp-k{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tp-v{font-family:var(--t-f-num, inherit);font-size:20px;font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tp-s{font-size:14px;color:var(--t-ink3, #888);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tp-tile.tp-pb .tp-v{color:var(--t-faster, #2b9348)}
+.tp-secs{display:flex;gap:4px;margin-top:4px}
+.tp-sc{flex:1 1 0;min-width:0;background:var(--t-surface1, #15181c);border-radius:4px;padding:4px 8px;display:flex;align-items:baseline;justify-content:space-between;gap:6px}
+.tp-sv{font-family:var(--t-f-num, inherit);font-size:16px;font-weight:700;font-variant-numeric:tabular-nums}
+.tp-trend{display:block;width:100%;height:64px;margin-top:6px;background:var(--t-surface1, #15181c);border-radius:4px}
+.tp-tline{stroke:var(--t-ink3, #888);stroke-width:1.6;vector-effect:non-scaling-stroke}
+.tp-tdot{fill:var(--t-ink2, #bbb)}
+.tp-tpb{fill:var(--t-faster, #2b9348)}
+.tp-trax{display:flex;justify-content:space-between;font-size:14px;color:var(--t-ink3, #888);font-variant-numeric:tabular-nums;margin-top:2px}
+.tp-focus{margin-top:6px;font-size:14px;color:var(--t-ink2, #bbb)}
+
+/* rows: sessions, board, layouts */
+.tp-rows{display:flex;flex-direction:column;gap:2px;margin-top:2px}
+.tp-row{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:3px 8px;text-align:left;font:inherit;font-size:15px;
+ background:var(--t-surface1, #15181c);color:var(--t-ink1, #eee);border:0;border-radius:4px;cursor:pointer}
+.tp-row:hover{background:var(--t-surface2, #1c1f24)}
+.tp-lrow{cursor:default}
+.tp-row .ws-thumb.tp-th{flex:none;width:44px;height:33px;color:var(--t-ink2, #bbb)}
+.tp-rw{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tp-dim{color:var(--t-ink3, #888);font-weight:400}
+.tp-rn{flex:none;color:var(--t-ink3, #888);font-variant-numeric:tabular-nums;white-space:nowrap}
+.tp-rt{flex:none;min-width:64px;text-align:right;font-family:var(--t-f-num, inherit);font-weight:700;font-variant-numeric:tabular-nums}
+.tp-gap{flex:none;min-width:52px;text-align:right;font-size:14px;font-variant-numeric:tabular-nums;color:var(--t-ink3, #888)}
+.tp-gap.slower{color:var(--t-slower, #e5484d)}
+.tp-gap.pb{color:var(--t-faster, #2b9348);font-weight:800}
+.tp-go{flex:none;color:var(--t-ink3, #888);font-size:18px}
+.tp-brow{display:flex;align-items:center;gap:10px;min-height:48px;padding:2px 8px;font-size:15px;background:var(--t-surface1, #15181c);border-radius:4px}
+.tp-brow.me{box-shadow:inset 3px 0 0 var(--t-faster, #2b9348);font-weight:700}
+.tp-bp{flex:none;width:1.6em;font-weight:800;color:var(--t-ink2, #bbb);font-variant-numeric:tabular-nums}
+.tp-bn{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tp-rank{font-size:15px;font-weight:700;margin:2px 0 4px}
+.tp-hidden{border-top:1px solid var(--t-line, #333);padding:2px 0;font-size:14px;color:var(--t-ink3, #888)}
+.tp-allh{border-top:1px solid var(--t-line, #333);padding:12px 0 6px;font-size:14px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--t-ink2, #bbb)}
+
+/* a section's ⋯ menu: anchored under its button */
+.tp-menu{position:fixed;z-index:3000;min-width:220px;max-width:300px;padding:6px 0;background:var(--t-surface2, #1c1f24);color:var(--t-ink1, #eee);
+ border:1px solid var(--t-line, #3a3f47);border-radius:4px;box-shadow:0 8px 24px rgba(0,0,0,.35);font-size:15px}
+.tp-mh{padding:4px 12px 6px;font-size:14px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--t-ink2, #bbb)}
+.tp-mi{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;cursor:pointer}
+.tp-mi input{width:18px;height:18px;margin:0}
+.tp-mrow{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px 4px;border-top:1px solid var(--t-line, #3a3f47);margin-top:4px}
+
+/* the list of every track: the name once when the venue and its only layout share it */
+#tracksHome .venuegrp>.l.tp-vsame>span{visibility:hidden}
+/* boards sheet: car and period filters side by side wherever there's room */
+.bd-wrap .bd-filters{flex-direction:row;flex-wrap:wrap;gap:6px}
+.bd-wrap .bd-filters .bd-seg{flex:1 1 260px}
+.bd-wrap .bd-seg{border-radius:4px;overflow:hidden}
+
+/* ================= a computer: dense ================= */
+@media (orientation: landscape) and (min-width: 1100px){
+ #mtDrawer{width:min(520px, 36vw)}
+ body.mt-editing .sheet{width:min(520px, 36vw)}
+ .tp-btn{min-height:32px;padding:0 10px}
+ .tp-link{min-height:32px;font-size:13px}
+ .tp-chip{min-height:32px;font-size:13px}
+ .tp-h{min-height:32px}
+ .tp-ht,.tp-n,.tp-q{font-size:13px}
+ .tp-more{width:36px;min-height:32px}
+ .tp-s,.tp-trax,.tp-gap,.tp-hidden,.tp-allh{font-size:13px}
+ .tp-tiles{grid-template-columns:repeat(auto-fill, minmax(96px, 1fr))}
+ .tp-row,.tp-brow{min-height:36px;font-size:14px}
+ .tp-rank{font-size:14px}
+ .tp-mi{min-height:34px}
+ .tp-menu{font-size:14px}
+ /* every track's card: the same buttons, slimmer */
+ #tracksHome .card{padding:8px 10px;margin-bottom:6px!important;border-radius:4px}
+ #tracksHome .g3-laytitle{font-size:15px;font-weight:800}
+ #tracksHome .card > div[style*="font-size:1.05em"]{font-size:14px!important;margin-top:2px!important;font-variant-numeric:tabular-nums}
+ #tracksHome .segrow{gap:4px;margin-top:6px!important;flex-wrap:wrap}
+ #tracksHome .segrow .minib,#tracksBody .segrow .minib{flex:0 0 auto;min-height:30px;padding:0 9px;font-size:13px;border-radius:4px}
+ #tracksHome .segrow .mt-gc{min-height:30px}
+ #tracksHome .venuegrp>.l{font-size:13px;letter-spacing:.06em}
+ #tracksHome .venuegrp>.l .minib{min-height:30px;font-size:13px;padding:0 9px;border-radius:4px}
+ #tracksHome .g3-newlayout{min-height:36px;font-size:14px}
+ /* boards sheet: slim filters, the empty and car lines quiet */
+ .bd-wrap .bd-seg button{min-height:34px;font-size:13px;padding:0 8px}
+ .bd-wrap > button.b[onclick^="bdShowMine"]{width:auto;min-height:34px;margin-left:auto;display:block;padding:0 12px;font-size:14px}
+ .bd-wrap .bd-empty{padding:6px 2px;font-size:14px;color:var(--t-ink3, #888);background:none;border:0}
+ .bd-wrap .bd-car{padding:4px 2px;background:none;border:0;font-size:14px;color:var(--t-ink2, #bbb)}
+ .bd-wrap .bd-car .minib{min-height:30px;font-size:13px}
+}
+@media (orientation: landscape) and (min-width: 1900px){
+ #mtDrawer{width:600px}
+ body.mt-editing .sheet{width:600px}
+ .tp-tiles{grid-template-columns:repeat(5, 1fr)}
+}
+
 </style></head><body>
 <!-- STATUS STRIP: link state (word + dot) · venue/layout chip · data indicator · settings.
      Always visible. Tap the link part = Connection centre. -->
@@ -5766,7 +5892,7 @@ function renderTracksView(){
    ${chips?`<div style="margin-top:6px">${chips}</div>`:""}
    ${typeof tdbCardNote==="function"?tdbCardNote(t):""}
    <div style="margin-top:6px;font-size:1.05em">
-    ${v.pb?`PB <b>${fmt(v.pb.time)}</b>`:'<span class="muted">no PB yet</span>'}
+    ${(()=>{ const pb=v.pb?v.pb.time:(typeof tpTimes==="function"?tpTimes(t, tpSessions(t)).pb:null); return pb!=null?`PB <b>${fmt(pb)}</b>`:'<span class="muted">no PB yet</span>'; })()}
     · ${nSess} session${nSess===1?"":"s"}${lenTx?` · <span class="mt-len">${lenTx}</span>`:""}
    </div>
    ${(typeof layoutLastUsed==="function"&&layoutLastUsed(t))?`<div class="muted" style="font-size:.85em">last used ${fmtDay(layoutLastUsed(t))}</div>`:""}
@@ -5787,8 +5913,10 @@ function renderTracksView(){
    <div id="lbt_${t.id}" class="muted" style="font-size:.9em;margin-top:6px"></div>
   </div>`;
  };
+ // one layout called just what the venue is called: the name once, on the layout (93-trackpage "name once")
+ const same=g=>g.venue && g.tracks.length===1 && String((typeof layoutLabel==="function"&&g.tracks[0].venueId&&layoutLabel(g.tracks[0]))||g.tracks[0].name).trim().toLowerCase()===String(venueName(g.venue)).trim().toLowerCase();
  el.innerHTML=groups.map(g=>`<div class="venuegrp" style="margin-bottom:14px">
-   <div class="l" style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+   <div class="l${same(g)?" tp-vsame":""}" style="display:flex;justify-content:space-between;align-items:center;gap:8px">
     <span>${g.venue?esc(venueName(g.venue)):"Not placed yet"} · ${g.tracks.length} layout${g.tracks.length===1?"":"s"}</span>
     ${g.venue?`<button class="minib" onclick="renameVenue('${esc(g.venue.id)}')">RENAME</button>`:""}</div>
    <div style="margin:6px 0 0 8px;padding-left:8px;border-left:1px solid var(--t-line)">${g.tracks.map(card).join("")}</div>
@@ -9205,7 +9333,7 @@ function openSettings(){
   ${typeof runSelfTest==="function"?`<button class="b" id="selfTestBtn" style="margin-top:6px" onclick="runSelfTest()">RUN SELF-TEST</button>
   ${note("about 20 s: demo days, imports, exports and the board through a sealed copy of the app — your data isn't touched")}`:""}`;
  // plain words (review4 F17): no design codename, the firmware as "3 (build 6)"
- html+=`<div class="muted" style="text-align:center;margin:10px 0">App ${"2026-12-03 10:21".split(" ")[0]}${st&&st.fw?" · logger firmware "+st.fw+(st.fb?" (build "+st.fb+")":""):""}</div>`;
+ html+=`<div class="muted" style="text-align:center;margin:10px 0">App ${"2026-12-03 14:32".split(" ")[0]}${st&&st.fw?" · logger firmware "+st.fw+(st.fb?" (build "+st.fb+")":""):""}</div>`;
  document.getElementById("sheetbtns").innerHTML=html;
  // Data & storage lives in ONE place — its own sheet (MANAGE); Settings carries the one-line
  // summary (review4 F16: it used to be rendered here AND as the DATA & STORAGE sheet)
@@ -16795,7 +16923,7 @@ function stClose(){ const el=document.getElementById("stOverlay"); if(el){ el.re
 function stReportText(){
  const r=stLast; if(!r) return "";
  const lines=[`RaceLogger self-test — ${r.failed?r.failed+" of "+r.rows.length+" FAILED":"all "+r.rows.length+" passed"} in ${r.secs.toFixed(1)} s`,
-  `app build 2026-12-03 10:21`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
+  `app build 2026-12-03 14:32`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
   `browser: ${navigator.userAgent}`, `when: ${new Date(r.at).toISOString()}`, ""];
  for(const x of r.rows) lines.push(`${x.ok?"PASS":"FAIL"}  ${x.name}${x.ms?" ("+(x.ms/1000).toFixed(1)+" s)":""} — ${x.why}`);
  return lines.join("\n");
@@ -18556,7 +18684,7 @@ function dopTickFrac(u, v0, v1){
 //    may be running). Builds are compared by stamp (sw.js VERSION = rl-<build digits>).
 //  - map pictures (satellite tiles) need signal: when they fail, the map keeps the lines and
 //    trail on a plain background and says "Map pictures need signal" instead of looking broken.
-const OFF_BUILD="2026-12-03 10:21".replace(/\D/g,"");
+const OFF_BUILD="2026-12-03 14:32".replace(/\D/g,"");
 let offSwReg=null, offUpdNoted=false, offLastCheck=Date.now();
 function offSwVersion(){
  return new Promise(res=>{
@@ -28173,7 +28301,7 @@ async function backupExportToWritable(writable, opts){
  }catch(_){}
 
  const createdAt = opts.createdAt || Date.now();
- const appVersion = "2026-12-03 10:21";
+ const appVersion = "2026-12-03 14:32";
  const enc = new TextEncoder();
  const sha = new BackupSha256();
  const cs = new CompressionStream("gzip");
@@ -36839,5 +36967,254 @@ function favToggle(id){
  if(histKind==="fav" && !db.sessions.some(x=>x.fav)) histKind="all";
  try{ renderHistoryList(); }catch(_){}
 }
+
+// ================= TRACK PAGE (93-trackpage): the MAP tab is the selected track's page =================
+// Josh 2026-12-03: "the map is quite bare. Where are all the stats? the editing tools? the information? the sessions
+// ran on this track?" and "this UI seems to be creeping back to that old chunky, uninformative look".
+// The MAP tab's drawer (34-maptab; a side panel on a computer / landscape, a bottom sheet on a phone) now opens on the
+// selected layout's page, above the list of every track:
+//   toolbar   EDIT LINES · WALK · RENAME · SHARE · BOARDS · NEW LAYOUT · (GROUP COURSE) · DELETE — slim, one row
+//   facts     length, loop / point-to-point, corners, lines, sessions, laps, first and last driven, where
+//   times     PB, best possible (best sectors added up), last session's best, best sectors, progress chart, coach focus
+//   sessions  every session on this layout: thumbnail, date, laps, best, gap to PB — tap opens it
+//   board     the venue board inline (top 5, your place); ALL BOARDS opens the full sheet
+//   layouts   the other layouts at this venue, one row each, SELECT
+// Every section has its own ⋯: tick each piece on/off, move the section up/down, hide it. Hidden sections stay listed
+// at the bottom ("Hidden: … SHOW") so nothing is ever lost. A section with nothing to show is one quiet line.
+// On a computer the panel opens by itself the first time the tab is shown (the map keeps most of the screen).
+// Nothing was removed: the per-layout cards below keep every button they had (SELECT, EDIT LINES, RENAME, SHARE LINK,
+// LEADERBOARD, PUBLIC BOARD, GROUP COURSE, DELETE), only drawn smaller (zzzzzzzzzzzz-trackpage.css).
+var TP_SECTIONS=[
+ {id:"facts", t:"Track facts", parts:[["len","Length"],["type","Loop / point-to-point"],["corners","Corners"],["lines","Lines"],["sess","Sessions"],["laps","Laps"],["first","First driven"],["last","Last driven"],["where","Where"]]},
+ {id:"times", t:"Your times", parts:[["pb","PB"],["poss","Best possible"],["lastbest","Last session's best"],["sectors","Best sectors"],["trend","Progress chart"],["focus","Coach focus"]]},
+ {id:"sessions", t:"Sessions here", parts:[["thumb","Thumbnails"],["laps","Laps"],["best","Best"],["gap","Gap to PB"]]},
+ {id:"board", t:"Venue board", parts:[["rank","Your place"],["gap","Gap to P1"],["view","VIEW buttons"]]},
+ {id:"layouts", t:"Layouts here", parts:[["thumb","Thumbnails"],["shape","Shape and length"],["pb","PB"]]},
+];
+var _tpBoard={}, _tpMenu=null, _tpAutoOpened=false;
+function tpCfg(){
+ if(!settings.tp || typeof settings.tp!=="object") settings.tp={};
+ const c=settings.tp; if(!c.hide || typeof c.hide!=="object") c.hide={};
+ const ids=TP_SECTIONS.map(s=>s.id);
+ if(!Array.isArray(c.order)) c.order=ids.slice();
+ c.order=c.order.filter(x=>ids.includes(x)); for(const x of ids) if(!c.order.includes(x)) c.order.push(x);
+ return c;
+}
+function tpOn(sec, part){ const h=tpCfg().hide; return !h[sec] && !(part && h[sec+"."+part]); }
+function tpSave(){ try{ saveSettings(); }catch(_){} tpRender(); }
+function tpToggle(key){ const h=tpCfg().hide; if(h[key]) delete h[key]; else h[key]=true; tpSave(); if(_tpMenu) tpMenuOpen(_tpMenu.sec, _tpMenu.btn); }
+function tpMove(sec, d){ const o=tpCfg().order, i=o.indexOf(sec), j=i+d; if(i<0||j<0||j>=o.length) return; [o[i],o[j]]=[o[j],o[i]]; tpSave(); if(_tpMenu) tpMenuOpen(sec, document.querySelector(`#tpPage .tp-sec[data-sec="${sec}"] .tp-more`)); }
+function tpShowAll(){ tpCfg().hide={}; tpSave(); }
+
+// ---- data about the selected layout ----
+function tpSessions(t){
+ return db.sessions.filter(s=>s.trackId===t.id && !s.imported).sort((a,b)=>(b.startedAt||0)-(a.startedAt||0));
+}
+// sector times of one lap from its split crossings ({gateId: time since the lap began})
+function tpSectors(a){
+ const v=Object.values(a.splits||{}).filter(x=>typeof x==="number" && x>0 && x<a.time).sort((p,q)=>p-q);
+ if(!v.length) return null;
+ const out=[]; let prev=0; for(const x of v){ out.push(x-prev); prev=x; } out.push(a.time-prev);
+ return out;
+}
+function tpTimes(t, ss){
+ const minLap=settings.minLapS||10, laps=[];
+ for(const s of ss) for(const a of (s.attempts||[])) if(a && a.time>=minLap) laps.push(a);
+ // best sectors over the laps with the most common number of sectors (the current lines)
+ const secs=laps.map(tpSectors).filter(Boolean), cnt={};
+ for(const x of secs) cnt[x.length]=(cnt[x.length]||0)+1;
+ const K=+Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a])[0]||0;
+ let best=null;
+ if(K>=2){ best=Array(K).fill(Infinity); for(const x of secs) if(x.length===K) x.forEach((v,i)=>{ if(v<best[i]) best[i]=v; }); }
+ const poss=best && best.every(isFinite)?best.reduce((p,q)=>p+q,0):null;
+ const v=(db.venues||{})[t.id]||{};
+ const bests=ss.map(s=>({s, b:sessionBest(s)})).filter(x=>x.b!=null).reverse();   // oldest first
+ const pb=v.pb&&v.pb.time?v.pb.time:(bests.length?Math.min(...bests.map(x=>x.b)):null);
+ return {laps:laps.length, best, poss, pb, pbDate:v.pb&&v.pb.date, bests, focus:v.focus, corners:v.corners};
+}
+function tpTrendSvg(bests, pb){
+ if(bests.length<2) return "";
+ const W=320, H=64, pad=6, ys=bests.map(x=>x.b), lo=Math.min(...ys), hi=Math.max(...ys), span=Math.max(0.05, hi-lo);
+ const X=i=>(pad+i*(W-2*pad)/(bests.length-1)).toFixed(1), Y=b=>(pad+(b-lo)/span*(H-2*pad)).toFixed(1);   // faster = higher
+ let run=Infinity;
+ const dots=bests.map((x,i)=>{ const isPb=x.b<run-1e-6; if(isPb) run=x.b;
+  return `<circle cx="${X(i)}" cy="${Y(x.b)}" r="${isPb?3.6:2.6}" class="${isPb?"tp-tpb":"tp-tdot"}"><title>${esc(fmtDay(x.s.startedAt))} · ${fmt(x.b)}${isPb?" · PB then":""}</title></circle>`; }).join("");
+ return `<svg class="tp-trend" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Best lap per session, oldest to newest">
+  <polyline points="${bests.map((x,i)=>X(i)+","+Y(x.b)).join(" ")}" fill="none" class="tp-tline"/>${dots}</svg>
+  <div class="tp-trax"><span>${esc(fmtDay(bests[0].s.startedAt))} · ${fmt(bests[0].b)}</span><span>${esc(fmtDay(bests[bests.length-1].s.startedAt))} · ${fmt(bests[bests.length-1].b)}</span></div>`;
+}
+function tpTile(k, v, sub, cls){ return `<div class="tp-tile${cls?" "+cls:""}"><div class="tp-k lab">${k}</div><div class="tp-v">${v}</div>${sub?`<div class="tp-s">${sub}</div>`:""}</div>`; }
+
+// ---- sections ----
+function tpHead(sec, title, extra, quiet){
+ return `<div class="tp-h"><span class="tp-ht">${esc(title)}</span>${extra||""}${quiet?`<span class="tp-q">${quiet}</span>`:""}
+  <button type="button" class="tp-more" aria-label="${esc(title)} — choose what it shows" title="Choose what it shows" onclick="tpMenuOpen('${sec}', this)">⋯</button></div>`;
+}
+function tpFacts(t, ss, T){
+ const v=(db.venues||{})[t.id]||{}, len=typeof layoutLenText==="function"?layoutLenText(layoutShapeLen(t)):"";
+ const gs=t.gates||[], nSplit=gs.filter(g=>g.role==="split").length;
+ const first=ss.length?ss[ss.length-1].startedAt:null, last=ss.length?ss[0].startedAt:null;
+ const where=[t.town, t.osm&&t.osm.cc].filter(Boolean).join(" · ");
+ const o=[];
+ if(tpOn("facts","len")) o.push(tpTile("Length", len||"—"));
+ if(tpOn("facts","type")) o.push(tpTile("Type", t.mode==="stage"?"Point to point":"Loop"));
+ if(tpOn("facts","corners")) o.push(tpTile("Corners", v.corners&&v.corners.length?v.corners.length:"—", v.corners?"":"from your PB lap"));
+ if(tpOn("facts","lines")) o.push(tpTile("Lines", gs.length?gs.length:"none", gs.length?`${nSplit} split${nSplit===1?"":"s"}`:"EDIT LINES to set"));
+ if(tpOn("facts","sess")) o.push(tpTile("Sessions", ss.length));
+ if(tpOn("facts","laps")) o.push(tpTile(t.mode==="stage"?"Runs":"Laps", T.laps));
+ if(tpOn("facts","first")) o.push(tpTile("First driven", first?esc(fmtDay(first)):"—"));
+ if(tpOn("facts","last")) o.push(tpTile("Last driven", last?esc(fmtDay(last)):"—"));
+ if(tpOn("facts","where") && where) o.push(tpTile("Where", esc(where), t.osm?"circuit database":""));
+ return `<section class="tp-sec" data-sec="facts">${tpHead("facts","Track facts")}<div class="tp-tiles">${o.join("")}</div></section>`;
+}
+function tpTimesHtml(t, ss, T){
+ if(T.pb==null && !T.bests.length) return `<section class="tp-sec tp-quiet" data-sec="times">${tpHead("times","Your times","","no times yet — drive it and your PB, best possible lap and best sectors appear here")}</section>`;
+ const o=[], word=t.mode==="stage"?"run":"lap";
+ if(tpOn("times","pb")) o.push(tpTile("PB", fmt(T.pb), T.pbDate?esc(fmtDay(T.pbDate)):"", "tp-pb"));
+ if(tpOn("times","poss")) o.push(tpTile("Best possible", T.poss!=null?fmt(T.poss):"—", T.poss!=null&&T.pb!=null?`${lapSecs(Math.max(0,T.pb-T.poss))} s to find`:"needs split lines"));
+ if(tpOn("times","lastbest") && T.bests.length){ const L=T.bests[T.bests.length-1]; o.push(tpTile("Last session", fmt(L.b), `${esc(fmtDay(L.s.startedAt))}${T.pb!=null&&L.b>T.pb?` · +${lapSecs(L.b-T.pb)}`:" · PB"}`)); }
+ let x="";
+ if(tpOn("times","sectors") && T.best) x+=`<div class="tp-secs">${T.best.map((v,i)=>`<div class="tp-sc"><span class="tp-k lab">S${i+1}</span><span class="tp-sv">${lapSecs(v)}</span></div>`).join("")}</div>`;
+ if(tpOn("times","trend")) x+=tpTrendSvg(T.bests, T.pb);
+ if(tpOn("times","focus") && T.focus) x+=`<div class="tp-focus">Focus: T${esc(String(T.focus.corner))} — ${esc(T.focus.text)}</div>`;
+ return `<section class="tp-sec" data-sec="times">${tpHead("times","Your times", `<span class="tp-n">${T.bests.length} session${T.bests.length===1?"":"s"} · best ${word} each</span>`)}<div class="tp-tiles">${o.join("")}</div>${x}</section>`;
+}
+function tpSessionsHtml(t, ss, T){
+ if(!ss.length) return `<section class="tp-sec tp-quiet" data-sec="sessions">${tpHead("sessions","Sessions here","","none yet — every session you drive here is listed here")}</section>`;
+ const word=t.mode==="stage"?"run":"lap", show=ss.slice(0, settings.tpAllSess?ss.length:8);
+ const rows=show.map(s=>{
+  const b=sessionBest(s), n=sessionLapCount(s), pts=typeof wsSessThumbPts==="function"?wsSessThumbPts(s):null;
+  const isPb=b!=null && T.pb!=null && Math.abs(b-T.pb)<0.0005;
+  const gap=b!=null&&T.pb!=null&&!isPb?`<span class="tp-gap slower">+${lapSecs(b-T.pb)}</span>`:(isPb?`<span class="tp-gap pb">PB</span>`:"");
+  return `<button type="button" class="tp-row" onclick="openSessionView('${esc(s.id)}')" title="Open this session">
+   ${tpOn("sessions","thumb")&&pts&&typeof wsThumbSvg==="function"?wsThumbSvg(pts,"tp-th"):""}
+   <span class="tp-rw"><b>${esc(fmtDay(s.startedAt))}</b> <span class="tp-dim">${esc(fmtClock(s.startedAt))}${s.fav?" ★":""}</span></span>
+   ${tpOn("sessions","laps")?`<span class="tp-rn">${n} ${word}${n===1?"":"s"}</span>`:""}
+   ${tpOn("sessions","best")?`<span class="tp-rt">${fmt(b)}</span>`:""}
+   ${tpOn("sessions","gap")?gap||'<span class="tp-gap"></span>':""}<span class="tp-go" aria-hidden="true">›</span></button>`;
+ }).join("");
+ const more=ss.length>8?`<button type="button" class="tp-link" onclick="settings.tpAllSess=!settings.tpAllSess;saveSettings();tpRender()">${settings.tpAllSess?"SHOW THE LATEST 8":`ALL ${ss.length} SESSIONS`}</button>`:"";
+ return `<section class="tp-sec" data-sec="sessions">${tpHead("sessions","Sessions here", `<span class="tp-n">${ss.length}</span>`)}<div class="tp-rows">${rows}</div>${more}</section>`;
+}
+function tpBoardHtml(t){
+ const key=typeof lbKey==="function"?lbKey(t):null;
+ const all=`<button type="button" class="tp-link" onclick="openBoards({tab:'lap',trackId:${+t.id}})">ALL BOARDS ›</button>`;
+ if(!key) return `<section class="tp-sec tp-quiet" data-sec="board">${tpHead("board","Venue board","","needs a start line — EDIT LINES")}</section>`;
+ const B=_tpBoard[t.id];
+ if(!B || B.loading) { if(!B) tpBoardLoad(t); return `<section class="tp-sec tp-quiet" data-sec="board">${tpHead("board","Venue board", all, "loading…")}</section>`; }
+ if(B.err) return `<section class="tp-sec tp-quiet" data-sec="board">${tpHead("board","Venue board", all, B.err)}</section>`;
+ if(!B.top.length) return `<section class="tp-sec tp-quiet" data-sec="board">${tpHead("board","Venue board", all, "no times on this board yet")}</section>`;
+ const me=(settings.driverName||settings.boardName||"").toLowerCase(), myI=me?B.top.findIndex(e=>(e.driver||e.name||"").toLowerCase()===me):-1;
+ const rank=tpOn("board","rank")?`<div class="tp-rank">${myI<0?"You're not on this board yet":myI===0?"You're P1":`You're P${myI+1}${tpOn("board","gap")?` · ${lapSecs(B.top[myI].time-B.top[0].time)} s off P1`:""}`}</div>`:"";
+ const rows=B.top.slice(0,5).map((e,i)=>`<div class="tp-brow${i===myI?" me":""}"><span class="tp-bp">${i+1}</span><span class="tp-bn">${esc(e.driver||e.name||"")}</span>
+   ${tpOn("board","gap")&&i?`<span class="tp-gap">+${lapSecs(e.time-B.top[0].time)}</span>`:'<span class="tp-gap"></span>'}<span class="tp-rt">${fmt(e.time)}</span>
+   ${tpOn("board","view")&&e.sid&&/^[a-z0-9]{1,80}$/.test(e.sid)?`<button type="button" class="tp-btn" onclick="lbView('${e.sid}')">VIEW</button>`:""}</div>`).join("");
+ return `<section class="tp-sec" data-sec="board">${tpHead("board","Venue board", `<span class="tp-n">${B.count} entr${B.count===1?"y":"ies"}</span>`+all)}${rank}<div class="tp-rows">${rows}</div></section>`;
+}
+async function tpBoardLoad(t){
+ const id=t.id; _tpBoard[id]={loading:true};
+ try{
+  if(typeof lbFetchMerged!=="function") throw new Error("no board");
+  const v=(db.venues||{})[id];
+  const {top,count}=await lbFetchMerged(t, (v&&v.lapLen)||0);
+  _tpBoard[id]={top:top||[], count:count||0, at:Date.now()};
+ }catch(e){ _tpBoard[id]={err:(navigator.onLine===false||e instanceof TypeError)?"no signal — loads when online":"couldn't load", at:Date.now(), top:[]}; }
+ setTimeout(()=>{ if(_tpBoard[id]) _tpBoard[id].stale=true; }, 300000);
+ if(tr() && tr().id===id) tpRender();
+}
+function tpLayoutsHtml(t){
+ let ls=[]; try{ const v=venueOf(t); ls=v?layoutsAt(v.id).filter(x=>x.id!==t.id):[]; }catch(_){}
+ if(!ls.length) return `<section class="tp-sec tp-quiet" data-sec="layouts">${tpHead("layouts","Layouts here", `<button type="button" class="tp-link" onclick="nvStart()">+ NEW LAYOUT</button>`, "only this one")}</section>`;
+ const rows=ls.map(o=>{ const m=(db.venues||{})[o.id]||{};
+  return `<div class="tp-row tp-lrow">${tpOn("layouts","thumb")&&o.outline&&typeof wsThumbSvg==="function"?wsThumbSvg(o.outline,"tp-th"):""}
+   <span class="tp-rw"><b>${esc((typeof layoutLabel==="function"&&layoutLabel(o))||o.name)}</b>${tpOn("layouts","shape")&&typeof layoutShapeFacts==="function"?` <span class="tp-dim">${esc(layoutShapeFacts(o))}</span>`:""}</span>
+   ${tpOn("layouts","pb")?`<span class="tp-rt">${m.pb?fmt(m.pb.time):"—"}</span>`:""}
+   <button type="button" class="tp-btn" onclick="mtSelectLayout(${+o.id})">SELECT</button></div>`; }).join("");
+ return `<section class="tp-sec" data-sec="layouts">${tpHead("layouts","Layouts here", `<span class="tp-n">${ls.length+1}</span><button type="button" class="tp-link" onclick="nvStart()">+ NEW LAYOUT</button>`)}<div class="tp-rows">${rows}</div></section>`;
+}
+function tpToolbar(t){
+ const admin=typeof groupState==="function"&&groupState()&&groupState().adminToken;
+ const b=(lbl, fn, cls, title)=>`<button type="button" class="tp-btn${cls?" "+cls:""}" onclick="${fn}"${title?` title="${esc(title)}"`:""}>${lbl}</button>`;
+ return `<div class="tp-tools" role="toolbar" aria-label="This layout">
+  ${b("EDIT LINES", `tracksEditLines(${+t.id})`, "tp-pri", "Place or move start / finish, start, finish and split lines")}
+  ${b(typeof walking!=="undefined"&&walking?"STOP WALK":"WALK", "mtEditStart();toggleWalk()", "", "Record the track by walking or driving it slowly")}
+  ${typeof renameLayoutPrompt==="function"?b("RENAME", `renameLayoutPrompt(${+t.id})`):""}
+  ${b("SHARE", `shareTrack(${+t.id})`, "", "Share this layout's lines as a link")}
+  ${b("BOARDS", `openBoards({tab:'lap',trackId:${+t.id}})`, "", "Public lap boards for this layout")}
+  ${b("+ NEW", "nvStart()", "", "A new layout here")}
+  ${admin?(settings.groupCourseTrackId===t.id?`<span class="tp-chip">✓ GROUP COURSE</span>`:b("GROUP COURSE", `mtSetGroupCourse(${+t.id})`)):""}
+  ${b("DELETE", `mtDeleteLayout(${+t.id})`, "tp-del", "Delete this layout and its lines (its sessions stay)")}
+ </div>`;
+}
+function tpRender(){
+ const el=document.getElementById("tpPage"); if(!el) return;
+ const t=tr();
+ if(!t || (typeof noTrackYet==="function" && noTrackYet())){ el.innerHTML=""; el.hidden=true; return; }
+ el.hidden=false;
+ const ss=tpSessions(t), T=tpTimes(t, ss), c=tpCfg();
+ const B=_tpBoard[t.id]; if(B && B.stale && !B.loading) tpBoardLoad(t);
+ const make={facts:()=>tpFacts(t,ss,T), times:()=>tpTimesHtml(t,ss,T), sessions:()=>tpSessionsHtml(t,ss,T), board:()=>tpBoardHtml(t), layouts:()=>tpLayoutsHtml(t)};
+ const hidden=c.order.filter(x=>c.hide[x]);
+ el.innerHTML=tpToolbar(t)+c.order.filter(x=>!c.hide[x]).map(x=>{ try{ return make[x](); }catch(e){ console.warn("track page", x, e); return ""; } }).join("")
+  +(hidden.length?`<div class="tp-hidden">Hidden: ${hidden.map(x=>esc(TP_SECTIONS.find(s=>s.id===x).t)).join(" · ")} <button type="button" class="tp-link" onclick="tpShowAll()">SHOW</button></div>`:"")
+  +`<div class="tp-allh">All your tracks</div>`;
+}
+
+// ---- a section's ⋯: tick each piece, move, hide ----
+function tpMenuOpen(sec, btn){
+ tpMenuClose();
+ const S=TP_SECTIONS.find(s=>s.id===sec); if(!S) return;
+ const h=tpCfg().hide, o=tpCfg().order, i=o.indexOf(sec);
+ const m=document.createElement("div"); m.className="tp-menu"; m.setAttribute("role","dialog"); m.setAttribute("aria-label", S.t+" — what it shows");
+ m.innerHTML=`<div class="tp-mh">${esc(S.t)}</div>
+  ${S.parts.map(([k,l])=>`<label class="tp-mi"><input type="checkbox" ${h[sec+"."+k]?"":"checked"} onchange="tpToggle('${sec}.${k}')"> ${esc(l)}</label>`).join("")}
+  <div class="tp-mrow"><button type="button" class="tp-btn" ${i<=0?"disabled":""} onclick="tpMove('${sec}',-1)">▲ UP</button><button type="button" class="tp-btn" ${i>=o.length-1?"disabled":""} onclick="tpMove('${sec}',1)">▼ DOWN</button>
+  <button type="button" class="tp-btn" onclick="tpMenuClose();tpToggle('${sec}')">HIDE SECTION</button></div>`;
+ document.body.appendChild(m);
+ const r=btn?btn.getBoundingClientRect():{right:innerWidth-10,bottom:80};
+ const w=m.offsetWidth, hgt=m.offsetHeight;
+ m.style.left=Math.max(6, Math.min(innerWidth-w-6, r.right-w))+"px";
+ m.style.top=Math.max(6, (r.bottom+4+hgt>innerHeight)?(r.top-hgt-4):(r.bottom+4))+"px";
+ _tpMenu={sec, btn, m};
+ setTimeout(()=>{ addEventListener("pointerdown", tpMenuAway, true); addEventListener("keydown", tpMenuKey, true); }, 0);
+}
+function tpMenuAway(e){ if(_tpMenu && !_tpMenu.m.contains(e.target) && !(e.target.closest&&e.target.closest(".tp-more"))) tpMenuClose(); }
+function tpMenuKey(e){ if(e.key==="Escape" && _tpMenu){ e.stopPropagation(); tpMenuClose(); } }
+function tpMenuClose(){
+ if(!_tpMenu) return;
+ _tpMenu.m.remove(); _tpMenu=null;
+ removeEventListener("pointerdown", tpMenuAway, true); removeEventListener("keydown", tpMenuKey, true);
+}
+
+// ---- wiring: the page sits above the venue list in the drawer; drawn whenever the list is ----
+(function tpWire(){
+ const home=document.getElementById("tracksHome");
+ if(home && !document.getElementById("tpPage")){ const d=document.createElement("div"); d.id="tpPage"; d.hidden=true; home.parentNode.insertBefore(d, home); }
+ if(typeof renderTracksView==="function"){
+  const _r=renderTracksView;
+  renderTracksView=function(){ const r=_r.apply(this, arguments); try{ tpRender(); }catch(e){ console.warn("track page", e); } return r; };
+ }
+ // editing lines: the panel is the line editor, not the page
+ if(typeof mtEditStart==="function"){ const _s=mtEditStart; mtEditStart=function(){ const r=_s.apply(this, arguments); const p=document.getElementById("tpPage"); if(p) p.hidden=true; return r; }; }
+ if(typeof mtEditDone==="function"){ const _d=mtEditDone; mtEditDone=function(){ const r=_d.apply(this, arguments); try{ tpRender(); }catch(_){} return r; }; }
+ // the drawer's title row says the same PB as the page (the layout's PB memory, else the best of its sessions)
+ if(typeof mtPeekRender==="function"){
+  const _p=mtPeekRender;
+  mtPeekRender=function(){ const r=_p.apply(this, arguments);
+   try{ const el=document.getElementById("mtPeek"), t=tr(), s2=el&&el.querySelector(".mt-pk2");
+    if(s2 && t && /no PB yet/.test(s2.textContent)){ const T=tpTimes(t, tpSessions(t)); if(T.pb!=null) s2.textContent=s2.textContent.replace("no PB yet", "PB "+fmt(T.pb)); } }catch(_){}
+   return r; };
+ }
+ // a computer: open the panel the first time the tab is shown (the driver can still fold it away)
+ if(typeof mtOnShow==="function"){
+  const _o=mtOnShow;
+  mtOnShow=function(){
+   if(!_tpAutoOpened && innerWidth>=1100 && typeof mtLandscape==="function" && mtLandscape() && mtState==="peek" && !mtEditing){ _tpAutoOpened=true; mtState="full"; }
+   const r=_o.apply(this, arguments);
+   try{ if(mtState!=="peek") mtRenderList(); }catch(_){}
+   return r;
+  };
+ }
+})();
 
 </script></body></html>
