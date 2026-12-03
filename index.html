@@ -2158,6 +2158,18 @@ body.ws-desk #sdStatsCard .sd-note{margin-top:4px}
 
 /* the day timeline keeps a timeline's height in a wide panel */
 body.ws-desk #svRuns > svg{max-width:640px;max-height:110px;display:block}
+/* mid-size screens (1100–1599 px, two columns): the lap rows come first in the Laps module and the day timeline right
+   under them, so the first laps are on the first screen under the full live readout and the stats (nothing hidden) */
+body.ws-desk.ws-t1 #svRuns{display:flex;flex-direction:column}
+body.ws-desk.ws-t1 #svRuns > *{align-self:stretch}
+body.ws-desk.ws-t1 #svRuns > svg{align-self:flex-start}
+body.ws-desk.ws-t1 #svRuns > div.muted:first-child{order:5;margin-top:12px}
+body.ws-desk.ws-t1 #svRuns > svg{order:6}
+body.ws-desk.ws-t1 #svRuns > .tl-legend,body.ws-desk.ws-t1 #svRuns > #tlNote{order:7}
+/* …and the readout and stats tiles sit a little tighter there (same tiles, same sizes of number) */
+body.ws-desk.ws-t1 .wsp[data-p="readout"] > .wsp-b{gap:6px;padding:6px!important}
+body.ws-desk.ws-t1 .wsp[data-p="readout"] .card{padding:6px 10px!important}
+body.ws-desk.ws-t1 #sdStatsCard .sd-tile{padding:4px 8px!important}
 /* stats tile labels on one line where they can be (11 px, tighter tracking); corner splits rows tighter */
 body.ws-desk #sdStatsCard .sd-tile .sd-k{font-size:11px!important;letter-spacing:.03em!important;line-height:1.2}
 body.ws-desk #ws table.ws-spl td,body.ws-desk #ws table.ws-spl th{padding:2px 6px!important}
@@ -2300,6 +2312,67 @@ button.b .b-sub{display:block;font-size:.72em;font-weight:500;letter-spacing:.03
 body.ws-desk #ws .wsp.ws-auto{max-height:none!important}
 body.ws-desk #ws .wsp.ws-auto > .wsp-b{overflow-y:hidden;overflow-x:auto}   /* (a wide table still scrolls sideways) */
 
+/* ================= PHONE PASS (2026-12-02): fixes from a measured audit at 390 × 844 and 360 × 780 =================
+   Nothing is hidden or removed: values that were clipped get room, labels that wrapped get a title + caption. */
+
+/* the live readout: at most four tiles a row (five side by side clipped "HEADIN", "VERT SI", "0.00 m", "17 sat") */
+body:not(.ws-desk) .sd-hud .sd-row{flex-wrap:wrap;row-gap:8px}
+body:not(.ws-desk) .sd-hud .sd-row > .card{flex:0 0 calc((100% - 24px) / 4);max-width:calc((100% - 24px) / 4)}
+body:not(.ws-desk) .sd-hud .sd-row > .card > .l:first-child{text-overflow:ellipsis}
+/* narrow phones (360 px): tiles ~80 px — less side padding and a 15 px number so "44 km/h", "0:12.4" and "-12.5 °/s" fit */
+@media (max-width:380px){
+ body:not(.ws-desk) #anaView .replayhud .card,body:not(.ws-desk) #anaView .sd-hud .card{padding-left:6px!important;padding-right:4px!important}
+ body:not(.ws-desk) #anaView .replayhud .v,body:not(.ws-desk) #anaView .replayhud #replaySpd,body:not(.ws-desk) #anaView .replayhud #replayT,
+ body:not(.ws-desk) #anaView .replayhud #replayDelta,body:not(.ws-desk) #anaView .sd-hud .v{font-size:15px!important;letter-spacing:-.01em}
+}
+
+/* tablets (600 px up, below the desktop layout): numbers grow with their tile like a dash, and the day timeline keeps a
+   timeline's height instead of stretching into giant blocks */
+@media (min-width:600px){
+ body:not(.ws-desk) #anaView .replayhud .card,body:not(.ws-desk) #anaView .sd-hud .card{container-type:inline-size;height:auto!important}
+ body:not(.ws-desk) #anaView .replayhud .v,body:not(.ws-desk) #anaView .replayhud #replaySpd,body:not(.ws-desk) #anaView .replayhud #replayT,
+ body:not(.ws-desk) #anaView .replayhud #replayDelta,body:not(.ws-desk) #anaView .sd-hud .v{font-size:clamp(17px, 15cqw, 30px)!important;line-height:1.1!important}
+ body:not(.ws-desk) #anaView .replayhud #replayState{font-size:clamp(14px, 10cqw, 22px)!important}
+ body:not(.ws-desk) #svRuns > svg{max-width:640px;max-height:110px;display:block}
+}
+
+/* the session's name in the top bar: two lines rather than "Testville · 760 …" */
+@media (max-width:759px){
+ #anaTitle .r4-t1{white-space:normal!important;display:-webkit-box!important;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:15px;line-height:1.15}
+ #anaTitle .r4-t2{font-size:12px}
+}
+
+/* buttons whose label wrapped: a title on one line and the rest as a caption under it */
+#perfBtn small,.pb-cap{display:block;font-size:11px;font-weight:600;letter-spacing:.05em;opacity:.75;margin-top:2px;white-space:nowrap}
+#perfBtn{white-space:nowrap}
+#wscBtn small{display:block;font-size:11px;font-weight:600;letter-spacing:.04em;opacity:.75;margin-top:1px}
+#wscBtn{white-space:nowrap;padding-top:6px;padding-bottom:6px}
+/* channel chips (time at speed and g): one line each */
+.hst-seg .hst-segb{white-space:nowrap;flex:1 1 auto;min-width:max-content;padding:0 8px}
+/* three-way choices in settings (ALL CORNERS · FOCUS ONLY · OFF): one line each */
+@media (max-width:420px){ .seg3.cl-seg > button{white-space:nowrap;font-size:13px;padding-left:4px;padding-right:4px} }
+
+/* Customise (phone): the module's name gets the room — its settings are the same ⋯ as on the module itself — and the
+   name is a handle: press and drag a row up or down to move that module (▲ ▼ still work) */
+#wsCust .ws-crow .ph-more{min-width:44px;font-size:22px;line-height:1;letter-spacing:0;font-weight:400}
+#wsCust .ws-crow .ws-ct{touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;padding:8px 0}
+#wsCust .ws-crow .ws-ct::before{content:"≡";display:inline-block;width:18px;margin-right:4px;color:var(--t-ink3,#888);font-weight:700}
+#wsCust .ws-crow.ws-drag{position:relative;z-index:3;background:var(--t-surface2,#222);box-shadow:0 4px 14px rgba(0,0,0,.35);border-radius:4px;opacity:.96}
+#wsCust .ws-crow.ws-dropb{box-shadow:inset 0 3px 0 var(--accent,#e8a33d)}
+#wsCust .ws-crow.ws-dropa{box-shadow:inset 0 -3px 0 var(--accent,#e8a33d)}
+
+/* ================= COMPETITOR GAPS (2026-12-02, docs/overhaul/competitor-gaps-2026-12.md) ================= */
+/* #2 channel search in every channel picker */
+.ch-sheet [hidden]{display:none!important}
+.ch-find{display:block;width:100%;box-sizing:border-box;min-height:44px;margin:6px 0 4px;padding:0 12px;font:inherit;font-size:16px;
+ background:var(--t-surface2,#1c1f24);color:var(--t-ink1,#eee);border:1px solid var(--t-line,#3a3f47);border-radius:4px}
+.ch-find:focus{outline:2px solid var(--accent,#e8a33d);outline-offset:0}
+/* #3 favourite sessions: a square star at the start of each card's chips row */
+.hs-fav{min-width:40px;min-height:40px;padding:0;margin:0 4px 0 0;border:1px solid var(--t-line,#3a3f47);border-radius:4px;
+ background:transparent;color:var(--t-ink3,#999);font-size:20px;line-height:1;cursor:pointer;vertical-align:middle}
+.hs-fav.on{color:#e8b400;border-color:#e8b400}
+.bestcol .hs-fav{display:block;margin:0 0 4px auto}
+
 </style></head><body>
 <!-- STATUS STRIP: link state (word + dot) · venue/layout chip · data indicator · settings.
      Always visible. Tap the link part = Connection centre. -->
@@ -2372,7 +2445,7 @@ body.ws-desk #ws .wsp.ws-auto > .wsp-b{overflow-y:hidden;overflow-x:auto}   /* (
    </div>
    <div id="w_status" hidden><div id="msg">--</div></div>
   </div>
-  <button class="b" id="perfBtn" onclick="showPerfMode()">PERFORMANCE — 0–100 · ¼ MILE · BRAKING</button>
+  <button class="b" id="perfBtn" onclick="showPerfMode()">PERFORMANCE<small>0–100 · ¼ MILE · BRAKING</small></button>
   <!-- START / END band: tap to start, press-and-hold 0.8 s to end -->
   <div id="sessBand">
    <button id="sessBtn" class="band start" onclick="sessBtnClick(event)">
@@ -4802,7 +4875,7 @@ function renderHistoryList(opts){
   return;
  }
  // YOUR sessions get the space; imports live in a collapsed section below
- const mine=sorted.filter(s=>!s.imported), shared=sorted.filter(s=>s.imported);
+ const mine=sorted.filter(s=>!s.imported||s.importedFrom), shared=sorted.filter(s=>s.imported&&!s.importedFrom);   // a GPX / VBO / CSV the driver opened is theirs (91-import)
  const card=s=>{
   const stage=s.mode==="stage", word=stage?"run":"lap", n=sessionLapCount(s);
   const best=sessionBest(s);   // same figure as the debrief, the PB and the session view
@@ -4816,7 +4889,7 @@ function renderHistoryList(opts){
     <div class="meta"><div class="g3-venue">${esc(nm.venue)}</div>
      <div class="sub">${fmtWeekday(s.startedAt)} · ${fmtClock(s.startedAt)}${driveCardSub(s)?" · "+esc(driveCardSub(s)):""}</div>
      <div class="g3-chips">${live?'<span class="badge live">LIVE</span>':''}<span class="g3-chip">DRIVE</span><button class="minib fd-mkbtn" onclick="event.stopPropagation();driveMakeTrack('${s.id}')">MAKE A TRACK FROM THIS</button></div></div>
-    <div class="bestcol">${driveCardBest(s)}</div><div class="chev">›</div>
+    <div class="bestcol">${typeof favBtnHtml==="function"?favBtnHtml(s):""}${driveCardBest(s)}</div><div class="chev">›</div>
     <div class="r4-pips">${typeof dataPips==="function"?dataPips(s,false,true):vintageBadge(s)}</div></div>`;
   return `<div class="sesscard g3-card r4-scard" onclick="openSessionView('${s.id}')">
     <div class="meta">
@@ -4824,9 +4897,9 @@ function renderHistoryList(opts){
      <div class="sub">${fmtWeekday(s.startedAt)}
       · ${fmtClock(s.startedAt)}
       ${(n||!held)?`· ${n} ${word}${n===1?'':'s'} `:''}${saysShape?'':`· ${stage?'point-to-point':'loop'}`}</div>
-     <div class="g3-chips">${live?'<span class="badge live">LIVE</span>':''}${held?`<span class="g3-chip ask">WHICH LAYOUT? · ${held} ${stage?'run':'lap'}${held===1?'':'s'} waiting</span>`:''}${(s.layoutParts&&typeof sessionLayoutsOf==="function"?sessionLayoutsOf(s):[]).map(p=>`<span class="g3-chip">${esc(p.name)} · ${p.n} ${p.mode==="stage"?'run':'lap'}${p.n===1?'':'s'} · best ${p.best!=null?fmt(p.best):'--'}</span>`).join("")}${s.imported?'<span class="g3-chip">SHARED WITH YOU</span>':''}</div>
+     <div class="g3-chips">${live?'<span class="badge live">LIVE</span>':''}${held?`<span class="g3-chip ask">WHICH LAYOUT? · ${held} ${stage?'run':'lap'}${held===1?'':'s'} waiting</span>`:''}${(s.layoutParts&&typeof sessionLayoutsOf==="function"?sessionLayoutsOf(s):[]).map(p=>`<span class="g3-chip">${esc(p.name)} · ${p.n} ${p.mode==="stage"?'run':'lap'}${p.n===1?'':'s'} · best ${p.best!=null?fmt(p.best):'--'}</span>`).join("")}${s.importedFrom?`<span class="g3-chip">IMPORTED ${esc(s.importedFrom)}</span>`:s.imported?'<span class="g3-chip">SHARED WITH YOU</span>':''}</div>
     </div>
-    <div class="bestcol"><div class="k">${best!=null&&sessionIsPb(s)?'<span class="g3-pb">PB</span> ':''}Best</div><div class="t">${best!=null?fmt(best):'--'}</div></div>
+    <div class="bestcol">${typeof favBtnHtml==="function"?favBtnHtml(s):""}<div class="k">${best!=null&&sessionIsPb(s)?'<span class="g3-pb">PB</span> ':''}Best</div><div class="t">${best!=null?fmt(best):'--'}</div></div>
     <div class="chev">›</div>
     <div class="r4-pips">${typeof dataPips==="function"?dataPips(s,false,true):vintageBadge(s)}</div>
    </div>`;
@@ -4837,12 +4910,12 @@ function renderHistoryList(opts){
  if(note) pieces.push({k:"note", html:note});
  // type chips + month headers (73: RaceBox History's track / drag split)
  const shown=typeof histFilter==="function"?histFilter(mine):mine;
- if(typeof histChipsHtml==="function"){ const ch=histChipsHtml(mine); if(ch) pieces.push({k:"chips:"+histKind+":"+mine.length, html:ch}); }
+ if(typeof histChipsHtml==="function"){ const ch=histChipsHtml(mine); if(ch) pieces.push({k:"chips:"+histKind+":"+mine.length+":"+mine.filter(s=>s.fav).length, html:ch}); }
  const months=new Set(shown.map(s=>histMonthKey(s.startedAt))).size>1;
  let mk=null;
  if(shown.length) for(const s of shown){
   if(months && typeof histMonthKey==="function" && histMonthKey(s.startedAt)!==mk){ mk=histMonthKey(s.startedAt); pieces.push({k:"m:"+mk, html:histMonthHtml(s.startedAt)}); }
-  pieces.push({k:"c:"+s.id, make:()=>card(s)});
+  pieces.push({k:"c:"+s.id+(s.fav?":f":""), make:()=>card(s)});
  }
  else if(mine.length) pieces.push({k:"none:"+histKind, html:'<div class="histempty">None of this kind yet.</div>'});
  else pieces.push({k:"empty", html:'<div class="histempty">No days of your own yet — just drive; the day starts itself when you launch.</div>'});
@@ -4899,7 +4972,7 @@ function openSessionViewNow(sessId){
  // the title on two lines (review4 F15 — it was truncated "…Nov 27 8:14 …"): the layout, then
  // the date; someone else's session leads with whose it is (F29: said once, here)
  { const tl=document.getElementById("anaTitle");
-   if(tl){ const l1=s.imported?(s.driver?s.driver+"'s session":"Shared session"):sessionLayoutName(s);
+   if(tl){ const l1=s.importedFrom?`${s.trackName} (${s.importedFrom})`:s.imported?(s.driver?s.driver+"'s session":"Shared session"):sessionLayoutName(s);   // 91-import
     const l2=s.imported?`${sessionLayoutName(s)} · ${fmtDay(s.startedAt)}`:`${fmtDay(s.startedAt)} · ${fmtClock(s.startedAt)}`;
     tl.innerHTML=`<span class="r4-t1">${esc(l1)}</span><span class="r4-t2">${esc(l2)}</span>`; tl.title=l1+" · "+l2; } }
  // 27-data: where this session's data lives (pips + one ⓘ line) replaces the hint prose
@@ -9116,7 +9189,7 @@ function openSettings(){
   <button class="b" style="margin-top:6px" onclick="settingsAdv=!settingsAdv;openSettings()">${settingsAdv?"▾":"▸"} ADVANCED</button>`;
  if(settingsAdv) html+=`
   ${H("Advanced")}
-  <button class="b" onclick="hideSheet();showPerfMode()">PERFORMANCE — 0–100 · ¼ MILE · BRAKING</button>
+  <button class="b" onclick="hideSheet();showPerfMode()">PERFORMANCE<small class="pb-cap">0–100 · ¼ MILE · BRAKING</small></button>
   ${typeof chOpenManager==="function"?`<button class="b" onclick="chOpenManager(openSettings)">MATH CHANNELS &amp; CAR MASS</button>`:""}
   <button class="b" onclick="hideSheet();showAccelTab()">ACCELERATION TIMER (0–100 ETC.)</button>
   <button class="b" onclick="openVideoMenu()">VIDEO &amp; CAMERAS (PHONE / GOPRO)</button>
@@ -9132,7 +9205,7 @@ function openSettings(){
   ${typeof runSelfTest==="function"?`<button class="b" id="selfTestBtn" style="margin-top:6px" onclick="runSelfTest()">RUN SELF-TEST</button>
   ${note("about 20 s: demo days, imports, exports and the board through a sealed copy of the app — your data isn't touched")}`:""}`;
  // plain words (review4 F17): no design codename, the firmware as "3 (build 6)"
- html+=`<div class="muted" style="text-align:center;margin:10px 0">App ${"2026-12-02 20:31".split(" ")[0]}${st&&st.fw?" · logger firmware "+st.fw+(st.fb?" (build "+st.fb+")":""):""}</div>`;
+ html+=`<div class="muted" style="text-align:center;margin:10px 0">App ${"2026-12-03 10:21".split(" ")[0]}${st&&st.fw?" · logger firmware "+st.fw+(st.fb?" (build "+st.fb+")":""):""}</div>`;
  document.getElementById("sheetbtns").innerHTML=html;
  // Data & storage lives in ONE place — its own sheet (MANAGE); Settings carries the one-line
  // summary (review4 F16: it used to be rendered here AND as the DATA & STORAGE sheet)
@@ -15211,7 +15284,8 @@ function dataPips(s, big, still){
  const ph = L.phone==="full" ? pip("ok","PHONE: ALL","the full recording is on this phone")
   : L.phone==="trail" ? pip("warn","PHONE: PART",L.detail.shed?"the full copy was dropped to make room — only the live trail is left":"only the live trail is on this phone")
   : pip("bad","PHONE: NONE","no track data on this phone");
- const sh = s.imported ? pip("dim","FROM "+who,"someone shared this session with you")
+ const sh = s.importedFrom ? pip("dim","FROM "+esc(s.importedFrom),"opened from a "+esc(s.importedFrom)+" file (91-import)")
+  : s.imported ? pip("dim","FROM "+who,"someone shared this session with you")
   : L.shared==="group" ? pip("ok","SHARED","shared with your group")
   : L.shared==="link" ? pip("ok","SHARED","a share link exists")
   : pip("dim","NOT SHARED","not shared");
@@ -16721,7 +16795,7 @@ function stClose(){ const el=document.getElementById("stOverlay"); if(el){ el.re
 function stReportText(){
  const r=stLast; if(!r) return "";
  const lines=[`RaceLogger self-test — ${r.failed?r.failed+" of "+r.rows.length+" FAILED":"all "+r.rows.length+" passed"} in ${r.secs.toFixed(1)} s`,
-  `app build 2026-12-02 20:31`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
+  `app build 2026-12-03 10:21`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
   `browser: ${navigator.userAgent}`, `when: ${new Date(r.at).toISOString()}`, ""];
  for(const x of r.rows) lines.push(`${x.ok?"PASS":"FAIL"}  ${x.name}${x.ms?" ("+(x.ms/1000).toFixed(1)+" s)":""} — ${x.why}`);
  return lines.join("\n");
@@ -18482,7 +18556,7 @@ function dopTickFrac(u, v0, v1){
 //    may be running). Builds are compared by stamp (sw.js VERSION = rl-<build digits>).
 //  - map pictures (satellite tiles) need signal: when they fail, the map keeps the lines and
 //    trail on a plain background and says "Map pictures need signal" instead of looking broken.
-const OFF_BUILD="2026-12-02 20:31".replace(/\D/g,"");
+const OFF_BUILD="2026-12-03 10:21".replace(/\D/g,"");
 let offSwReg=null, offUpdNoted=false, offLastCheck=Date.now();
 function offSwVersion(){
  return new Promise(res=>{
@@ -23843,6 +23917,11 @@ function chOpenPicker(opts){
   + `<button class="minib ch-actbtn" onclick="chOpenEditor(null, chPickReopen)">+ NEW MATH CHANNEL</button>`
   + `<button class="minib ch-actbtn" onclick="chOpenManager(chPickReopen)">MANAGE · CAR MASS</button>`
   + `</div>`;
+ // search (gap #2, docs/overhaul/competitor-gaps-2026-12.md; AiM RS3 added one in 2026): type part of a name, unit or
+ // formula and only the matching channels stay; the groups with nothing left fold away; clear it and all are back
+ h += `<input type="search" class="ch-find" id="chFind" placeholder="Search channels — name, unit or formula" aria-label="Search channels"`
+  + ` autocomplete="off" spellcheck="false" value="${esc(opts.q || "")}" oninput="chFindApply(this.value)">`
+  + `<div class="cmp-none ch-find-none" id="chFindNone" hidden>No channel matches — clear the search to see them all.</div>`;
  h += `<div class="cmp-sec">Recorded</div>` + rec.map(rowHtml).join("");
  if(obdCh.length) h += `<div class="cmp-sec">Engine (OBD-II)</div>` + obdCh.map(rowHtml).join("");
  h += `<div class="cmp-sec">Derived</div>` + der.map(rowHtml).join("");
@@ -23851,6 +23930,26 @@ function chOpenPicker(opts){
  h += `</div>`;
  sb.innerHTML = h;
  sheetUp();
+ if(opts.q) chFindApply(opts.q);
+ // a keyboard is there on a computer: the cursor waits in the search (on a phone it would cover the list)
+ if(typeof ws!=="undefined" && ws && ws.mode==="desk") setTimeout(()=>{ const f=document.getElementById("chFind"); if(f) try{ f.focus({preventScroll:true}); }catch(_){} }, 60);
+}
+function chFindApply(q){
+ if(_chPickState) _chPickState.q = q;   // kept when the picker reopens (after + NEW MATH CHANNEL, MANAGE)
+ const sheet = document.querySelector("#sheetbtns .ch-sheet"); if(!sheet) return;
+ const words = String(q || "").toLowerCase().split(/\s+/).filter(Boolean);
+ let shown = 0, sec = null, secN = 0;
+ const close = () => { if(sec) sec.hidden = words.length > 0 && secN === 0; };
+ for(const el of sheet.children){
+  if(el.classList.contains("cmp-sec")){ close(); sec = el; secN = 0; continue; }
+  if(el.classList.contains("ch-row")){
+   const ok = !words.length || !el.dataset.ch || words.every(w => el.textContent.toLowerCase().includes(w) || el.dataset.ch.toLowerCase().includes(w));
+   el.hidden = !ok; if(ok && el.dataset.ch){ shown++; secN++; }
+  }
+  else if(el.classList.contains("cmp-none") && !el.classList.contains("ch-find-none")) el.hidden = words.length > 0;
+ }
+ close();
+ const none = document.getElementById("chFindNone"); if(none) none.hidden = !(words.length && !shown);
 }
 function chPickReopen(){ if(_chPickState) chOpenPicker(_chPickState); else hideSheet(); }
 function chPickSelect(id){
@@ -28074,7 +28173,7 @@ async function backupExportToWritable(writable, opts){
  }catch(_){}
 
  const createdAt = opts.createdAt || Date.now();
- const appVersion = "2026-12-02 20:31";
+ const appVersion = "2026-12-03 10:21";
  const enc = new TextEncoder();
  const sha = new BackupSha256();
  const cs = new CompressionStream("gzip");
@@ -30802,7 +30901,7 @@ function sdFreeDriveDress(){
  const st=sdStats(sdPts);
  const tl=document.getElementById("anaTitle");
  if(tl && s){
-  const who=s.imported?(s.driver?s.driver+"'s free drive":"Shared free drive"):"Free drive";
+  const who=s.importedFrom?`${s.trackName||"Drive"} (${s.importedFrom})`:s.imported?(s.driver?s.driver+"'s free drive":"Shared free drive"):"Free drive";   // 91-import: a GPX / VBO / CSV file
   const l2=`${fmtDay(s.startedAt)} · ${fmtClock(s.startedAt)}${st?` · ${sdDist(st.dist)} · ${sdDur(st.time)}`:""}`;
   tl.innerHTML=`<span class="r4-t1">${esc(who)}</span><span class="r4-t2">${esc(l2)}</span>`; tl.title=who+" · "+l2;
  }
@@ -34081,6 +34180,7 @@ function wsApply(){
  const k=wsKindNow(); if(k!==ws.kind){ ws.kind=k; ws.gz={}; }
  const L=wsLayout(), root=document.getElementById("ws");
  document.body.classList.toggle("ws-desk", ws.mode==="desk");
+ document.body.classList.toggle("ws-t1", ws.mode==="desk" && wsTier()===1);   // mid-size screens (under 1600 px): see zzzzzz-density.css
  for(const p of L.panels){
   const f=wsFrame(p);
   root.appendChild(f);   // DOM order = layout order
@@ -36120,6 +36220,65 @@ function wsxBoard(on){
 // the board loads after the module is laid out: once it lands, check again whether it has anything to show
 { const _r=lbRefresh; lbRefresh=async function(){ try{ return await _r.apply(this, arguments); } finally { try{ wsxQuiet(); }catch(_){} } }; }
 
+// ================= PHONE PASS (88-phone): the Customise sheet on a phone =================
+// Josh 2026-12-01: "why can't I mess with and change the modules within their space? move them around … Ultimate
+// flexibility". The phone stacks modules in one column, so moving = order. Each row's name is a handle: press and drag
+// it up or down and the module moves there (▲ ▼ still work, one step at a time). Each row's settings button is the same
+// ⋯ the module has in its corner (SETTINGS took the room the module's name needed: "Readout at / the cursor").
+// The SCREENS button keeps all its words, as a title and a caption (it was cut off at "NAME YOUR OWN…").
+(function(){
+ const _cs=wsCustomiseSheet;
+ wsCustomiseSheet=function(){ const r=_cs.apply(this, arguments); try{ phCustDecorate(); }catch(_){} return r; };
+})();
+function phCustDecorate(){
+ const box=document.getElementById("wsCust"); if(!box) return;
+ const sc=document.getElementById("wscBtn");
+ if(sc && !sc.querySelector("small")) sc.innerHTML='SCREENS<small>SAVE · USE · NAME YOUR OWN</small>';
+ for(const row of box.querySelectorAll(".ws-crow")){
+  const id=row.dataset.p, name=(row.querySelector(".ws-ct")||{}).textContent||id;
+  for(const b of row.querySelectorAll("button.minib")) if(b.textContent.trim()==="SETTINGS"){
+   b.textContent="⋯"; b.classList.add("ph-more"); b.setAttribute("aria-label", `${name} settings`); b.title=`${name} settings`; }
+  const ct=row.querySelector(".ws-ct"); if(ct && !ct._ph){ ct._ph=1; ct.title="Drag up or down to move"; ct.addEventListener("pointerdown", e=>phDragStart(e, row)); }
+ }
+}
+// drag a row: it follows the finger; on release the module goes before the row under it (or last)
+function phDragStart(e, row){
+ if(e.button>0) return;
+ const box=document.getElementById("wsCust"), rows=()=>[...box.querySelectorAll(".ws-crow")];
+ const y0=e.clientY; let moved=false, target=null, after=false;
+ const clear=()=>rows().forEach(r=>r.classList.remove("ws-dropb","ws-dropa"));
+ const mv=ev=>{
+  const dy=ev.clientY-y0; if(!moved && Math.abs(dy)<8) return;
+  if(!moved){ moved=true; row.classList.add("ws-drag"); }
+  ev.preventDefault(); row.style.transform=`translateY(${dy}px)`;
+  clear(); target=null;
+  for(const r of rows()){ if(r===row) continue; const b=r.getBoundingClientRect();
+   if(ev.clientY>=b.top && ev.clientY<b.bottom){ target=r; after=ev.clientY>b.top+b.height/2; r.classList.add(after?"ws-dropa":"ws-dropb"); break; } }
+  // near the sheet's edges, scroll it
+  const sh=box.closest("[style*='overflow'],.sheet,#sheet")||box.parentElement, sb=sh.getBoundingClientRect();
+  if(ev.clientY<sb.top+40) sh.scrollTop-=12; else if(ev.clientY>sb.bottom-40) sh.scrollTop+=12;
+ };
+ const up=()=>{
+  removeEventListener("pointermove", mv); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
+  row.classList.remove("ws-drag"); row.style.transform=""; clear();
+  if(!moved || !target) return;
+  const id=row.dataset.p, R=rows(), ti=R.indexOf(target);
+  const before=after ? (R[ti+1]===row ? R[ti+2] : R[ti+1]) : target;
+  phMoveTo(id, before ? before.dataset.p : null);
+ };
+ addEventListener("pointermove", mv, {passive:false}); addEventListener("pointerup", up); addEventListener("pointercancel", up);
+}
+// move a module to just before another (null = last), keep the sheet where it was
+function phMoveTo(id, beforeId){
+ if(beforeId===id) return;
+ if(beforeId==null){ const P=wsLayout().panels, i=P.findIndex(p=>p.id===id); if(i<0) return; const [x]=P.splice(i,1); P.push(x); wsLayout().preset=null; wsSave(); wsApply(); }
+ else wsMoveBefore(id, beforeId);
+ try{ wsAfterChange(); }catch(_){}
+ const box=document.getElementById("wsCust"), sh=box&&(box.closest("[style*='overflow'],.sheet,#sheet")||box.parentElement), st=sh?sh.scrollTop:0;
+ wsCustomiseSheet();
+ const b2=document.getElementById("wsCust"), sh2=b2&&(b2.closest("[style*='overflow'],.sheet,#sheet")||b2.parentElement); if(sh2) sh2.scrollTop=st;
+}
+
 // ================= quality of life, round 2 (88) =================
 //  1. Inline rename: tap a session's title (session view) or a layout's name (MAP drawer card) and type in place;
 //     Enter or leaving the box saves, Escape cancels. A session's own name shows on its Sessions card and in its
@@ -36492,5 +36651,193 @@ function dmPerfApply(){
 }
 try{ dmPerfApply(); }catch(_){}
 setInterval(()=>{ try{ dmPerfApply(); }catch(_){} }, 10000);   // arriving at / leaving a venue
+
+// ================= IMPORT FROM OTHER APPS (91-import) =================
+// Gap #1 of docs/overhaul/competitor-gaps-2026-12.md: RaceChrono (GPX, 2026), Harry's / AiM (VBO) open other apps'
+// data; RaceLogger opened only its own .BIN / .json. Now OPEN A SESSION FILE also takes:
+//   .gpx  — GPX 1.0 / 1.1 tracks (RaceChrono, RaceBox, Strava, Garmin, phones; speed from the Garmin
+//           TrackPointExtension or <speed> when there, else from the positions)
+//   .vbo  — Racelogic VBOX text (VBOX, Harry's LapTimer, RaceBox, RaceChrono exports, our own VBO)
+//   .csv  — any CSV with latitude / longitude / time columns (RaceChrono v3, RaceBox, our own log CSV)
+// Each becomes a session in History, named after the file and marked with where it came from; laps, map, graphs and
+// every module work on it as on a shared session. Longitudinal / lateral g are worked out from the GPS (speed change,
+// path curvature) when the file has no g columns, like any GPS-only recording.
+const IMP_MAX=240000;   // samples (the shared-session limit)
+
+function impKind(name){ const m=/\.(gpx|vbo|csv)$/i.exec(name||""); return m?m[1].toLowerCase():null; }
+
+// ---- GPX ----
+function impParseGpx(txt){
+ const doc=new DOMParser().parseFromString(txt, "application/xml");
+ if(doc.getElementsByTagName("parsererror").length) return null;
+ const pts=[...doc.getElementsByTagNameNS("*","trkpt")].concat([...doc.getElementsByTagNameNS("*","rtept")]);
+ const kid=(e, n)=>{ for(const c of e.getElementsByTagNameNS("*", n)) return c.textContent; return null; };
+ const rows=[];
+ for(const e of pts){
+  const la=parseFloat(e.getAttribute("lat")), lo=parseFloat(e.getAttribute("lon")), tm=kid(e,"time");
+  if(!isFinite(la) || !isFinite(lo) || !tm) continue;
+  const utc=Date.parse(tm); if(!isFinite(utc)) continue;
+  const ele=parseFloat(kid(e,"ele")), sp=parseFloat(kid(e,"speed")), co=parseFloat(kid(e,"course"));
+  rows.push({utc, la, lo, alt:isFinite(ele)?ele:null, v:isFinite(sp)?sp:null, hd:isFinite(co)?co:null});
+ }
+ const nm=doc.getElementsByTagNameNS("*","name")[0];
+ return {rows, name:nm?nm.textContent.trim():null};
+}
+
+// ---- VBO (Racelogic): lat / long in minutes, long positive = WEST; time UTC hhmmss.ss; velocity km/h ----
+function impParseVbo(txt){
+ const lines=txt.split(/\r?\n/); let sec="", cols=null; const rows=[];
+ let dayBase=null, lastT=null;
+ const m=/File created on (\d\d)\/(\d\d)\/(\d{4})/.exec(lines[0]||"");
+ dayBase=m?Date.UTC(+m[3], +m[2]-1, +m[1]):Date.UTC(2000,0,1);
+ for(const raw of lines){
+  const l=raw.trim(); if(!l) continue;
+  const h=/^\[(.+)\]$/.exec(l); if(h){ sec=h[1].toLowerCase(); continue; }
+  if(sec==="column names"){ cols=l.split(/\s+/).map(c=>c.toLowerCase()); continue; }
+  if(sec!=="data" || !cols) continue;
+  const f=l.split(/[\s,]+/), g=n=>{ const i=cols.indexOf(n); return i<0?NaN:parseFloat(f[i]); };
+  const tRaw=f[cols.indexOf("time")]; if(tRaw==null) continue;
+  const hh=+tRaw.slice(0,2), mm=+tRaw.slice(2,4), ss=parseFloat(tRaw.slice(4));
+  let t=dayBase+((hh*60+mm)*60+ss)*1000;
+  if(lastT!=null && t<lastT-43200000){ dayBase+=86400000; t+=86400000; }   // past midnight UTC
+  lastT=t;
+  const la=g("lat")/60, lo=-g("long")/60;
+  if(!isFinite(la) || !isFinite(lo) || (la===0 && lo===0)) continue;
+  const v=g("velocity"), hd=g("heading"), alt=g("height"), ax=g("longacc"), ay=g("latacc"), sv=g("sats");
+  rows.push({utc:t, la, lo, v:isFinite(v)?v/3.6:null, hd:isFinite(hd)?hd:null, alt:isFinite(alt)?alt:null,
+   ax:isFinite(ax)?ax:null, ay:isFinite(ay)?ay:null, sv:isFinite(sv)?sv:null});
+ }
+ return {rows, name:null};
+}
+
+// ---- CSV: find the header row with latitude + longitude, a time column and (if there) speed / g columns ----
+function impParseCsv(txt){
+ const lines=txt.split(/\r?\n/), split=l=>l.split(l.includes("\t")?"\t":l.split(";").length>l.split(",").length?";":",").map(x=>x.trim().replace(/^"|"$/g,""));
+ let hi=-1, H=null;
+ for(let i=0;i<Math.min(lines.length,80);i++){ const c=split(lines[i]).map(x=>x.toLowerCase());
+  if(c.some(x=>/^lat(itude)?\b/.test(x)) && c.some(x=>/^(lon|lng|long)(gitude)?\b/.test(x))){ hi=i; H=c; break; } }
+ if(hi<0) return null;
+ const find=re=>H.findIndex(x=>re.test(x));
+ const iLa=find(/^lat(itude)?\b/), iLo=find(/^(lon|lng|long)(gitude)?\b/);
+ const iUtc=find(/^(utc|timestamp|date ?time|datetime)\b/), iT=find(/^(time|elapsed|elapsed_time|millis|t)\b/);
+ const iV=find(/^(speed|velocity|speed_ms)\b/), iHd=find(/^(heading|bearing|course)/), iAlt=find(/^(alt|altitude|ele|elevation)/);
+ const iAx=find(/^(ax|longitudinal|long(itudinal)?[_ ]?acc|ax_g|accel_x)/), iAy=find(/^(ay|lateral|lat(eral)?[_ ]?acc|ay_g|accel_y)/);
+ const iTy=H[0]==="type"?0:-1;   // our own log CSV: G rows only
+ const hv=iV>=0?H[iV]:"", mph=/mph/.test(hv), kmh=/km|kph/.test(hv);
+ const tUnit=iT>=0?H[iT]:"", ms=/millis|\(ms\)|_ms/.test(tUnit);
+ const rows=[]; let unitLine=null;
+ for(let i=hi+1;i<lines.length;i++){
+  const c=split(lines[i]); if(c.length<2) continue;
+  if(iTy>=0 && c[0]!=="G") continue;
+  const la=parseFloat(c[iLa]), lo=parseFloat(c[iLo]);
+  if(!isFinite(la) || !isFinite(lo)){ if(unitLine==null && i<=hi+3) unitLine=c.join(" ").toLowerCase(); continue; }
+  let utc=NaN;
+  if(iUtc>=0){ const s=c[iUtc]; const n=parseFloat(s); utc=/^\d{9,}(\.\d+)?$/.test(s)?(n>1e11?n:n*1000):Date.parse(s); }
+  if(!isFinite(utc) && iT>=0){ const n=parseFloat(c[iT]); if(isFinite(n)) utc=ms?n:n*1000; }
+  if(!isFinite(utc)) continue;
+  let v=iV>=0?parseFloat(c[iV]):NaN;
+  if(isFinite(v)){ const u=unitLine||""; v= mph||/mph/.test(u) ? v*0.44704 : (kmh||/km\/h|kph/.test(u)) ? v/3.6 : v; }
+  const g=k=>{ const n=k>=0?parseFloat(c[k]):NaN; return isFinite(n)?n:null; };
+  rows.push({utc, la, lo, v:isFinite(v)?v:null, hd:g(iHd), alt:g(iAlt), ax:g(iAx), ay:g(iAy)});
+ }
+ return {rows, name:null};
+}
+
+// ---- fill in what the file didn't have: speed, heading, g from the positions; t in seconds from the start ----
+function impSamples(rows){
+ rows=rows.filter(r=>Math.abs(r.la)<=90 && Math.abs(r.lo)<=180).sort((a,b)=>a.utc-b.utc);
+ // drop repeated timestamps
+ rows=rows.filter((r,i)=>i===0 || r.utc>rows[i-1].utc);
+ if(rows.length<10) return null;
+ const R=6371000, rad=Math.PI/180, la0=rows[0].la*rad;
+ const xy=rows.map(r=>[ (r.lo-rows[0].lo)*rad*R*Math.cos(la0), (r.la-rows[0].la)*rad*R ]);
+ const n=rows.length, t=rows.map(r=>(r.utc-rows[0].utc)/1000);
+ // a window of about ±0.5 s for derivatives (at least one sample each side)
+ const win=i=>{ let a=i, b=i; while(a>0 && t[i]-t[a]<0.5) a--; while(b<n-1 && t[b]-t[i]<0.5) b++; return [a,b]; };
+ const needV=rows.some(r=>r.v==null);
+ const v=rows.map((r,i)=>{ if(!needV && r.v!=null) return r.v; const [a,b]=win(i), dt=t[b]-t[a]; return dt>0?Math.hypot(xy[b][0]-xy[a][0], xy[b][1]-xy[a][1])/dt:0; });
+ const hd=rows.map((r,i)=>{ if(r.hd!=null) return r.hd; const [a,b]=win(i); return (Math.atan2(xy[b][0]-xy[a][0], xy[b][1]-xy[a][1])/rad+360)%360; });
+ const G=9.80665, haveAx=rows.some(r=>r.ax!=null), haveAy=rows.some(r=>r.ay!=null);
+ return rows.map((r,i)=>{
+  const [a,b]=win(i), dt=t[b]-t[a];
+  let ax=r.ax, ay=r.ay;
+  if(!haveAx) ax=dt>0?(v[b]-v[a])/dt/G:0;
+  if(!haveAy){ let dh=hd[b]-hd[a]; dh=((dh+540)%360)-180; ay=dt>0 && v[i]>2?v[i]*(dh*rad/dt)/G:0; }
+  return {t:+t[i].toFixed(3), la:+r.la.toFixed(7), lo:+r.lo.toFixed(7), v:+v[i].toFixed(3),
+   ax:ax==null?undefined:+(+ax).toFixed(3), ay:ay==null?0:+(+ay).toFixed(3), utc:r.utc};
+ });
+}
+
+// ---- file → a session in History ----
+async function impOpenOther(f){
+ const kind=impKind(f.name), txt=await f.text();
+ let P=null;
+ try{ P = kind==="gpx" ? impParseGpx(txt) : kind==="vbo" ? impParseVbo(txt) : impParseCsv(txt); }catch(_){ P=null; }
+ if(!P && kind!=="gpx" && /<gpx[\s>]/.test(txt.slice(0,2000))) P=impParseGpx(txt);
+ if(!P && /\[column names\]/i.test(txt)) P=impParseVbo(txt);
+ const S=P && impSamples(P.rows||[]);
+ if(!S){ rlNote(`${f.name}: no GPS track found in it (it needs time, latitude and longitude for each point).`); return null; }
+ const from=(kind||"file").toUpperCase(), base=String(P.name||f.name.replace(/\.[^.]+$/,"")).slice(0,40).trim();
+ const step=Math.max(1, Math.ceil(S.length/IMP_MAX)), hires=S.filter((_,i)=>i%step===0);
+ // the 10 Hz trail: one sample per 0.1 s at most
+ const trail=[]; let last=-1; for(const s of S){ if(s.t-last>=0.099){ trail.push({t:s.t, la:s.la, lo:s.lo, v:s.v, ay:s.ay}); last=s.t; } }
+ const b={app:"RaceLogger", version:1, track:base, mode:"loop", startedAt:S[0].utc, endedAt:S[S.length-1].utc, gates:[],
+  attempts:[], trail10hz:trail.slice(0,40000), hires:hires.map(({utc,...r})=>r)};
+ const id=importBundle(b); if(!id) return null;
+ const s=db.sessions.find(x=>x.id===id);
+ s.trackName=base; s.importedFrom=from; s.importFile=String(f.name).slice(0,80);
+ saveDb(); renderHistory();
+ (typeof rlToast==="function"?rlToast:rlNote)(`Opened ${f.name} (${from}, ${S.length} points). It's in your Sessions.`);
+ openSessionView(id);
+ return id;
+}
+// an imported file has no live-timed laps: its laps come from the recording when the session view finds them
+// (63-sessdata's unified laps). Their count and best are kept on the session so its card in Sessions shows them too.
+(function(){
+ const _d=sdDecorateRuns;
+ sdDecorateRuns=function(s, unified){
+  try{ if(s && s.importedFrom && unified && Array.isArray(unified.extra)){
+   const minLap=settings.minLapS||10, L=unified.extra.filter(l=>l && !l.out && !l.pit && l.time>=minLap);
+   const v={n:L.length, best:L.length?Math.min(...L.map(l=>l.time)):null};
+   if(!s.impLaps || s.impLaps.n!==v.n || s.impLaps.best!==v.best){ s.impLaps=v; saveDb(); if(typeof _histDirty!=="undefined") _histDirty=true; }
+  } }catch(_){}
+  return _d.apply(this, arguments);
+ };
+ const _n=sessionLapCount, _b=sessionBest;
+ sessionLapCount=function(s){ const n=_n.apply(this, arguments); return !n && s && s.impLaps ? s.impLaps.n : n; };
+ sessionBest=function(s){ const b=_b.apply(this, arguments); return b==null && s && s.impLaps ? s.impLaps.best : b; };
+})();
+// OPEN A SESSION FILE: .gpx / .vbo / .csv go here; .json and .BIN as before
+(function(){
+ const _o=openAnyFile;
+ openAnyFile=function(inp){
+  const f=inp && inp.files && inp.files[0];
+  if(f && impKind(f.name)){ inp.value=""; impOpenOther(f); return; }
+  return _o.apply(this, arguments);
+ };
+ document.addEventListener("DOMContentLoaded", impAccept); if(document.readyState!=="loading") impAccept();
+ function impAccept(){ const a=document.getElementById("anafile"); if(a && !/gpx/.test(a.accept)) a.accept+=",.gpx,.vbo,.csv";
+  // the button says which files it opens
+  for(const b of document.querySelectorAll('button[onclick*="anafile"]')) if(/\.json or \.BIN/.test(b.textContent)) b.textContent="OPEN A SESSION FILE (.json · .BIN · GPX · VBO · CSV)"; }
+})();
+
+// ================= FAVOURITE SESSIONS (92-favourites) =================
+// Gap #3 of docs/overhaul/competitor-gaps-2026-12.md (RaceBox added favourites): ☆ on each session card in Sessions
+// marks it ★; a ★ FAVOURITES chip joins ALL · LAPS · RUNS · DRAG · DRIVES once one is starred and lists only those.
+// Starring changes nothing else about a session (kept in the backup with the rest of it).
+HIST_KINDS.push(["fav","★ FAVOURITES"]);
+(function(){ const _m=histKindMatch; histKindMatch=function(s, k){ return k==="fav" ? !!s.fav : _m.apply(this, arguments); }; })();
+function favBtnHtml(s){
+ const on=!!s.fav;
+ return `<button type="button" class="hs-fav${on?" on":""}" aria-pressed="${on}" aria-label="${on?"Remove from favourites":"Add to favourites"}" title="${on?"Favourite — tap to remove":"Add to favourites"}" onclick="event.stopPropagation();favToggle('${s.id}')">${on?"★":"☆"}</button>`;
+}
+function favToggle(id){
+ const s=db.sessions.find(x=>x.id===id); if(!s) return;
+ if(s.fav) delete s.fav; else s.fav=true;
+ saveDb();
+ // the last favourite gone while the list shows only favourites: back to ALL
+ if(histKind==="fav" && !db.sessions.some(x=>x.fav)) histKind="all";
+ try{ renderHistoryList(); }catch(_){}
+}
 
 </script></body></html>
