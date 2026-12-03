@@ -2348,7 +2348,7 @@ body:not(.ws-desk) .sd-hud .sd-row > .card > .l:first-child{text-overflow:ellips
 #wscBtn small{display:block;font-size:11px;font-weight:600;letter-spacing:.04em;opacity:.75;margin-top:1px}
 #wscBtn{white-space:nowrap;padding-top:6px;padding-bottom:6px}
 /* channel chips (time at speed and g): one line each */
-.hst-seg .hst-segb{white-space:nowrap;font-size:12px;padding:0 6px}
+.hst-seg .hst-segb{white-space:nowrap;flex:1 1 auto;min-width:max-content;padding:0 8px}
 /* three-way choices in settings (ALL CORNERS · FOCUS ONLY · OFF): one line each */
 @media (max-width:420px){ .seg3.cl-seg > button{white-space:nowrap;font-size:13px;padding-left:4px;padding-right:4px} }
 
@@ -2371,6 +2371,7 @@ body:not(.ws-desk) .sd-hud .sd-row > .card > .l:first-child{text-overflow:ellips
 .hs-fav{min-width:40px;min-height:40px;padding:0;margin:0 4px 0 0;border:1px solid var(--t-line,#3a3f47);border-radius:4px;
  background:transparent;color:var(--t-ink3,#999);font-size:20px;line-height:1;cursor:pointer;vertical-align:middle}
 .hs-fav.on{color:#e8b400;border-color:#e8b400}
+.bestcol .hs-fav{display:block;margin:0 0 4px auto}
 
 </style></head><body>
 <!-- STATUS STRIP: link state (word + dot) · venue/layout chip · data indicator · settings.
@@ -4887,8 +4888,8 @@ function renderHistoryList(opts){
   if(drv) return `<div class="sesscard g3-card r4-scard fd-scard" onclick="openSessionView('${s.id}')">
     <div class="meta"><div class="g3-venue">${esc(nm.venue)}</div>
      <div class="sub">${fmtWeekday(s.startedAt)} · ${fmtClock(s.startedAt)}${driveCardSub(s)?" · "+esc(driveCardSub(s)):""}</div>
-     <div class="g3-chips">${typeof favBtnHtml==="function"?favBtnHtml(s):""}${live?'<span class="badge live">LIVE</span>':''}<span class="g3-chip">DRIVE</span><button class="minib fd-mkbtn" onclick="event.stopPropagation();driveMakeTrack('${s.id}')">MAKE A TRACK FROM THIS</button></div></div>
-    <div class="bestcol">${driveCardBest(s)}</div><div class="chev">›</div>
+     <div class="g3-chips">${live?'<span class="badge live">LIVE</span>':''}<span class="g3-chip">DRIVE</span><button class="minib fd-mkbtn" onclick="event.stopPropagation();driveMakeTrack('${s.id}')">MAKE A TRACK FROM THIS</button></div></div>
+    <div class="bestcol">${typeof favBtnHtml==="function"?favBtnHtml(s):""}${driveCardBest(s)}</div><div class="chev">›</div>
     <div class="r4-pips">${typeof dataPips==="function"?dataPips(s,false,true):vintageBadge(s)}</div></div>`;
   return `<div class="sesscard g3-card r4-scard" onclick="openSessionView('${s.id}')">
     <div class="meta">
@@ -4896,9 +4897,9 @@ function renderHistoryList(opts){
      <div class="sub">${fmtWeekday(s.startedAt)}
       · ${fmtClock(s.startedAt)}
       ${(n||!held)?`· ${n} ${word}${n===1?'':'s'} `:''}${saysShape?'':`· ${stage?'point-to-point':'loop'}`}</div>
-     <div class="g3-chips">${typeof favBtnHtml==="function"?favBtnHtml(s):""}${live?'<span class="badge live">LIVE</span>':''}${held?`<span class="g3-chip ask">WHICH LAYOUT? · ${held} ${stage?'run':'lap'}${held===1?'':'s'} waiting</span>`:''}${(s.layoutParts&&typeof sessionLayoutsOf==="function"?sessionLayoutsOf(s):[]).map(p=>`<span class="g3-chip">${esc(p.name)} · ${p.n} ${p.mode==="stage"?'run':'lap'}${p.n===1?'':'s'} · best ${p.best!=null?fmt(p.best):'--'}</span>`).join("")}${s.importedFrom?`<span class="g3-chip">IMPORTED ${esc(s.importedFrom)}</span>`:s.imported?'<span class="g3-chip">SHARED WITH YOU</span>':''}</div>
+     <div class="g3-chips">${live?'<span class="badge live">LIVE</span>':''}${held?`<span class="g3-chip ask">WHICH LAYOUT? · ${held} ${stage?'run':'lap'}${held===1?'':'s'} waiting</span>`:''}${(s.layoutParts&&typeof sessionLayoutsOf==="function"?sessionLayoutsOf(s):[]).map(p=>`<span class="g3-chip">${esc(p.name)} · ${p.n} ${p.mode==="stage"?'run':'lap'}${p.n===1?'':'s'} · best ${p.best!=null?fmt(p.best):'--'}</span>`).join("")}${s.importedFrom?`<span class="g3-chip">IMPORTED ${esc(s.importedFrom)}</span>`:s.imported?'<span class="g3-chip">SHARED WITH YOU</span>':''}</div>
     </div>
-    <div class="bestcol"><div class="k">${best!=null&&sessionIsPb(s)?'<span class="g3-pb">PB</span> ':''}Best</div><div class="t">${best!=null?fmt(best):'--'}</div></div>
+    <div class="bestcol">${typeof favBtnHtml==="function"?favBtnHtml(s):""}<div class="k">${best!=null&&sessionIsPb(s)?'<span class="g3-pb">PB</span> ':''}Best</div><div class="t">${best!=null?fmt(best):'--'}</div></div>
     <div class="chev">›</div>
     <div class="r4-pips">${typeof dataPips==="function"?dataPips(s,false,true):vintageBadge(s)}</div>
    </div>`;
@@ -9204,7 +9205,7 @@ function openSettings(){
   ${typeof runSelfTest==="function"?`<button class="b" id="selfTestBtn" style="margin-top:6px" onclick="runSelfTest()">RUN SELF-TEST</button>
   ${note("about 20 s: demo days, imports, exports and the board through a sealed copy of the app — your data isn't touched")}`:""}`;
  // plain words (review4 F17): no design codename, the firmware as "3 (build 6)"
- html+=`<div class="muted" style="text-align:center;margin:10px 0">App ${"2026-12-03 06:09".split(" ")[0]}${st&&st.fw?" · logger firmware "+st.fw+(st.fb?" (build "+st.fb+")":""):""}</div>`;
+ html+=`<div class="muted" style="text-align:center;margin:10px 0">App ${"2026-12-03 10:21".split(" ")[0]}${st&&st.fw?" · logger firmware "+st.fw+(st.fb?" (build "+st.fb+")":""):""}</div>`;
  document.getElementById("sheetbtns").innerHTML=html;
  // Data & storage lives in ONE place — its own sheet (MANAGE); Settings carries the one-line
  // summary (review4 F16: it used to be rendered here AND as the DATA & STORAGE sheet)
@@ -16794,7 +16795,7 @@ function stClose(){ const el=document.getElementById("stOverlay"); if(el){ el.re
 function stReportText(){
  const r=stLast; if(!r) return "";
  const lines=[`RaceLogger self-test — ${r.failed?r.failed+" of "+r.rows.length+" FAILED":"all "+r.rows.length+" passed"} in ${r.secs.toFixed(1)} s`,
-  `app build 2026-12-03 06:09`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
+  `app build 2026-12-03 10:21`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
   `browser: ${navigator.userAgent}`, `when: ${new Date(r.at).toISOString()}`, ""];
  for(const x of r.rows) lines.push(`${x.ok?"PASS":"FAIL"}  ${x.name}${x.ms?" ("+(x.ms/1000).toFixed(1)+" s)":""} — ${x.why}`);
  return lines.join("\n");
@@ -18555,7 +18556,7 @@ function dopTickFrac(u, v0, v1){
 //    may be running). Builds are compared by stamp (sw.js VERSION = rl-<build digits>).
 //  - map pictures (satellite tiles) need signal: when they fail, the map keeps the lines and
 //    trail on a plain background and says "Map pictures need signal" instead of looking broken.
-const OFF_BUILD="2026-12-03 06:09".replace(/\D/g,"");
+const OFF_BUILD="2026-12-03 10:21".replace(/\D/g,"");
 let offSwReg=null, offUpdNoted=false, offLastCheck=Date.now();
 function offSwVersion(){
  return new Promise(res=>{
@@ -28172,7 +28173,7 @@ async function backupExportToWritable(writable, opts){
  }catch(_){}
 
  const createdAt = opts.createdAt || Date.now();
- const appVersion = "2026-12-03 06:09";
+ const appVersion = "2026-12-03 10:21";
  const enc = new TextEncoder();
  const sha = new BackupSha256();
  const cs = new CompressionStream("gzip");
