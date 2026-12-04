@@ -2747,6 +2747,43 @@ body.mt-editing #mapwrap::after{border-width:2px}
 #tracksHome .g3-newlayout{min-height:48px}
 @media (orientation: landscape) and (min-width: 1100px){ #tracksHome .g3-newlayout{min-height:36px} }
 
+/* ==== room to breathe (Josh 2026-12-04: "I like having all the information, but is it necessary for it to all be
+   visible at once?") — everything stays, the essentials show, the rest is one tap away ==== */
+/* THIS TRACK | ALL TRACKS: the panel shows one or the other */
+.tp-views{display:flex;gap:0;margin:4px 0 12px;border-bottom:1px solid var(--t-line)}
+.tp-vt{flex:1 1 0;min-height:44px;background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;color:var(--t-ink3, #888);
+ font:inherit;font-size:13px;font-weight:800;letter-spacing:.08em;cursor:pointer}
+.tp-vt.on{color:var(--t-ink1, #eee);border-bottom-color:var(--t-ink1, #eee)}
+.tp-vn{font-weight:600;color:var(--t-ink3, #888);margin-left:4px}
+#mtBody:not([data-view=all]) #tpPage:not([hidden]) + #tracksHome{display:none}
+#mtBody[data-view=all] #tpPage > :not(.tp-views){display:none}
+/* the toolbar: three everyday tools + MORE, one even row */
+.tp-tools .tp-morebtn{flex:0 0 auto}
+.tp-moremenu{min-width:200px;padding:4px 0}
+.tp-mitem{display:flex;align-items:center;width:100%;min-height:44px;padding:0 14px;background:none;border:0;color:var(--t-ink1, #eee);
+ font:inherit;font-size:14px;font-weight:700;letter-spacing:.04em;text-align:left;cursor:pointer}
+.tp-mitem:hover,.tp-mitem:focus-visible{background:var(--t-surface3, rgba(255,255,255,.06))}
+.tp-mitem.tp-del{color:var(--bad);border-top:1px solid var(--t-line);margin-top:4px}
+.tp-mitem.tp-mon{color:var(--t-ink3, #888);cursor:default}
+/* sections fold: heading + chevron + a one-line summary; open shows everything */
+.tp-sec{padding:4px 0 8px}
+.tp-sec + .tp-sec{margin-top:2px}
+.tp-h.tp-fold{cursor:pointer;min-height:48px}
+.tp-chev{display:inline-block;width:16px;margin-right:2px;color:var(--t-ink2, #bbb);font-size:15px;line-height:1}
+.tp-sum{flex:1 1 auto;min-width:0;font-size:13px;color:var(--t-ink2, #bbb);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tp-sum b{color:var(--t-ink1, #eee);font-variant-numeric:tabular-nums}
+.tp-sec:not(.tp-shut) .tp-sum{display:none}
+.tp-sec.tp-shut > :not(.tp-h){display:none}
+.tp-sec.tp-shut .tp-h .tp-n{display:none}
+.tp-sec.tp-shut{padding-bottom:4px}
+.tp-tiles{margin-top:4px}
+@media (orientation: landscape) and (min-width: 1100px){ .tp-h.tp-fold{min-height:40px} .tp-mitem{min-height:36px;font-size:13px} .tp-vt{min-height:38px} }
+/* tile labels and notes say themselves whole ("BEST POSSI…", "from your PB l…" were cut) */
+.tp-tile .tp-k,.tp-tile .tp-s{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
+[data-sec=times] .tp-tiles{grid-template-columns:repeat(3, minmax(0, 1fr))}
+/* a phone: finger-sized tabs and 14 px text (the computer sizes above are smaller) */
+@media not ((orientation: landscape) and (min-width: 1100px)){ .tp-vt{min-height:48px;font-size:14px} .tp-sum{font-size:14px} }
+
 </style></head><body>
 <!-- STATUS STRIP: link state (word + dot) · venue/layout chip · data indicator · settings.
      Always visible. Tap the link part = Connection centre. -->
@@ -9653,7 +9690,7 @@ function openSettings(){
   ${typeof runSelfTest==="function"?`<button class="b" id="selfTestBtn" style="margin-top:6px" onclick="runSelfTest()">RUN SELF-TEST</button>
   ${note("about 20 s: demo days, imports, exports and the board through a sealed copy of the app — your data isn't touched")}`:""}`;
  // plain words (review4 F17): no design codename, the firmware as "3 (build 6)"
- html+=`<div class="muted" style="text-align:center;margin:10px 0">App ${"2026-12-04 14:37".split(" ")[0]}${st&&st.fw?" · logger firmware "+st.fw+(st.fb?" (build "+st.fb+")":""):""}</div>`;
+ html+=`<div class="muted" style="text-align:center;margin:10px 0">App ${"2026-12-04 17:33".split(" ")[0]}${st&&st.fw?" · logger firmware "+st.fw+(st.fb?" (build "+st.fb+")":""):""}</div>`;
  document.getElementById("sheetbtns").innerHTML=html;
  // Data & storage lives in ONE place — its own sheet (MANAGE); Settings carries the one-line
  // summary (review4 F16: it used to be rendered here AND as the DATA & STORAGE sheet)
@@ -17266,7 +17303,7 @@ function stClose(){ const el=document.getElementById("stOverlay"); if(el){ el.re
 function stReportText(){
  const r=stLast; if(!r) return "";
  const lines=[`RaceLogger self-test — ${r.failed?r.failed+" of "+r.rows.length+" FAILED":"all "+r.rows.length+" passed"} in ${r.secs.toFixed(1)} s`,
-  `app build 2026-12-04 14:37`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
+  `app build 2026-12-04 17:33`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
   `browser: ${navigator.userAgent}`, `when: ${new Date(r.at).toISOString()}`, ""];
  for(const x of r.rows) lines.push(`${x.ok?"PASS":"FAIL"}  ${x.name}${x.ms?" ("+(x.ms/1000).toFixed(1)+" s)":""} — ${x.why}`);
  return lines.join("\n");
@@ -19027,7 +19064,7 @@ function dopTickFrac(u, v0, v1){
 //    may be running). Builds are compared by stamp (sw.js VERSION = rl-<build digits>).
 //  - map pictures (satellite tiles) need signal: when they fail, the map keeps the lines and
 //    trail on a plain background and says "Map pictures need signal" instead of looking broken.
-const OFF_BUILD="2026-12-04 14:37".replace(/\D/g,"");
+const OFF_BUILD="2026-12-04 17:33".replace(/\D/g,"");
 let offSwReg=null, offUpdNoted=false, offLastCheck=Date.now();
 function offSwVersion(){
  return new Promise(res=>{
@@ -28648,7 +28685,7 @@ async function backupExportToWritable(writable, opts){
  }catch(_){}
 
  const createdAt = opts.createdAt || Date.now();
- const appVersion = "2026-12-04 14:37";
+ const appVersion = "2026-12-04 17:33";
  const enc = new TextEncoder();
  const sha = new BackupSha256();
  const cs = new CompressionStream("gzip");
@@ -37892,33 +37929,93 @@ function tpLayoutsHtml(t){
    <button type="button" class="tp-btn" onclick="mtSelectLayout(${+o.id})">SELECT</button></div>`; }).join("");
  return `<section class="tp-sec" data-sec="layouts">${tpHead("layouts","Layouts here", `<span class="tp-n">${ls.length+1}</span><button type="button" class="tp-link" onclick="nvStart()">+ NEW LAYOUT</button>`)}<div class="tp-rows">${rows}</div></section>`;
 }
-function tpToolbar(t){
+// Josh 2026-12-04: "I like having all the information, but is it necessary for it to all be visible at once?" —
+// the everyday three stay on the bar; RENAME, SHARE LINK, + NEW LAYOUT, GROUP COURSE and DELETE are one tap away in MORE
+function tpMoreItems(t){
  const admin=typeof groupState==="function"&&groupState()&&groupState().adminToken;
- const b=(lbl, fn, cls, title)=>`<button type="button" class="tp-btn${cls?" "+cls:""}" onclick="${fn}"${title?` title="${esc(title)}"`:""}>${lbl}</button>`;
+ const o=[];
+ if(typeof renameLayoutPrompt==="function") o.push(["RENAME", `renameLayoutPrompt(${+t.id})`, "Rename this layout"]);
+ o.push(["SHARE LINK", `shareTrack(${+t.id})`, "Share this layout's lines as a link"]);
+ o.push(["+ NEW LAYOUT", "nvStart()", "A new layout here"]);
+ if(admin) o.push(settings.groupCourseTrackId===t.id?["✓ GROUP COURSE", "", "This is the group's course"]:["SET AS GROUP COURSE", `mtSetGroupCourse(${+t.id})`, "Everyone in the group is timed on these lines"]);
+ o.push(["DELETE", `mtDeleteLayout(${+t.id})`, "Delete this layout and its lines (its sessions stay)", "tp-del"]);
+ return o;
+}
+function tpToolbar(t){
+ const b=(lbl, fn, cls, title, extra)=>`<button type="button" class="tp-btn${cls?" "+cls:""}" onclick="${fn}"${title?` title="${esc(title)}"`:""}${extra||""}>${lbl}</button>`;
  return `<div class="tp-tools" role="toolbar" aria-label="This layout"><div class="tp-grid">
   ${b("EDIT LINES", `tracksEditLines(${+t.id})`, "tp-pri", "Place or move start / finish, start, finish and split lines")}
   ${b(typeof walking!=="undefined"&&walking?"STOP WALK":"WALK", "mtEditStart();toggleWalk()", "", "Record the track by walking or driving it slowly")}
-  ${typeof renameLayoutPrompt==="function"?b("RENAME", `renameLayoutPrompt(${+t.id})`):""}
-  ${b("SHARE LINK", `shareTrack(${+t.id})`, "", "Share this layout's lines as a link")}
   ${b("PUBLIC BOARD", `openBoards({tab:'lap',trackId:${+t.id}})`, "", "Public lap boards for this layout")}
-  ${b("+ NEW", "nvStart()", "", "A new layout here")}
-  ${admin?(settings.groupCourseTrackId===t.id?`<span class="tp-chip">✓ GROUP COURSE</span>`:b("GROUP COURSE", `mtSetGroupCourse(${+t.id})`)):""}
-  ${b("DELETE", `mtDeleteLayout(${+t.id})`, "tp-del", "Delete this layout and its lines (its sessions stay)")}
+  ${b("MORE ▾", "tpMoreOpen(this)", "tp-morebtn", "Rename, share link, new layout, group course, delete", ' aria-haspopup="menu"')}
  </div></div>`;
+}
+function tpMoreOpen(btn){
+ if(_tpMenu && _tpMenu.sec==="__more"){ tpMenuClose(); return; }
+ tpMenuClose();
+ const t=tr(); if(!t) return;
+ const m=document.createElement("div"); m.className="tp-menu tp-moremenu"; m.setAttribute("role","menu"); m.setAttribute("aria-label","More for this layout");
+ m.innerHTML=tpMoreItems(t).map(([l,fn,title,cls])=>fn
+  ?`<button type="button" role="menuitem" class="tp-mitem${cls?" "+cls:""}" title="${esc(title)}" onclick="tpMenuClose();${fn}">${l}</button>`
+  :`<div class="tp-mitem tp-mon" title="${esc(title)}">${l}</div>`).join("");
+ document.body.appendChild(m);
+ const r=btn.getBoundingClientRect(), w=m.offsetWidth, hgt=m.offsetHeight;
+ m.style.left=Math.max(6, Math.min(innerWidth-w-6, r.right-w))+"px";
+ m.style.top=Math.max(6, (r.bottom+4+hgt>innerHeight)?(r.top-hgt-4):(r.bottom+4))+"px";
+ _tpMenu={sec:"__more", btn, m};
+ setTimeout(()=>{ addEventListener("pointerdown", tpMenuAway, true); addEventListener("keydown", tpMenuKey, true); }, 0);
+}
+// the panel has two views: THIS TRACK (the selected layout's page) and ALL TRACKS (every venue + the circuit database)
+var _tpView="this";
+function tpSetView(v){ _tpView=v==="all"?"all":"this"; tpRender(); const bd=document.getElementById("mtBody"); if(bd) bd.scrollTop=0; }
+function tpViewsHtml(){
+ const n=(db.tracks||[]).length;
+ return `<div class="tp-views" role="tablist" aria-label="Panel">
+  <button type="button" role="tab" class="tp-vt${_tpView==="this"?" on":""}" aria-selected="${_tpView==="this"}" onclick="tpSetView('this')">THIS TRACK</button>
+  <button type="button" role="tab" class="tp-vt${_tpView==="all"?" on":""}" aria-selected="${_tpView==="all"}" onclick="tpSetView('all')">ALL TRACKS <span class="tp-vn">${n}</span></button></div>`;
+}
+// a section folds to its heading + a one-line summary; Track facts starts open, the rest closed (remembered)
+function tpIsOpen(sec){ const c=tpCfg(); if(!c.open || typeof c.open!=="object") c.open={facts:true}; return !!c.open[sec]; }
+function tpFold(sec){ const c=tpCfg(); tpIsOpen(sec); if(c.open[sec]) delete c.open[sec]; else c.open[sec]=true; tpSave(); }
+function tpSummary(sec, t, ss, T){
+ const word=t.mode==="stage"?"run":"lap";
+ if(sec==="times") return [T.pb!=null?`PB <b>${fmt(T.pb)}</b>`:"", T.poss!=null?`best possible ${fmt(T.poss)}`:"", T.best?`${T.best.length} sectors`:""].filter(Boolean).join(" · ");
+ if(sec==="sessions") return ss.length?`<b>${ss.length}</b> · last ${esc(fmtDay(ss[0].startedAt))} · ${T.laps} ${word}${T.laps===1?"":"s"}`:"";
+ if(sec==="board"){ const B=_tpBoard[t.id]; if(!B||!B.top||!B.top.length) return "";
+  const me=(settings.driverName||settings.boardName||"").toLowerCase(), i=me?B.top.findIndex(e=>(e.driver||e.name||"").toLowerCase()===me):-1;
+  return `<b>${B.count}</b> entr${B.count===1?"y":"ies"} · P1 ${fmt(B.top[0].time)}${i>=0?` · you P${i+1}`:""}`; }
+ if(sec==="layouts"){ let n=0; try{ const v=venueOf(t); n=v?layoutsAt(v.id).length:1; }catch(_){} return `<b>${n}</b> layouts here`; }
+ if(sec==="facts"){ const len=typeof layoutLenText==="function"?layoutLenText(layoutShapeLen(t)):""; const gs=(t.gates||[]).length;
+  return [len, t.mode==="stage"?"point to point":"loop", `${gs} line${gs===1?"":"s"}`].filter(Boolean).join(" · "); }
+ return "";
+}
+function tpFoldAll(el, t, ss, T){
+ for(const s of el.querySelectorAll(".tp-sec:not(.tp-quiet)")){
+  const sec=s.dataset.sec, h=s.querySelector(":scope > .tp-h"); if(!h) continue;
+  const open=tpIsOpen(sec);
+  s.classList.toggle("tp-shut", !open);
+  h.classList.add("tp-fold"); h.setAttribute("role","button"); h.setAttribute("tabindex","0"); h.setAttribute("aria-expanded", String(open));
+  const sum=document.createElement("span"); sum.className="tp-sum"; sum.innerHTML=tpSummary(sec, t, ss, T);
+  const ht=h.querySelector(".tp-ht"); ht.insertAdjacentHTML("afterbegin", `<span class="tp-chev" aria-hidden="true">${open?"▾":"▸"}</span>`);
+  ht.after(sum);
+  h.onclick=e=>{ if(e.target.closest("button, a, input, select")) return; tpFold(sec); };
+  h.onkeydown=e=>{ if((e.key==="Enter"||e.key===" ") && e.target===h){ e.preventDefault(); tpFold(sec); } };
+ }
 }
 function tpRender(){
  const el=document.getElementById("tpPage"); if(!el) return;
- const t=tr();
- if(!t || (typeof noTrackYet==="function" && noTrackYet())){ el.innerHTML=""; el.hidden=true; return; }
- if(typeof mtEditing!=="undefined" && mtEditing){ el.hidden=true; return; }
- el.hidden=false;
+ const t=tr(), bd=document.getElementById("mtBody");
+ if(!t || (typeof noTrackYet==="function" && noTrackYet())){ el.innerHTML=""; el.hidden=true; if(bd) delete bd.dataset.view; return; }
+ if(typeof mtEditing!=="undefined" && mtEditing){ el.hidden=true; if(bd) delete bd.dataset.view; return; }
+ el.hidden=false; if(bd) bd.dataset.view=_tpView;
  const ss=tpSessions(t), T=tpTimes(t, ss), c=tpCfg();
  const B=_tpBoard[t.id]; if(B && B.stale && !B.loading) tpBoardLoad(t);
  const make={facts:()=>tpFacts(t,ss,T), times:()=>tpTimesHtml(t,ss,T), sessions:()=>tpSessionsHtml(t,ss,T), board:()=>tpBoardHtml(t), layouts:()=>tpLayoutsHtml(t)};
  const hidden=c.order.filter(x=>c.hide[x]);
- el.innerHTML=tpToolbar(t)+(typeof rlOfferHtml==="function"?rlOfferHtml(t):"")+c.order.filter(x=>!c.hide[x]).map(x=>{ try{ return make[x](); }catch(e){ console.warn("track page", x, e); return ""; } }).join("")
+ el.innerHTML=tpViewsHtml()+tpToolbar(t)+(typeof rlOfferHtml==="function"?rlOfferHtml(t):"")+c.order.filter(x=>!c.hide[x]).map(x=>{ try{ return make[x](); }catch(e){ console.warn("track page", x, e); return ""; } }).join("")
   +(hidden.length?`<div class="tp-hidden">Hidden: ${hidden.map(x=>esc(TP_SECTIONS.find(s=>s.id===x).t)).join(" · ")} <button type="button" class="tp-link" onclick="tpShowAll()">SHOW</button></div>`:"")
-  +`<div class="tp-allh">All your tracks</div>`;
+;   // every other track: the ALL TRACKS view (the heading that sat here went with it)
+ tpFoldAll(el, t, ss, T);
 }
 
 // ---- a section's ⋯: tick each piece, move, hide ----
@@ -37939,7 +38036,7 @@ function tpMenuOpen(sec, btn){
  _tpMenu={sec, btn, m};
  setTimeout(()=>{ addEventListener("pointerdown", tpMenuAway, true); addEventListener("keydown", tpMenuKey, true); }, 0);
 }
-function tpMenuAway(e){ if(_tpMenu && !_tpMenu.m.contains(e.target) && !(e.target.closest&&e.target.closest(".tp-more"))) tpMenuClose(); }
+function tpMenuAway(e){ if(_tpMenu && !_tpMenu.m.contains(e.target) && !(e.target.closest&&e.target.closest(".tp-more, .tp-morebtn"))) tpMenuClose(); }
 function tpMenuKey(e){ if(e.key==="Escape" && _tpMenu){ e.stopPropagation(); tpMenuClose(); } }
 function tpMenuClose(){
  if(!_tpMenu) return;
@@ -37955,6 +38052,8 @@ function tpMenuClose(){
   const _r=renderTracksView;
   renderTracksView=function(){ const r=_r.apply(this, arguments); try{ tpRender(); }catch(e){ console.warn("track page", e); } return r; };
  }
+ // picking a layout in ALL TRACKS shows its page
+ if(typeof mtSelectLayout==="function"){ const _sl=mtSelectLayout; mtSelectLayout=function(){ _tpView="this"; return _sl.apply(this, arguments); }; }
  // editing lines: the panel is the line editor, not the page
  if(typeof mtEditStart==="function"){ const _s=mtEditStart; mtEditStart=function(){ const r=_s.apply(this, arguments); const p=document.getElementById("tpPage"); if(p) p.hidden=true; return r; }; }
  if(typeof mtEditDone==="function"){ const _d=mtEditDone; mtEditDone=function(){ const r=_d.apply(this, arguments); try{ tpRender(); }catch(_){} return r; }; }
