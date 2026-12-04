@@ -18,7 +18,7 @@
 // "updated — reopen" note (src/js/37-offline.js); it asks GET_VERSION to compare builds.
 // Only ok, same-origin responses are ever written to the cache (a 404/500 mid-deploy
 // must not replace the last good copy).
-const VERSION = "rl-202612041140";
+const VERSION = "rl-202612041437";
 const NAV_TIMEOUT_MS = 4000;
 const TILE_CACHE = "rl-tiles", TILE_MAX = 1500, TILE_DEFAULT_AGE_S = 86400;
 const TILE_RE = /^https:\/\/server\.arcgisonline\.com\/ArcGIS\/rest\/services\/World_Imagery\/MapServer\/tile\/\d+\/\d+\/\d+$/;

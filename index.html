@@ -2723,6 +2723,30 @@ body.pl-welcoming #connectRow,body.pl-welcoming #sessBtn{display:none}
 /* 7: editing lines — the frame round the map is a slim 2 px marker, not a 5 px band */
 body.mt-editing #mapwrap::after{border-width:2px}
 
+/* round 2 (Josh 2026-12-04 "keep going"): the rest of the MAP page in the same dense style */
+/* the selected layout under "All your tracks": a quiet tick + its small shape, not a white slab */
+#tracksHome .segrow .mt-sel.on{background:transparent;color:var(--t-ink2, #bbb);border:1px solid var(--t-line);padding:0 8px;display:inline-flex;align-items:center;gap:6px}
+/* a computer: small; a phone keeps the 48 px finger size */
+@media (orientation: landscape) and (min-width: 1100px){ #tracksHome .segrow .mt-sel.on{min-height:30px;font-size:12px} }
+#tracksHome .segrow .mt-sel.on .ws-thumb-r{float:none;width:32px;height:24px;margin:0;border-radius:4px}
+/* a section's quiet line says it whole (it was cut with "…"): it may take a second line */
+.tp-q{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.3}
+/* the circuit database: one short line, then the search box and TRACKS NEAR ME on one row */
+.tdb-blurb{font-size:14px;line-height:1.35;margin:2px 0 6px}
+.tdb-bar{display:flex;gap:6px;align-items:stretch}
+.tdb-bar #tdbSearch{flex:1 1 auto;min-width:0;box-sizing:border-box;min-height:44px;font-size:16px;padding:0 10px;border:1px solid var(--t-line);border-radius:4px;background:var(--input,#fff);color:var(--fg)}
+.tdb-bar .minib{flex:0 0 auto;white-space:nowrap;margin:0}
+@media (orientation: landscape) and (min-width: 1100px){ .tdb-bar #tdbSearch{min-height:36px;font-size:14px} .tdb-bar .minib{min-height:36px} }
+/* ...and where the head row is too tight for it (a phone), it drops under the heading instead of being squeezed */
+.tp-h{flex-wrap:wrap;row-gap:0}
+.tp-q{flex:1 1 140px}
+@media (orientation: landscape) and (min-width: 1100px){ .tdb-blurb{font-size:13px} }
+/* a phone: the heading and its ⋯ on one row, the quiet line whole underneath */
+@media (max-width: 700px){ .tp-h .tp-more{order:2;margin-left:auto} .tp-h .tp-q{order:3;flex:1 1 100%;padding-bottom:6px} }
+/* + NEW LAYOUT HERE: a normal 48 px button on a phone, not a 76 px slab */
+#tracksHome .g3-newlayout{min-height:48px}
+@media (orientation: landscape) and (min-width: 1100px){ #tracksHome .g3-newlayout{min-height:36px} }
+
 </style></head><body>
 <!-- STATUS STRIP: link state (word + dot) · venue/layout chip · data indicator · settings.
      Always visible. Tap the link part = Connection centre. -->
@@ -9629,7 +9653,7 @@ function openSettings(){
   ${typeof runSelfTest==="function"?`<button class="b" id="selfTestBtn" style="margin-top:6px" onclick="runSelfTest()">RUN SELF-TEST</button>
   ${note("about 20 s: demo days, imports, exports and the board through a sealed copy of the app — your data isn't touched")}`:""}`;
  // plain words (review4 F17): no design codename, the firmware as "3 (build 6)"
- html+=`<div class="muted" style="text-align:center;margin:10px 0">App ${"2026-12-04 11:40".split(" ")[0]}${st&&st.fw?" · logger firmware "+st.fw+(st.fb?" (build "+st.fb+")":""):""}</div>`;
+ html+=`<div class="muted" style="text-align:center;margin:10px 0">App ${"2026-12-04 14:37".split(" ")[0]}${st&&st.fw?" · logger firmware "+st.fw+(st.fb?" (build "+st.fb+")":""):""}</div>`;
  document.getElementById("sheetbtns").innerHTML=html;
  // Data & storage lives in ONE place — its own sheet (MANAGE); Settings carries the one-line
  // summary (review4 F16: it used to be rendered here AND as the DATA & STORAGE sheet)
@@ -17242,7 +17266,7 @@ function stClose(){ const el=document.getElementById("stOverlay"); if(el){ el.re
 function stReportText(){
  const r=stLast; if(!r) return "";
  const lines=[`RaceLogger self-test — ${r.failed?r.failed+" of "+r.rows.length+" FAILED":"all "+r.rows.length+" passed"} in ${r.secs.toFixed(1)} s`,
-  `app build 2026-12-04 11:40`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
+  `app build 2026-12-04 14:37`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
   `browser: ${navigator.userAgent}`, `when: ${new Date(r.at).toISOString()}`, ""];
  for(const x of r.rows) lines.push(`${x.ok?"PASS":"FAIL"}  ${x.name}${x.ms?" ("+(x.ms/1000).toFixed(1)+" s)":""} — ${x.why}`);
  return lines.join("\n");
@@ -19003,7 +19027,7 @@ function dopTickFrac(u, v0, v1){
 //    may be running). Builds are compared by stamp (sw.js VERSION = rl-<build digits>).
 //  - map pictures (satellite tiles) need signal: when they fail, the map keeps the lines and
 //    trail on a plain background and says "Map pictures need signal" instead of looking broken.
-const OFF_BUILD="2026-12-04 11:40".replace(/\D/g,"");
+const OFF_BUILD="2026-12-04 14:37".replace(/\D/g,"");
 let offSwReg=null, offUpdNoted=false, offLastCheck=Date.now();
 function offSwVersion(){
  return new Promise(res=>{
@@ -21996,10 +22020,10 @@ function tdbRow(c, d, sub){
 function tdbBrowseHtml(){
  return `<div class="tdb-browse" id="tdbBrowse">
   <div class="l">Circuit database</div>
-  <div class="muted" style="font-size:15px;margin:2px 0 8px">Known circuits, kart and dirt tracks — pick one and its line and a suggested start/finish are set up for you.</div>
-  <div class="segrow"><button class="minib" onclick="tdbNearMe()">TRACKS NEAR ME</button></div>
-  <input id="tdbSearch" type="search" placeholder="Search by name (e.g. Killarney)" aria-label="search circuits" value="${esc(tdbQ)}"
-   oninput="tdbSearch(this.value)" style="width:100%;box-sizing:border-box;min-height:48px;font-size:18px;padding:0 10px;margin-top:8px;border:1px solid var(--t-line);border-radius:0;background:var(--input,#fff);color:var(--fg)">
+  <div class="muted tdb-blurb">Known circuits, kart and dirt tracks: pick one to get its line and a suggested start/finish.</div>
+  <div class="tdb-bar"><input id="tdbSearch" type="search" placeholder="Search circuits by name" aria-label="search circuits" value="${esc(tdbQ)}"
+   oninput="tdbSearch(this.value)">
+  <button class="minib" onclick="tdbNearMe()">TRACKS NEAR ME</button></div>
   <div id="tdbResults" style="margin-top:8px"></div>
   ${tdbAttrHtml()}</div>`;
 }
@@ -28624,7 +28648,7 @@ async function backupExportToWritable(writable, opts){
  }catch(_){}
 
  const createdAt = opts.createdAt || Date.now();
- const appVersion = "2026-12-04 11:40";
+ const appVersion = "2026-12-04 14:37";
  const enc = new TextEncoder();
  const sha = new BackupSha256();
  const cs = new CompressionStream("gzip");
@@ -37802,7 +37826,7 @@ function tpFacts(t, ss, T){
  return `<section class="tp-sec" data-sec="facts">${tpHead("facts","Track facts")}${sfRow}<div class="tp-tiles">${o.join("")}</div>${nd}${tpOn("facts","edits")&&typeof rlEditsHtml==="function"?rlEditsHtml(t):""}</section>`;
 }
 function tpTimesHtml(t, ss, T){
- if(T.pb==null && !T.bests.length) return `<section class="tp-sec tp-quiet" data-sec="times">${tpHead("times","Your times","","no times yet — drive it and your PB, best possible lap and best sectors appear here")}</section>`;
+ if(T.pb==null && !T.bests.length) return `<section class="tp-sec tp-quiet" data-sec="times">${tpHead("times","Your times","","no times yet — your PB, best possible lap and sectors show here")}</section>`;
  const o=[], word=t.mode==="stage"?"run":"lap";
  if(tpOn("times","pb")) o.push(tpTile("PB", fmt(T.pb), T.pbDate?esc(fmtDay(T.pbDate)):"", "tp-pb"));
  if(tpOn("times","poss")) o.push(tpTile("Best possible", T.poss!=null?fmt(T.poss):"—", T.poss!=null&&T.pb!=null?`${lapSecs(Math.max(0,T.pb-T.poss))} s to find`:"needs split lines"));
@@ -37814,7 +37838,7 @@ function tpTimesHtml(t, ss, T){
  return `<section class="tp-sec" data-sec="times">${tpHead("times","Your times", `<span class="tp-n">${T.bests.length} session${T.bests.length===1?"":"s"} · best ${word} each</span>`)}<div class="tp-tiles">${o.join("")}</div>${x}</section>`;
 }
 function tpSessionsHtml(t, ss, T){
- if(!ss.length) return `<section class="tp-sec tp-quiet" data-sec="sessions">${tpHead("sessions","Sessions here","","none yet — every session you drive here is listed here")}</section>`;
+ if(!ss.length) return `<section class="tp-sec tp-quiet" data-sec="sessions">${tpHead("sessions","Sessions here","","none yet — each session you drive here is listed")}</section>`;
  const word=t.mode==="stage"?"run":"lap", show=ss.slice(0, settings.tpAllSess?ss.length:8);
  const rows=show.map(s=>{
   const b=sessionBest(s), n=sessionLapCount(s), pts=typeof wsSessThumbPts==="function"?wsSessThumbPts(s):null;
