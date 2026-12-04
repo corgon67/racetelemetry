@@ -2784,6 +2784,80 @@ body.mt-editing #mapwrap::after{border-width:2px}
 /* a phone: finger-sized tabs and 14 px text (the computer sizes above are smaller) */
 @media not ((orientation: landscape) and (min-width: 1100px)){ .tp-vt{min-height:48px;font-size:14px} .tp-sum{font-size:14px} }
 
+/* ==== depth (Josh 2026-12-04, on the calmer MAP panel: "Seems like we're creeping back to that blank and white theme
+   with no visual distinction between things") — calm must not mean flat. Each section is its own card on the panel's
+   background, tiles sit a tone darker inside it, the two views are a real segmented control, and the numbers that
+   matter carry their colour (PB petrol blue, slower amber, faster green) — also in a folded section's summary. ==== */
+
+/* the two views: a segmented control, the chosen one raised */
+.tp-views{gap:2px;padding:3px;margin:2px 0 10px;border:0;border-radius:6px;background:var(--t-surface3)}
+.tp-vt{border:0;margin:0;border-radius:4px;color:var(--t-ink2)}
+.tp-vt.on{background:var(--t-surface1);color:var(--t-ink1);box-shadow:0 1px 2px rgba(0,0,0,.14)}
+.tp-vt:not(.on):hover{color:var(--t-ink1)}
+.tp-vn{display:inline-block;min-width:1.4em;padding:0 4px;border-radius:3px;background:var(--t-surface2);color:var(--t-ink2);font-weight:700}
+.tp-vt.on .tp-vn{background:var(--t-surface3);color:var(--t-ink1)}
+
+/* the toolbar: the secondary buttons are raised white keys, EDIT LINES stays the one dark key */
+.tp-tools .tp-btn:not(.tp-pri){background:var(--t-surface1);border-color:var(--t-line)}
+.tp-tools .tp-btn:not(.tp-pri):hover{background:var(--t-surface2)}
+.tp-tools{margin-bottom:10px}
+
+/* every section is a card: its own surface, a hairline frame, a little room between cards */
+#tpPage .tp-sec{background:var(--t-surface1);border:1px solid var(--t-line);border-radius:6px;padding:0 10px 10px;margin:0 0 8px}
+#tpPage .tp-sec + .tp-sec{margin-top:0}
+#tpPage .tp-sec.tp-shut,#tpPage .tp-sec.tp-quiet{padding-bottom:0}
+/* the heading: the title in full ink; an open card's heading is ruled off from its content */
+#tpPage .tp-ht{color:var(--t-ink1)}
+#tpPage .tp-sec:not(.tp-shut):not(.tp-quiet) > .tp-h{border-bottom:1px solid var(--t-line);margin:0 -10px 8px;padding:0 10px}
+#tpPage .tp-h.tp-fold:hover{background:color-mix(in srgb, var(--t-surface2) 55%, transparent)}
+#tpPage .tp-sec.tp-shut > .tp-h.tp-fold:hover{border-radius:5px;margin:0 -10px;padding:0 10px}
+/* the fold arrow sits in a small square key, so a heading reads as something to open */
+#tpPage .tp-chev{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;margin-right:8px;border-radius:4px;
+ background:var(--t-surface2);color:var(--t-ink1);font-size:11px;vertical-align:-4px}
+/* a quiet section (nothing to show yet) is a card too, but its text stays quiet */
+#tpPage .tp-sec.tp-quiet .tp-ht{color:var(--t-ink2)}
+
+/* tiles: a tone darker than their card */
+#tpPage .tp-tile,#tpPage .tp-sc,#tpPage .tp-trend{background:var(--t-surface2)}
+#tpPage .tp-tile .tp-k{color:var(--t-ink2)}
+/* the numbers that matter carry their colour */
+#tpPage .tp-tile.tp-pb{background:var(--t-best-tint);box-shadow:inset 3px 0 0 var(--t-best)}
+#tpPage .tp-tile.tp-pb .tp-v,#tpPage .tp-tile.tp-pb .tp-k{color:var(--t-best)}
+#tpPage .tp-tpb{fill:var(--t-best)}
+#tpPage .tp-tline{stroke:var(--t-ink2)}
+#tpPage .tp-gap.pb{color:var(--t-best)}
+/* rows (sessions, board, layouts): a tone darker than the card, lighter on hover */
+#tpPage .tp-row,#tpPage .tp-brow{background:var(--t-surface2)}
+#tpPage .tp-row:hover{background:var(--t-surface3)}
+#tpPage .tp-brow.me{box-shadow:inset 3px 0 0 var(--t-best);background:var(--t-best-tint)}
+
+/* a folded section's summary: the key numbers as coloured chips, not grey text */
+#tpPage .tp-sum{color:var(--t-ink2)}
+#tpPage .tp-sum b{color:var(--t-ink1)}
+#tpPage .tp-sum .tp-c{display:inline-block;padding:1px 6px;border-radius:3px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.35}
+#tpPage .tp-sum .tp-c.best{background:var(--t-best-tint);color:var(--t-best)}
+#tpPage .tp-sum .tp-c.slower{background:var(--t-slower-tint);color:var(--t-slower)}
+#tpPage .tp-sum .tp-c.faster{background:var(--t-faster-tint);color:var(--t-faster)}
+#tpPage .tp-sum .tp-c.n{background:var(--t-surface2);color:var(--t-ink1)}
+
+/* the S/F check and the change notes keep their own tint inside a card */
+#tpPage .tp-warn{background:var(--t-slower-tint);border-left-color:var(--t-slower);padding:4px 8px;border-radius:0 4px 4px 0;color:var(--t-ink1)}
+#tpPage .tp-hidden{border:0;padding:4px 2px}
+/* the fold arrow drawn as a real chevron (the ▸ / ▾ glyphs read as a dash at this size), level with the title */
+#tpPage .tp-ht{display:inline-flex;align-items:center}
+#tpPage .tp-chev{flex:none}
+#tpPage .tp-chev::before{content:"";width:5px;height:5px;border:solid var(--t-ink1);border-width:0 2px 2px 0;transform:rotate(-45deg);margin-left:-2px}
+#tpPage .tp-h[aria-expanded=true] .tp-chev::before{transform:rotate(45deg);margin:-3px 0 0}
+/* night: the chosen view is the lighter key (surface1 is darker than the track there) */
+body.night .tp-views{background:var(--t-bg);box-shadow:inset 0 0 0 1px var(--t-line)}
+body.night .tp-vt.on{background:var(--t-surface3)}
+/* ALL TRACKS: each venue and the circuit database are cards too; a layout's own card sits a tone darker inside */
+#mtBody[data-view=all] #tracksHome .venuegrp,#mtBody[data-view=all] .tdb-browse{background:var(--t-surface1);border:1px solid var(--t-line);border-radius:6px;padding:8px 10px 10px;margin:0 0 8px!important}
+#mtBody[data-view=all] #tracksHome .venuegrp > .l{color:var(--t-ink1)}
+#mtBody[data-view=all] #tracksHome .venuegrp .card{background:var(--t-surface2);border:0}
+#mtBody[data-view=all] .tdb-browse > .l{color:var(--t-ink1)}
+#mtBody[data-view=all] .tdb-browse{border-top:1px solid var(--t-line)}
+
 </style></head><body>
 <!-- STATUS STRIP: link state (word + dot) · venue/layout chip · data indicator · settings.
      Always visible. Tap the link part = Connection centre. -->
@@ -9690,7 +9764,7 @@ function openSettings(){
   ${typeof runSelfTest==="function"?`<button class="b" id="selfTestBtn" style="margin-top:6px" onclick="runSelfTest()">RUN SELF-TEST</button>
   ${note("about 20 s: demo days, imports, exports and the board through a sealed copy of the app — your data isn't touched")}`:""}`;
  // plain words (review4 F17): no design codename, the firmware as "3 (build 6)"
- html+=`<div class="muted" style="text-align:center;margin:10px 0">App ${"2026-12-04 17:33".split(" ")[0]}${st&&st.fw?" · logger firmware "+st.fw+(st.fb?" (build "+st.fb+")":""):""}</div>`;
+ html+=`<div class="muted" style="text-align:center;margin:10px 0">App ${"2026-12-04 19:04".split(" ")[0]}${st&&st.fw?" · logger firmware "+st.fw+(st.fb?" (build "+st.fb+")":""):""}</div>`;
  document.getElementById("sheetbtns").innerHTML=html;
  // Data & storage lives in ONE place — its own sheet (MANAGE); Settings carries the one-line
  // summary (review4 F16: it used to be rendered here AND as the DATA & STORAGE sheet)
@@ -17303,7 +17377,7 @@ function stClose(){ const el=document.getElementById("stOverlay"); if(el){ el.re
 function stReportText(){
  const r=stLast; if(!r) return "";
  const lines=[`RaceLogger self-test — ${r.failed?r.failed+" of "+r.rows.length+" FAILED":"all "+r.rows.length+" passed"} in ${r.secs.toFixed(1)} s`,
-  `app build 2026-12-04 17:33`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
+  `app build 2026-12-04 19:04`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
   `browser: ${navigator.userAgent}`, `when: ${new Date(r.at).toISOString()}`, ""];
  for(const x of r.rows) lines.push(`${x.ok?"PASS":"FAIL"}  ${x.name}${x.ms?" ("+(x.ms/1000).toFixed(1)+" s)":""} — ${x.why}`);
  return lines.join("\n");
@@ -19064,7 +19138,7 @@ function dopTickFrac(u, v0, v1){
 //    may be running). Builds are compared by stamp (sw.js VERSION = rl-<build digits>).
 //  - map pictures (satellite tiles) need signal: when they fail, the map keeps the lines and
 //    trail on a plain background and says "Map pictures need signal" instead of looking broken.
-const OFF_BUILD="2026-12-04 17:33".replace(/\D/g,"");
+const OFF_BUILD="2026-12-04 19:04".replace(/\D/g,"");
 let offSwReg=null, offUpdNoted=false, offLastCheck=Date.now();
 function offSwVersion(){
  return new Promise(res=>{
@@ -28685,7 +28759,7 @@ async function backupExportToWritable(writable, opts){
  }catch(_){}
 
  const createdAt = opts.createdAt || Date.now();
- const appVersion = "2026-12-04 17:33";
+ const appVersion = "2026-12-04 19:04";
  const enc = new TextEncoder();
  const sha = new BackupSha256();
  const cs = new CompressionStream("gzip");
@@ -37979,11 +38053,14 @@ function tpIsOpen(sec){ const c=tpCfg(); if(!c.open || typeof c.open!=="object")
 function tpFold(sec){ const c=tpCfg(); tpIsOpen(sec); if(c.open[sec]) delete c.open[sec]; else c.open[sec]=true; tpSave(); }
 function tpSummary(sec, t, ss, T){
  const word=t.mode==="stage"?"run":"lap";
- if(sec==="times") return [T.pb!=null?`PB <b>${fmt(T.pb)}</b>`:"", T.poss!=null?`best possible ${fmt(T.poss)}`:"", T.best?`${T.best.length} sectors`:""].filter(Boolean).join(" · ");
- if(sec==="sessions") return ss.length?`<b>${ss.length}</b> · last ${esc(fmtDay(ss[0].startedAt))} · ${T.laps} ${word}${T.laps===1?"":"s"}`:"";
+ // the key numbers as coloured chips (Josh 2026-12-04: "no visual distinction between things")
+ if(sec==="times"){ const L=T.bests.length?T.bests[T.bests.length-1].b:null, d=L!=null&&T.pb!=null?L-T.pb:null;
+  return [T.pb!=null?`<span class="tp-c best">PB ${fmt(T.pb)}</span>`:"", T.poss!=null?`best possible <b>${fmt(T.poss)}</b>`:"",
+   d!=null&&d>0.0005?`last <span class="tp-c slower">+${lapSecs(d)}</span>`:"", T.best?`${T.best.length} sectors`:""].filter(Boolean).join(" · "); }
+ if(sec==="sessions") return ss.length?`<span class="tp-c n">${ss.length}</span> · last ${esc(fmtDay(ss[0].startedAt))} · ${T.laps} ${word}${T.laps===1?"":"s"}`:"";
  if(sec==="board"){ const B=_tpBoard[t.id]; if(!B||!B.top||!B.top.length) return "";
   const me=(settings.driverName||settings.boardName||"").toLowerCase(), i=me?B.top.findIndex(e=>(e.driver||e.name||"").toLowerCase()===me):-1;
-  return `<b>${B.count}</b> entr${B.count===1?"y":"ies"} · P1 ${fmt(B.top[0].time)}${i>=0?` · you P${i+1}`:""}`; }
+  return `<b>${B.count}</b> entr${B.count===1?"y":"ies"} · P1 <b>${fmt(B.top[0].time)}</b>${i>=0?` · <span class="tp-c ${i===0?"best":"n"}">you P${i+1}</span>`:""}`; }
  if(sec==="layouts"){ let n=0; try{ const v=venueOf(t); n=v?layoutsAt(v.id).length:1; }catch(_){} return `<b>${n}</b> layouts here`; }
  if(sec==="facts"){ const len=typeof layoutLenText==="function"?layoutLenText(layoutShapeLen(t)):""; const gs=(t.gates||[]).length;
   return [len, t.mode==="stage"?"point to point":"loop", `${gs} line${gs===1?"":"s"}`].filter(Boolean).join(" · "); }
@@ -37996,7 +38073,7 @@ function tpFoldAll(el, t, ss, T){
   s.classList.toggle("tp-shut", !open);
   h.classList.add("tp-fold"); h.setAttribute("role","button"); h.setAttribute("tabindex","0"); h.setAttribute("aria-expanded", String(open));
   const sum=document.createElement("span"); sum.className="tp-sum"; sum.innerHTML=tpSummary(sec, t, ss, T);
-  const ht=h.querySelector(".tp-ht"); ht.insertAdjacentHTML("afterbegin", `<span class="tp-chev" aria-hidden="true">${open?"▾":"▸"}</span>`);
+  const ht=h.querySelector(".tp-ht"); ht.insertAdjacentHTML("afterbegin", `<span class="tp-chev" aria-hidden="true"></span>`);
   ht.after(sum);
   h.onclick=e=>{ if(e.target.closest("button, a, input, select")) return; tpFold(sec); };
   h.onkeydown=e=>{ if((e.key==="Enter"||e.key===" ") && e.target===h){ e.preventDefault(); tpFold(sec); } };
