@@ -2499,6 +2499,77 @@ body:not(.ws-desk) .sd-hud .sd-row > .card > .l:first-child{text-overflow:ellips
  .tp-tiles{grid-template-columns:repeat(5, 1fr)}
 }
 
+/* ================= WELCOME as a card inside the app (77-polish-onboard) =================
+   Was a full-screen cover (position:fixed, z 5000) that hid the strip and the tab bar.
+   Now the first thing on DRIVE; the tabs stay in reach. Phone keeps 48 px touch targets;
+   a computer gets the denser timing-screen sizes. */
+.pl-welcome{position:static;inset:auto;z-index:auto;overflow:visible;padding:12px 14px;margin:0 0 10px;
+ background:var(--t-surface1, var(--card));opacity:0;transition:opacity .18s ease-out}
+.pl-welcome.up{opacity:1}
+.pl-welcome .pl-wbox{max-width:none;margin:0;display:flex;flex-direction:column;gap:10px}
+.pl-whead{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
+.pl-whead .pl-wt{font-size:26px;margin:0;line-height:1.1}
+.pl-whead .pl-wsub{font-size:16px;flex:1 1 220px}
+.pl-whead .pl-wlater{margin:0 0 0 auto;min-height:44px;padding:0 6px;font-size:15px}
+.pl-welcome .pl-steps{margin:0;gap:8px}
+.pl-welcome .pl-steps li{font-size:15px;padding-left:40px;min-height:30px}
+.pl-welcome .pl-steps li::before{width:28px;height:28px;font-size:16px}
+.pl-welcome .pl-wnote{font-size:14px;border-radius:4px}
+.pl-wacts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pl-wacts #plInstallSlot{display:contents}
+.pl-welcome .pl-wacts button.b{margin:0;width:100%;min-height:52px;border-radius:5px;display:flex;flex-direction:column;
+ align-items:center;justify-content:center;line-height:1.15;font-size:15px;padding:6px 8px;white-space:nowrap}
+.pl-welcome .pl-wacts .pl-wgo{grid-column:1 / -1;font-size:18px;min-height:56px!important}
+.pl-welcome .pl-sub{font-size:12px;white-space:normal}
+/* the DRIVE connect row and the big CONNECT TO LOGGER band say the same as the card's buttons; they
+   wait under it until it is closed or a source goes live ("start timing without a source" stays) */
+body.pl-welcoming #connectRow,body.pl-welcoming #sessBtn{display:none}
+
+/* a computer: steps side by side, every action on one row, compact */
+@media (min-width: 900px){
+ .pl-welcome{padding:12px 16px}
+ .pl-welcome .pl-steps{flex-direction:row;gap:16px}
+ .pl-welcome .pl-steps li{flex:1 1 0;font-size:14px;line-height:1.35}
+ /* CONNECT is the big one on the left, two rows tall; the other four in a 2×2 beside it */
+ .pl-wacts{grid-template-columns:1.2fr 1fr 1fr}
+ .pl-welcome .pl-wacts .pl-wgo{grid-column:1;grid-row:span 2;font-size:17px;min-height:46px!important}
+ .pl-wacts #plInstallSlot .pl-install{grid-column:2 / -1}
+ .pl-welcome .pl-wacts button.b{min-height:46px;font-size:14px}
+ .pl-whead .pl-wlater{min-height:32px;font-size:14px}
+}
+@media (prefers-reduced-motion: reduce){ .pl-welcome{transition:none} }
+
+/* ================= TRACK SHAPE EDITOR (94-shape-edit) ================= */
+.se-row{display:flex;flex-direction:column;gap:6px;margin:6px 0 8px;padding:8px 10px;border-radius:5px;background:var(--t-surface2, var(--card))}
+.se-hd{display:flex;align-items:center;gap:8px;min-height:36px}
+.se-k{font-weight:700;font-size:14px;white-space:nowrap}
+.se-v{flex:1 1 auto;font-size:13px;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.se-row .minib{border-radius:5px;white-space:nowrap}
+.se-help{font-size:13px;line-height:1.35;opacity:.85}
+.se-acts{display:flex;gap:6px;flex-wrap:nowrap}
+.se-acts .minib{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.se-acts .minib[disabled]{opacity:.4}
+/* the handles: a 26 px hit area, a small square point; + between points */
+.se-hwrap{background:none;border:0}
+.se-h{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;box-sizing:border-box;cursor:grab}
+.se-pt{width:12px;height:12px;border-radius:3px;background:#fff;border:2px solid #111;box-shadow:0 0 0 1px rgba(255,255,255,.5)}
+.se-pt.sel{width:16px;height:16px;background:#f5b400;border-color:#111}
+.se-mid{width:14px;height:14px;border-radius:3px;background:rgba(17,17,17,.7);border:1px solid rgba(255,255,255,.8);color:#fff;font:700 12px/1 system-ui,sans-serif;opacity:.85}
+.leaflet-dragging .se-h{cursor:grabbing}
+@media (pointer: coarse){ .se-pt{width:16px;height:16px} .se-pt.sel{width:20px;height:20px} .se-mid{width:18px;height:18px;font-size:14px}
+ .se-row .minib{min-height:44px} }
+
+/* 97-edits: an update offered for a layout you edited (track page), and the change notes */
+.tp-offer{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:6px 0 4px;padding:6px 8px;border-radius:4px;
+ border:1px solid var(--t-info, #5aa9e6);background:var(--t-surface1, #15181c)}
+.tp-ot{flex:1 1 220px;min-width:0;font-size:14px;line-height:1.3}
+.tp-ot b{color:var(--t-info, #5aa9e6);font-weight:700}
+.tp-ob{display:flex;gap:6px;flex:0 0 auto}
+.tp-ob .tp-btn.on{border-color:var(--t-info, #5aa9e6);color:var(--t-info, #5aa9e6)}
+.tp-edits{display:flex;flex-wrap:wrap;gap:2px 14px;margin-top:5px;font-size:14px;color:var(--t-ink3, #888)}
+.tp-edits .tp-k{display:inline;margin-right:6px}
+.rl-ednote{color:var(--t-ink3, #888)}
+
 </style></head><body>
 <!-- STATUS STRIP: link state (word + dot) · venue/layout chip · data indicator · settings.
      Always visible. Tap the link part = Connection centre. -->
@@ -4218,6 +4289,7 @@ function nvSetLine(role){
   heading:((hd+90)%360),                // line ACROSS the direction of travel
   dir:Math.round(hd)%360,               // ...and the way it is driven
   width:GATE_DEFAULT_WIDTH});
+ markLinesEdited(t, t.gates[t.gates.length-1], "placed");
  saveDb(); redrawMarks(); renderSplitsRow(); syncGate();
  if(nv.mode==="stage" && role==="start"){ nvAskLine("finish"); return; }
  document.getElementById("sheettrack").textContent="You're set";
@@ -4260,7 +4332,7 @@ function setMode(mode){
   const sf=gate("startfinish");
   if(sf){ sf.role="start"; sf.name="START"; sf.code="ST"; }
  }
- t.mode=mode; saveDb(); refreshTrackSel(); redrawMarks(); renderSplitsRow(); syncGate();
+ t.mode=mode; markLinesEdited(t, null, "mode"); saveDb(); refreshTrackSel(); redrawMarks(); renderSplitsRow(); syncGate();
 }
 // ---------------- sessions (bundle laps/runs from one outing together) ----------------
 // Works the same for autocross (many stage-mode runs of a course that may
@@ -6052,7 +6124,8 @@ async function shareTrack(trackId){
 function trackBundle(t){
  if(typeof ensureLayoutUids==="function") ensureLayoutUids();
  return {app:"RaceLogger", version:1, kind:"track", attempts:[],
-  track:t.name, mode:t.mode, gates:t.gates, outline:t.outline||undefined, layoutUid:t.layoutUid||undefined};
+  track:t.name, mode:t.mode, gates:t.gates, outline:t.outline||undefined, layoutUid:t.layoutUid||undefined,
+  edits:t.edits||undefined};   // the change notes travel with it (97-edits)
 }
 // opts.silent: no alert (a group course arriving in the background). Returns the track id.
 function importTrackBundle(b, opts){
@@ -6075,15 +6148,18 @@ function importTrackBundle(b, opts){
  // courses off one grid can be close enough to look like one layout here, but the organiser
  // made them two: merging put the second course's times on the first one's board)
  if(same && opts && opts.notInto && opts.notInto.has(same.id) && !(uid && same.layoutUid===uid)) same=null;
- let merged=false;
+ let merged=false, kept=null;
  if(same){
-  same.mode=nt.mode; same.gates=nt.gates;
-  if(nt.outline){ same.outline=nt.outline; delete same.refLine; delete same._refTried; }   // re-learn its shape from the new outline
+  // your edits win (97-edits, Josh 2026-12-03): lines or a shape edited by hand on this phone are kept and the
+  // incoming ones are offered on the track page (USE THEIRS / KEEP MINE); everything else is updated as before
+  kept=rlMergeIncoming(same, nt, b, opts);
   if(uid && same.layoutUid!==uid) (same.layoutAliases=same.layoutAliases||[]).includes(uid)||same.layoutAliases.push(uid);
   nt=same; merged=true;
  } else {
   if(typeof distinctLayoutName==="function") nt.name=distinctLayoutName(nt.name);
   nt.layoutUid=(uid && !(typeof layoutByUid==="function" && layoutByUid(uid,{all:true})))?uid:(typeof newLayoutUid==="function"?newLayoutUid():undefined);
+  nt.importedFrom=(opts&&opts.src)||"link";
+  { const e=rlSanEdits(b.edits); if(e) nt.edits=e; }
   db.tracks.push(nt);
  }
  db.active=nt.id; nt.lastUsed=Date.now();
@@ -6091,7 +6167,9 @@ function importTrackBundle(b, opts){
  renumberSplits(); saveDb(); refreshTrackSel(); renderSplitsRow();
  if(!(opts&&opts.silent)){
   const v=(typeof venueOf==="function")?venueOf(nt):null;
-  rlNote(merged?`Track “${nt.name}” updated and selected — you're timing on the exact same lines as everyone else.`
+  const keptW=kept&&(kept.lines||kept.shape)?[kept.lines?"lines":"",kept.shape?"track shape":""].filter(Boolean).join(" and "):"";
+  rlNote(keptW?`Track “${nt.name}” selected. You changed its ${keptW} yourself, so yours are kept — the new ${keptW} are offered on the MAP tab (SHOW · USE THEIRS · KEEP MINE).`
+   :merged?`Track “${nt.name}” updated and selected — you're timing on the exact same lines as everyone else.`
    :`Track “${nt.name}” imported${v&&layoutsAt(v.id).length>1?" as a new layout at "+venueName(v):""} and selected — you're timing on the exact same lines as everyone else.`);
  }
  return nt.id;
@@ -6189,6 +6267,7 @@ function sanitizeGate(g){
   name:str(g.name||role,16), code:str(g.code||"",4),
   heading:num(g.heading,90)%360, width:Math.max(4,Math.min(60,num(g.width,GATE_DEFAULT_WIDTH)))};
  if(g.dir!=null) o.dir=num(g.dir,undefined);
+ if(g.ed && typeof rlSanEdit==="function"){ const e=rlSanEdit(g.ed); if(e) o.ed=e; }
  return o;
 }
 function sanitizeSample(p){
@@ -6204,6 +6283,7 @@ function sanitizeBundle(b){
  const out={app:"RaceLogger", kind:b.kind==="track"?"track":"session",
   track:str(b.track||"Shared",40), mode:b.mode==="stage"?"stage":"loop",
   layoutUid:(typeof b.layoutUid==="string" && /^[a-z0-9]{8,24}$/.test(b.layoutUid))?b.layoutUid:undefined,
+  edits:typeof rlSanEdits==="function"?rlSanEdits(b.edits):undefined,
   driver:b.driver!=null?str(b.driver,24):undefined,
   startedAt:num(b.startedAt,Date.now()), endedAt:b.endedAt!=null?num(b.endedAt,null):null,
   gates:(Array.isArray(b.gates)?b.gates:[]).map(sanitizeGate).filter(Boolean).slice(0,40),
@@ -8810,6 +8890,7 @@ function redrawMarks(){
 }
 function removeGate(id){
  tr().gates=gates().filter(g=>g.id!==id);
+ markLinesEdited(tr(), null, "removed");
  renumberSplits();   // close the gap in split numbering
  saveDb(); redrawMarks(); renderSplitsRow(); syncGate();
 }
@@ -8890,6 +8971,7 @@ async function autoSplits(){
    width:settings.gateWidthDefault||GATE_DEFAULT_WIDTH});
  }
  renumberSplits();
+ markLinesEdited(t, null, "auto splits");
  saveDb(); redrawMarks(); renderSplitsRow(); syncGate();
  rlToast(`${n} split${n===1?"":"s"} placed along the walked track — tap a line to fine-tune it`, 6000);
 }
@@ -8910,6 +8992,7 @@ async function toggleWalk(){
   if(walkBuf.length<3){ rlNote("Not enough GPS points to make a map. Stay connected to the logger and walk a bit further, then stop."); return; }
   tr().outline=walkBuf.slice();
   tr().outlineHidden=false;
+  markShapeEdited(tr(), "walked");
   renumberSplits();   // a fresh outline is the best reference for split ordering
   saveDb();
   drawOutline();
@@ -9072,6 +9155,7 @@ function placeGate(role){
    code:role==="startfinish"?"SF":(role==="start"?"ST":"FIN"),
    la:tapLatLng.lat, lo:tapLatLng.lng, heading, width});
  }
+ markLinesEdited(t, t.gates.find(g=>g.id===id), "placed");
  saveDb(); redrawMarks(); renderSplitsRow();
  if(role==="startfinish"||role==="start") syncGate();
  // drop straight into the editor so you can angle/size the line you just placed
@@ -9103,6 +9187,7 @@ function showGateHandles(g){
    iconSize:[20,20], iconAnchor:[10,10]})}).addTo(map);
   m.on("drag",e=>onDrag(e.latlng));
   m.on("dragend",()=>{
+   markLinesEdited(tr(), gates().find(x=>x.id===editingGate), "moved");
    saveDb(); syncGate(); renderEditSheet();
    showGateHandles(gates().find(x=>x.id===editingGate));
   });
@@ -9181,7 +9266,7 @@ function renderEditSheet(){
   </div>
   ${moveDrawer}
   <div class="r4-gfacts">${Math.round(mOrFt(g.width||GATE_DEFAULT_WIDTH))} ${ftOrMLabel()} wide ·
-   ${g.dir!=null?"counts one way only":"counts either way until it's first driven"}</div>
+   ${g.dir!=null?"counts one way only":"counts either way until it's first driven"}${g.ed&&typeof rlEditNote==="function"?` · <span class="rl-ednote">${esc(rlEditNote(g.ed, g.ed.how==="placed"?"placed":"changed"))}</span>`:""}</div>
   <div class="r4-grow">
    <button class="b r4-gbtn" onclick="flipGateDir()">${g.dir!=null?"⇄ FLIP DIRECTION":"COUNT ONE WAY ONLY"}</button>
   </div>
@@ -9198,7 +9283,7 @@ function slideGateTo(i){
  g.la=o[i][0]; g.lo=o[i][1]; g.heading=(b+90)%360; if(g.dir!=null) g.dir=Math.round(b);
  redrawMarks(); showGateHandles(g);
  if(slideSaveT) clearTimeout(slideSaveT);
- slideSaveT=setTimeout(()=>{ slideSaveT=null; if(g.role==="split") renumberSplits(); saveDb();
+ slideSaveT=setTimeout(()=>{ slideSaveT=null; if(g.role==="split") renumberSplits(); markLinesEdited(tr(), g, "moved"); saveDb();
   if(g.role==="startfinish"||g.role==="start"||g.role==="finish") syncGate(); }, 400);
 }
 // crossings the WRONG way through a directed gate don't count (paddock
@@ -9207,23 +9292,27 @@ function flipGateDir(){
  const g=gates().find(x=>x.id===editingGate); if(!g) return;
  if(g.dir==null) g.dir=Math.round(((g.heading??90)-90+360)%360);
  else g.dir=Math.round((g.dir+180)%360);
+ markLinesEdited(tr(), g, "flipped");
  saveDb(); renderEditSheet(); syncGate();
 }
 function rotateGate(delta){
  const g=gates().find(x=>x.id===editingGate); if(!g) return;
  g.heading=((g.heading??90)+delta+360)%360;
  if(g.dir!=null) g.dir=Math.round((g.dir+delta+720)%360);
+ markLinesEdited(tr(), g, "turned");
  saveDb(); redrawMarks(); renderEditSheet(); showGateHandles(g); syncGate();
 }
 function widthGate(delta){
  const g=gates().find(x=>x.id===editingGate); if(!g) return;
  g.width=Math.max(5,Math.min(60,(g.width||GATE_DEFAULT_WIDTH)+delta));
+ markLinesEdited(tr(), g, "width");
  saveDb(); redrawMarks(); renderEditSheet(); showGateHandles(g); syncGate();
 }
 function nudgeGate(dxE,dyN){
  const g=gates().find(x=>x.id===editingGate); if(!g) return;
  const [nla,nlo]=metersToLL(g.la,g.lo,dxE,dyN);
  g.la=nla; g.lo=nlo;
+ markLinesEdited(tr(), g, "moved");
  saveDb(); redrawMarks(); renderEditSheet(); showGateHandles(g); syncGate();
 }
 function adjNudgeStep(delta){
@@ -9333,7 +9422,7 @@ function openSettings(){
   ${typeof runSelfTest==="function"?`<button class="b" id="selfTestBtn" style="margin-top:6px" onclick="runSelfTest()">RUN SELF-TEST</button>
   ${note("about 20 s: demo days, imports, exports and the board through a sealed copy of the app — your data isn't touched")}`:""}`;
  // plain words (review4 F17): no design codename, the firmware as "3 (build 6)"
- html+=`<div class="muted" style="text-align:center;margin:10px 0">App ${"2026-12-03 14:32".split(" ")[0]}${st&&st.fw?" · logger firmware "+st.fw+(st.fb?" (build "+st.fb+")":""):""}</div>`;
+ html+=`<div class="muted" style="text-align:center;margin:10px 0">App ${"2026-12-03 23:59".split(" ")[0]}${st&&st.fw?" · logger firmware "+st.fw+(st.fb?" (build "+st.fb+")":""):""}</div>`;
  document.getElementById("sheetbtns").innerHTML=html;
  // Data & storage lives in ONE place — its own sheet (MANAGE); Settings carries the one-line
  // summary (review4 F16: it used to be rendered here AND as the DATA & STORAGE sheet)
@@ -10642,6 +10731,7 @@ function splitsFromCorners(sessId){
   t.gates.push({id:"g"+Date.now()+k+Math.random().toString(36).slice(2,5), role:"split", name:"S"+(k+1), code:"S"+(k+1),
    la:R[i].lat, lo:R[i].lon, heading:(b+90)%360, dir:Math.round(b), width:settings.gateWidthDefault||GATE_DEFAULT_WIDTH});
  });
+ markLinesEdited(t, null, "auto splits");
  saveDb(true);
  if(t.id===tr().id){ try{ renumberSplits(); redrawMarks(); renderSplitsRow(); syncGate(); }catch(_){} }
  showStripNote(`${fr.length} splits placed between corners — ${fr.length+1} sectors`);
@@ -14501,7 +14591,7 @@ function groupImportCourse(bundle, key, select){
  // (only courses still listed: an old start-cell key re-sent with its layout uid is the SAME course)
  const map=groupCourseMap(), listed=new Set((((groupView()||{}).courses)||[]).map(c=>c.key));
  const notInto=new Set(Object.keys(map).filter(k=>k!==key && listed.has(k)).map(k=>map[k]));
- try{ id=importTrackBundle(Object.assign({}, bundle, {kind:"track"}), {silent:true, notInto}); }
+ try{ id=importTrackBundle(Object.assign({}, bundle, {kind:"track"}), {silent:true, notInto, src:"group"}); }
  catch(e){ console.warn("group course import failed", e); return null; }
  const t=db.tracks.find(x=>x.id===(id!=null?id:db.active));
  if(!t || !(t.gates||[]).length) return null;
@@ -16923,7 +17013,7 @@ function stClose(){ const el=document.getElementById("stOverlay"); if(el){ el.re
 function stReportText(){
  const r=stLast; if(!r) return "";
  const lines=[`RaceLogger self-test — ${r.failed?r.failed+" of "+r.rows.length+" FAILED":"all "+r.rows.length+" passed"} in ${r.secs.toFixed(1)} s`,
-  `app build 2026-12-03 14:32`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
+  `app build 2026-12-03 23:59`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
   `browser: ${navigator.userAgent}`, `when: ${new Date(r.at).toISOString()}`, ""];
  for(const x of r.rows) lines.push(`${x.ok?"PASS":"FAIL"}  ${x.name}${x.ms?" ("+(x.ms/1000).toFixed(1)+" s)":""} — ${x.why}`);
  return lines.join("\n");
@@ -18684,7 +18774,7 @@ function dopTickFrac(u, v0, v1){
 //    may be running). Builds are compared by stamp (sw.js VERSION = rl-<build digits>).
 //  - map pictures (satellite tiles) need signal: when they fail, the map keeps the lines and
 //    trail on a plain background and says "Map pictures need signal" instead of looking broken.
-const OFF_BUILD="2026-12-03 14:32".replace(/\D/g,"");
+const OFF_BUILD="2026-12-03 23:59".replace(/\D/g,"");
 let offSwReg=null, offUpdNoted=false, offLastCheck=Date.now();
 function offSwVersion(){
  return new Promise(res=>{
@@ -21587,7 +21677,7 @@ function tdbAccept(id){
  const have=tdbLayoutOf(c);
  if(have){ pickLayout(have.id); tdbShowOffer(null); return have.id; }
  const prev=db.active;
- const nid=importTrackBundle(tdbBundle(c), {silent:true});
+ const nid=importTrackBundle(tdbBundle(c), {silent:true, src:"circuit"});
  if(nid==null) return null;
  const t=db.tracks.find(x=>x.id===nid);
  const g0=(t.gates||[])[0];
@@ -28301,7 +28391,7 @@ async function backupExportToWritable(writable, opts){
  }catch(_){}
 
  const createdAt = opts.createdAt || Date.now();
- const appVersion = "2026-12-03 14:32";
+ const appVersion = "2026-12-03 23:59";
  const enc = new TextEncoder();
  const sha = new BackupSha256();
  const cs = new CompressionStream("gzip");
@@ -32954,15 +33044,26 @@ function plWelcomeWanted(){
  return !settings.plWelcomed && typeof firstRunUI==="function" && firstRunUI()
   && !db.sessions.length && !settings.gsDone;
 }
+// The welcome is a card at the top of DRIVE, inside the app (Josh, 2026-12-03: the start page
+// "doesn't show the tabs"): the tab bar, the status strip and every tab stay in reach while it
+// shows. It used to be a full-screen cover over everything. Its CONNECT / DEMO / PHONE GPS are the
+// same three as the DRIVE connect row, so that row waits underneath until the card is closed.
+function plPreviewHost(){ return /^deploy-preview-\d+--/.test(location.hostname||""); }
 function plShowWelcome(){
  let el=document.getElementById("plWelcome");
- if(!el){ el=document.createElement("div"); el.id="plWelcome"; el.className="pl-welcome";
-  el.setAttribute("role","dialog"); el.setAttribute("aria-modal","true"); el.setAttribute("aria-labelledby","plWelT");
-  document.body.appendChild(el); }
+ if(!el){ el=document.createElement("section"); el.id="plWelcome"; el.className="pl-welcome card";
+  el.setAttribute("role","region"); el.setAttribute("aria-labelledby","plWelT");
+  const tab=document.getElementById("tab-live");
+  if(tab) tab.insertBefore(el, tab.firstChild); else document.body.appendChild(el); }
+ document.body.classList.add("pl-welcoming");
  const ios=typeof isIOSDevice==="function" && isIOSDevice() && !(typeof isBluefy==="function" && isBluefy());
  el.innerHTML=`<div class="pl-wbox">
-  <div class="pl-wt" id="plWelT">RaceLogger</div>
-  <div class="pl-wsub">Free lap timing from a small logger in your car.</div>
+  <div class="pl-whead"><div class="pl-wt" id="plWelT">RaceLogger</div>
+   <div class="pl-wsub">Free lap timing from a small logger in your car.</div>
+   <button class="pl-wlater" id="plWLater" onclick="plWelcomeGo('close')">Look around first</button></div>
+  ${plPreviewHost()?`<div class="pl-wnote" id="plWPreview"><b>This is the preview address.</b> It keeps its own sessions and settings,
+   separate from racetelemetry.netlify.app, so it starts empty. To see your own data here: FULL BACKUP &amp; RESTORE on the
+   live site, then RESTORE A BACKUP below.</div>`:""}
   <ol class="pl-steps">
    <li><b>Power the logger</b> — plug it into USB in the car. It records by itself from then on.</li>
    <li><b>Connect it here</b> — tap CONNECT MY LOGGER and pick <i>RaceLogger-…</i> from the list your phone shows.
@@ -32970,20 +33071,25 @@ function plShowWelcome(){
    <li><b>Drive</b> — the day starts by itself. The app finds the course from your first run and times every lap after it.</li>
   </ol>
   ${ios?`<div class="pl-wnote">On an iPhone the logger connects through the free Bluefy browser — CONNECT explains how.</div>`:""}
-  <button class="b primary pl-wgo" id="plWConnect" onclick="plWelcomeGo('connect')">CONNECT MY LOGGER</button>
-  <div class="pl-wrow">
+  <div class="pl-wacts">
+   <button class="b primary pl-wgo" id="plWConnect" onclick="plWelcomeGo('connect')">CONNECT MY LOGGER
+    <span class="pl-sub">Bluetooth · pick RaceLogger-…</span></button>
    <button class="b" id="plWDemo" onclick="plWelcomeGo('demo')">TRY A DEMO DAY
     <span class="pl-sub">a simulated rallycross day</span></button>
    <button class="b" id="plWPhone" onclick="plWelcomeGo('phone')">NO LOGGER
     <span class="pl-sub">time with phone GPS</span></button>
+   <button class="b" id="plWFile" onclick="plWelcomeGo('file')">OPEN A SESSION FILE
+    <span class="pl-sub">.json · .BIN · GPX · VBO · CSV</span></button>
+   <button class="b" id="plWRestore" onclick="plWelcomeGo('restore')">RESTORE A BACKUP
+    <span class="pl-sub">from another browser or phone</span></button>
+   <div id="plInstallSlot">${plInstallHtml()}</div>
   </div>
-  <div id="plInstallSlot">${plInstallHtml()}</div>
-  <button class="pl-wlater" id="plWLater" onclick="plWelcomeGo('close')">Look around first</button>
  </div>`;
  requestAnimationFrame(()=>el.classList.add("up"));
 }
 function plCloseWelcome(){
  const el=document.getElementById("plWelcome"); if(el){ el.classList.remove("up"); el.remove(); }
+ document.body.classList.remove("pl-welcoming");
  if(!settings.plWelcomed){ settings.plWelcomed=1; saveSettings(); }
 }
 function plWelcomeGo(k){
@@ -32991,6 +33097,8 @@ function plWelcomeGo(k){
  if(k==="connect") connect();
  else if(k==="demo") startDemo("rallycross");
  else if(k==="phone") startPhoneGps();
+ else if(k==="file"){ const i=document.getElementById("anafile"); if(i) i.click(); }
+ else if(k==="restore" && typeof openBackupSheet==="function") openBackupSheet();
 }
 // a source going live (CONNECT from the checklist, a test starting a demo day…) also closes it
 if(typeof updateConnectUI==="function"){
@@ -36985,7 +37093,7 @@ function favToggle(id){
 // Nothing was removed: the per-layout cards below keep every button they had (SELECT, EDIT LINES, RENAME, SHARE LINK,
 // LEADERBOARD, PUBLIC BOARD, GROUP COURSE, DELETE), only drawn smaller (zzzzzzzzzzzz-trackpage.css).
 var TP_SECTIONS=[
- {id:"facts", t:"Track facts", parts:[["len","Length"],["type","Loop / point-to-point"],["corners","Corners"],["lines","Lines"],["sess","Sessions"],["laps","Laps"],["first","First driven"],["last","Last driven"],["where","Where"]]},
+ {id:"facts", t:"Track facts", parts:[["len","Length"],["type","Loop / point-to-point"],["corners","Corners"],["lines","Lines"],["sess","Sessions"],["laps","Laps"],["first","First driven"],["last","Last driven"],["where","Where"],["edits","Change notes"]]},
  {id:"times", t:"Your times", parts:[["pb","PB"],["poss","Best possible"],["lastbest","Last session's best"],["sectors","Best sectors"],["trend","Progress chart"],["focus","Coach focus"]]},
  {id:"sessions", t:"Sessions here", parts:[["thumb","Thumbnails"],["laps","Laps"],["best","Best"],["gap","Gap to PB"]]},
  {id:"board", t:"Venue board", parts:[["rank","Your place"],["gap","Gap to P1"],["view","VIEW buttons"]]},
@@ -37065,7 +37173,7 @@ function tpFacts(t, ss, T){
  if(tpOn("facts","first")) o.push(tpTile("First driven", first?esc(fmtDay(first)):"—"));
  if(tpOn("facts","last")) o.push(tpTile("Last driven", last?esc(fmtDay(last)):"—"));
  if(tpOn("facts","where") && where) o.push(tpTile("Where", esc(where), t.osm?"circuit database":""));
- return `<section class="tp-sec" data-sec="facts">${tpHead("facts","Track facts")}<div class="tp-tiles">${o.join("")}</div></section>`;
+ return `<section class="tp-sec" data-sec="facts">${tpHead("facts","Track facts")}<div class="tp-tiles">${o.join("")}</div>${tpOn("facts","edits")&&typeof rlEditsHtml==="function"?rlEditsHtml(t):""}</section>`;
 }
 function tpTimesHtml(t, ss, T){
  if(T.pb==null && !T.bests.length) return `<section class="tp-sec tp-quiet" data-sec="times">${tpHead("times","Your times","","no times yet — drive it and your PB, best possible lap and best sectors appear here")}</section>`;
@@ -37155,7 +37263,7 @@ function tpRender(){
  const B=_tpBoard[t.id]; if(B && B.stale && !B.loading) tpBoardLoad(t);
  const make={facts:()=>tpFacts(t,ss,T), times:()=>tpTimesHtml(t,ss,T), sessions:()=>tpSessionsHtml(t,ss,T), board:()=>tpBoardHtml(t), layouts:()=>tpLayoutsHtml(t)};
  const hidden=c.order.filter(x=>c.hide[x]);
- el.innerHTML=tpToolbar(t)+c.order.filter(x=>!c.hide[x]).map(x=>{ try{ return make[x](); }catch(e){ console.warn("track page", x, e); return ""; } }).join("")
+ el.innerHTML=tpToolbar(t)+(typeof rlOfferHtml==="function"?rlOfferHtml(t):"")+c.order.filter(x=>!c.hide[x]).map(x=>{ try{ return make[x](); }catch(e){ console.warn("track page", x, e); return ""; } }).join("")
   +(hidden.length?`<div class="tp-hidden">Hidden: ${hidden.map(x=>esc(TP_SECTIONS.find(s=>s.id===x).t)).join(" · ")} <button type="button" class="tp-link" onclick="tpShowAll()">SHOW</button></div>`:"")
   +`<div class="tp-allh">All your tracks</div>`;
 }
@@ -37216,5 +37324,455 @@ function tpMenuClose(){
   };
  }
 })();
+
+// ================= TRACK SHAPE EDITOR (MAP tab → EDIT LINES → EDIT SHAPE) =================
+// Josh, 2026-12-03, on Killarney's outline cutting across the infield: "There should be a way to
+// fix it, like drag a point back over". The selected layout's outline (track.outline, [[la,lo]…],
+// from a walk, a confirmed run, the circuit list or a shared track) gets handles on the map:
+//   drag a point          → moves it
+//   drag a + (midpoint)   → adds a point there
+//   tap the map           → adds a point on the nearest stretch (or starts a shape when there is none)
+//   tap a point → DELETE POINT (or the Delete key) · UNDO (or Ctrl+Z) steps back one change at a time
+// Only the points in view get handles, and only up to SE_MAX (a walked line has thousands): zoom in
+// to edit a busy stretch. Every change is saved at once; the layout's reference line is rebuilt
+// from the new shape, and track.outlineEdited marks the shape as yours (your edits always win).
+var seOn=false, seLayer=null, seUndo=[], seSel=-1, seTooMany=0;
+const SE_MAX=250;
+
+function seOutline(){ const t=tr(); return (t && Array.isArray(t.outline))?t.outline:null; }
+function seLenM(o){ let d=0; for(let i=1;i<(o||[]).length;i++) d+=distM(o[i-1][0],o[i-1][1],o[i][0],o[i][1]); return d; }
+function seSnapshot(){ const o=seOutline(); seUndo.push(o?o.map(p=>[p[0],p[1]]):null); if(seUndo.length>100) seUndo.shift(); }
+function seCommit(){
+ const t=tr(); if(!t) return;
+ if(t.outline) t.outline=t.outline.map(p=>[+(+p[0]).toFixed(6), +(+p[1]).toFixed(6)]);
+ if(t.refSrc==="outline"){ delete t.refLine; delete t.refSig; delete t.refLen; delete t.refSrc; }
+ delete t._refTried;
+ markShapeEdited(t, "shape");   // sets outlineEdited too (97-edits: who and when, kept with the layout)
+ if(t.outline && t.outline.length>1) t.outlineHidden=false;
+ saveDb();
+ drawOutline();
+ seDraw(); seRenderRow();
+}
+// while a handle is dragged: move the drawn line without rebuilding everything
+function seLiveLine(){
+ const o=seOutline(); if(!o) return;
+ if(typeof outlineLine!=="undefined" && outlineLine && outlineLine.eachLayer) outlineLine.eachLayer(l=>{ try{ l.setLatLngs(o); }catch(_){} });
+ else drawOutline();
+}
+function seIcon(kind, sel){
+ const c=kind==="mid"?"se-h se-mid":"se-h se-pt"+(sel?" sel":"");
+ return L.divIcon({className:"se-hwrap", html:`<span class="${c}">${kind==="mid"?"+":""}</span>`, iconSize:[26,26], iconAnchor:[13,13]});
+}
+function seClear(){ if(seLayer && map){ map.removeLayer(seLayer); } seLayer=null; }
+function seDraw(){
+ seClear();
+ if(!seOn || !map) return;
+ const o=seOutline()||[];
+ if(!map.getPane("seHandles")){ const pn=map.createPane("seHandles"); pn.style.zIndex=660; }
+ const b=map.getBounds().pad(0.05);
+ const vis=[]; for(let i=0;i<o.length;i++) if(b.contains(o[i])) vis.push(i);
+ seTooMany=vis.length>SE_MAX?vis.length:0;
+ seLayer=L.layerGroup().addTo(map);
+ if(seTooMany){ seRenderRow(); return; }
+ const inView=new Set(vis);
+ for(const i of vis){
+  const m=L.marker(o[i],{pane:"seHandles", icon:seIcon("pt", i===seSel), draggable:true, keyboard:false, title:"Point "+(i+1)});
+  m.on("dragstart",()=>{ seSnapshot(); seSel=i; });
+  m.on("drag",e=>{ const ll=e.target.getLatLng(); const oo=seOutline(); if(oo && oo[i]){ oo[i]=[ll.lat,ll.lng]; seLiveLine(); } });
+  m.on("dragend",()=>seCommit());
+  m.on("click",e=>{ L.DomEvent.stop(e); seSel=(seSel===i?-1:i); seDraw(); seRenderRow(); });
+  seLayer.addLayer(m);
+ }
+ // a + between two neighbours in view: drag it to add a point there
+ for(let i=0;i<o.length-1;i++){
+  if(!inView.has(i) && !inView.has(i+1)) continue;
+  const mid=[(o[i][0]+o[i+1][0])/2, (o[i][1]+o[i+1][1])/2];
+  if(map.latLngToContainerPoint(o[i]).distanceTo(map.latLngToContainerPoint(o[i+1]))<36) continue;   // no room on screen: zoom in for the +
+  const m=L.marker(mid,{pane:"seHandles", icon:seIcon("mid"), draggable:true, keyboard:false, title:"Drag to add a point"});
+  let added=false;
+  m.on("dragstart",()=>{ seSnapshot(); const oo=seOutline(); oo.splice(i+1,0,mid.slice()); added=true; seSel=i+1; });
+  m.on("drag",e=>{ if(!added) return; const ll=e.target.getLatLng(); const oo=seOutline(); oo[i+1]=[ll.lat,ll.lng]; seLiveLine(); });
+  m.on("dragend",()=>seCommit());
+  m.on("click",e=>{ L.DomEvent.stop(e); seSnapshot(); seOutline().splice(i+1,0,mid.slice()); seSel=i+1; seCommit(); });
+  seLayer.addLayer(m);
+ }
+}
+// a tap on the map while shaping: add a point on the nearest stretch (or start a shape)
+function seMapTap(e){
+ const t=tr(); if(!t) return;
+ const p=[e.latlng.lat, e.latlng.lng];
+ seSnapshot();
+ if(!Array.isArray(t.outline)) t.outline=[];
+ const o=t.outline;
+ if(o.length<2){ o.push(p); seSel=o.length-1; seCommit(); return; }
+ // nearest segment in metres (local flat projection is plenty at this scale)
+ const k=Math.cos(p[0]*Math.PI/180)*111320, K=111320;
+ let bi=0, bd=1e18;
+ for(let i=0;i<o.length-1;i++){
+  const ax=(o[i][1]-p[1])*k, ay=(o[i][0]-p[0])*K, bx=(o[i+1][1]-p[1])*k, by=(o[i+1][0]-p[0])*K;
+  const dx=bx-ax, dy=by-ay, L2=dx*dx+dy*dy||1, u=Math.max(0,Math.min(1,-(ax*dx+ay*dy)/L2));
+  const x=ax+u*dx, y=ay+u*dy, d=x*x+y*y;
+  if(d<bd){ bd=d; bi=i; }
+ }
+ // past either end of the line: extend it instead of folding back
+ const dEnd0=distM(p[0],p[1],o[0][0],o[0][1]), dEndN=distM(p[0],p[1],o[o.length-1][0],o[o.length-1][1]);
+ const segD=Math.sqrt(bd);
+ if(t.mode==="stage" && dEndN<segD*0.999 && bi===o.length-2){ o.push(p); seSel=o.length-1; }
+ else if(t.mode==="stage" && dEnd0<segD*0.999 && bi===0){ o.unshift(p); seSel=0; }
+ else { o.splice(bi+1,0,p); seSel=bi+1; }
+ seCommit();
+}
+function seDelete(){
+ const o=seOutline(); if(!o || seSel<0 || seSel>=o.length) return;
+ seSnapshot(); o.splice(seSel,1); seSel=Math.min(seSel, o.length-1);
+ if(o.length===0) seSel=-1;
+ seCommit();
+}
+// a walked line has a point every few centimetres: SIMPLIFY keeps its shape within 0.5 m with far
+// fewer points (Douglas–Peucker), so each stretch has a handful of handles. UNDO brings them all back.
+function seSimplifyPts(o, tol){
+ if(o.length<3) return o.slice();
+ const k=Math.cos(o[0][0]*Math.PI/180)*111320, K=111320, x=o.map(p=>[(p[1]-o[0][1])*k,(p[0]-o[0][0])*K]);
+ const keep=new Uint8Array(o.length); keep[0]=keep[o.length-1]=1;
+ const st=[[0,o.length-1]];
+ while(st.length){
+  const [a,b]=st.pop(); let bi=-1, bd=tol*tol;
+  const dx=x[b][0]-x[a][0], dy=x[b][1]-x[a][1], L2=dx*dx+dy*dy;
+  for(let i=a+1;i<b;i++){
+   let u=L2?((x[i][0]-x[a][0])*dx+(x[i][1]-x[a][1])*dy)/L2:0; u=Math.max(0,Math.min(1,u));
+   const ex=x[a][0]+u*dx-x[i][0], ey=x[a][1]+u*dy-x[i][1], d=ex*ex+ey*ey;
+   if(d>bd){ bd=d; bi=i; }
+  }
+  if(bi>0){ keep[bi]=1; st.push([a,bi],[bi,b]); }
+ }
+ return o.filter((_,i)=>keep[i]);
+}
+function seSimplify(){
+ const t=tr(), o=seOutline(); if(!o || o.length<3) return;
+ const n=o.length, s2=seSimplifyPts(o, 0.5);
+ if(s2.length>=n){ rlToast("Already as simple as it gets without changing the shape"); return; }
+ seSnapshot(); t.outline=s2; seSel=-1; seCommit();
+ rlToast(`${n} points → ${s2.length}, same shape within 0.5 m · UNDO brings them back`, 6000);
+}
+function seUndoOne(){
+ if(!seUndo.length) return;
+ const t=tr(); const prev=seUndo.pop();
+ if(prev) t.outline=prev; else delete t.outline;
+ seSel=-1; seCommit();
+}
+function seToggle(on){
+ seOn=(on==null)?!seOn:!!on;
+ document.body.classList.toggle("se-shaping", seOn);
+ if(seOn){ seUndo=[]; seSel=-1; if(map && typeof mtFitLayout==="function"){ /* keep the view he's looking at */ } }
+ else { seSel=-1; seUndo=[]; }
+ seDraw(); seRenderRow();
+ // the phone's half sheet: bring UNDO / DELETE POINT into view
+ if(seOn){ const r=document.getElementById("seRow"); if(r) setTimeout(()=>{ try{ r.scrollIntoView({block:"nearest"}); }catch(_){} }, 60); }
+}
+function seRowHtml(){
+ const t=tr(), o=seOutline(), n=o?o.length:0;
+ const len=n>1?seLenM(o):0;
+ const facts=n>1?`${n} points · ${typeof layoutLenText==="function"?layoutLenText(len):Math.round(len)+" m"}${t&&t.outlineEdited?" · "+((t.edits&&t.edits.outline&&typeof rlEditNote==="function")?esc(rlEditNote(t.edits.outline,"edited")):"edited by you"):""}`
+  :"no shape yet";
+ if(!seOn) return `<div class="se-hd"><span class="se-k">Track shape</span><span class="se-v">${facts}</span>
+  <button class="minib" id="seBtn" onclick="seToggle(true)">${n>1?"EDIT SHAPE":"DRAW SHAPE"}</button></div>`;
+ const selTxt=(seSel>=0 && o && seSel<o.length)?"sel":"";
+ return `<div class="se-hd"><span class="se-k">Track shape</span><span class="se-v">${facts}</span>
+  <button class="minib" id="seBtn" onclick="seToggle(false)">DONE SHAPE</button></div>
+  <div class="se-help">${seTooMany?`<b>${seTooMany} points in view</b> — zoom in on the stretch to fix to see its points, or SIMPLIFY (same shape within 0.5 m, far fewer points).`
+   :n>1?"Drag a point onto the track · drag a + to add a point · tap the map to add one there · tap a point, then DELETE POINT"
+   :"Tap the map along the track to draw its shape, point by point."}</div>
+  <div class="se-acts"><button class="minib" id="seUndo" onclick="seUndoOne()" ${seUndo.length?"":"disabled"}>UNDO${seUndo.length?" ("+seUndo.length+")":""}</button>
+   ${(o&&o.length>300)?`<button class="minib" id="seSimp" onclick="seSimplify()">SIMPLIFY</button>`:""}
+   <button class="minib" id="seDel" onclick="seDelete()" ${selTxt?"":"disabled"}>DELETE POINT${selTxt?" "+(seSel+1):""}</button></div>`;
+}
+function seRenderRow(){
+ const ed=document.getElementById("mtEdit"); if(!ed) return;
+ let row=document.getElementById("seRow");
+ if(!row){
+  row=document.createElement("div"); row.id="seRow"; row.className="se-row";
+  const before=document.getElementById("modeSel");
+  if(before) ed.insertBefore(row, before); else ed.appendChild(row);
+ }
+ row.innerHTML=seRowHtml();
+}
+// ---- hook into the MAP tab's line editor (34-maptab) ----
+if(typeof mtEditRender==="function"){ const _r=mtEditRender; mtEditRender=function(){ const r=_r.apply(this, arguments); try{ seRenderRow(); }catch(_){} return r; }; }
+if(typeof mtEditDone==="function"){ const _d=mtEditDone; mtEditDone=function(){ if(seOn) seToggle(false); return _d.apply(this, arguments); }; }
+if(typeof mtMapTap==="function"){ const _t=mtMapTap; mtMapTap=function(e){ if(seOn && mtEditing){ if(Date.now()-_mtGateTapAt<400) return true; seMapTap(e); return true; } return _t.apply(this, arguments); }; }
+// switching layout while shaping: start over on the new one
+if(typeof refreshTrackSel==="function"){ const _s=refreshTrackSel; refreshTrackSel=function(){ const r=_s.apply(this, arguments); try{ if(seOn){ seUndo=[]; seSel=-1; seDraw(); seRenderRow(); } }catch(_){} return r; }; }
+(function seWire(){
+ const hook=()=>{ if(!map || map._seWired) return; map._seWired=true; map.on("moveend zoomend",()=>{ if(seOn) seDraw(); }); };
+ if(typeof initMap==="function"){ const _i=initMap; initMap=function(){ const r=_i.apply(this, arguments); try{ hook(); }catch(_){} return r; }; }
+ hook();
+ document.addEventListener("keydown",e=>{
+  if(!seOn || /INPUT|TEXTAREA|SELECT/.test((e.target&&e.target.tagName)||"")) return;
+  if((e.key==="Delete"||e.key==="Backspace") && seSel>=0){ e.preventDefault(); seDelete(); }
+  else if((e.ctrlKey||e.metaKey) && (e.key==="z"||e.key==="Z")){ e.preventDefault(); seUndoOne(); }
+ });
+})();
+
+// ================= YOUR EDITS WIN (97-edits): change notes, and updates offered instead of applied =================
+// Josh, 2026-12-03, asked whether a shared track link / a circuit picked again / an imported course may replace a
+// shape or lines he edited: "1, do it, but maybe have a small note that it's been changed on so and so date by so and
+// so ID" and "2, your rec" (keep his lines, offer theirs).
+//
+// The edit record:  track.edits = {lines:{at,by,dev,how}, outline:{at,by,dev,how}}   gate.ed = {at,by,dev,how}
+//   at  when (ms)     by  the driver name on that phone (Settings → Driver name), if set
+//   dev a 4-character ID for the phone (a hash of its install token; the token itself is never shown or sent)
+//   how what was done ("moved", "placed", "walked", "shape", "auto splits"…)
+// It is saved with the layout and travels in SHARE TRACK links and group courses, so a friend sees "changed 3 Dec
+// 2026 by Josh · #7K2Q".
+//
+// The rule, in importTrackBundle (07), the one place a shared link, a group course and the circuit list update an
+// existing layout: when the incoming lines (or shape) differ from this layout's and this phone edited them by hand,
+// this phone's are kept and the incoming ones are put on track.offer. The MAP tab's track page shows the offer in one
+// row: SHOW (draws theirs dashed on the map), USE THEIRS (swaps, and offers yours back: PUT MINE BACK), KEEP MINE.
+// Layouts from before this record: a shape marked outlineEdited is yours; lines are yours unless the layout came from a
+// group course (fromGroup) or a shared link (importedFrom) and were never edited here.
+
+function rlDevId(){
+ const s=String((typeof settings!=="undefined" && settings.installToken)||"");
+ if(!s) return "";
+ let h=2166136261;
+ for(let i=0;i<s.length;i++){ h^=s.charCodeAt(i); h=Math.imul(h,16777619)>>>0; }
+ return h.toString(36).toUpperCase().padStart(4,"0").slice(-4);
+}
+function rlEditStamp(how){
+ const by=String(settings.driverName||"").trim().slice(0,24);
+ const o={at:Date.now(), dev:rlDevId()||undefined};
+ if(by) o.by=by;
+ if(how) o.how=String(how).slice(0,16);
+ return o;
+}
+// a line (or lines) of track t changed by hand on this phone; g: the one line, when known
+function markLinesEdited(t, g, how){
+ t=t||(typeof tr==="function"?tr():null); if(!t) return;
+ const s=rlEditStamp(how);
+ (t.edits=(t.edits&&typeof t.edits==="object")?t.edits:{}).lines=s;
+ if(g) g.ed=Object.assign({}, s);
+}
+function markShapeEdited(t, how){
+ t=t||(typeof tr==="function"?tr():null); if(!t) return;
+ const s=rlEditStamp(how);
+ (t.edits=(t.edits&&typeof t.edits==="object")?t.edits:{}).outline=s;
+ t.outlineEdited=s.at;
+}
+function rlMine(e){ const d=rlDevId(); return !!(e && d && e.dev===d); }
+function linesAreMine(t){
+ if(!t) return false;
+ const e=t.edits&&t.edits.lines;
+ if(e) return rlMine(e);
+ return !(t.fromGroup || t.importedFrom);   // no record: made on this phone unless it arrived from somewhere
+}
+function shapeIsMine(t){
+ if(!t) return false;
+ const e=t.edits&&t.edits.outline;
+ if(e) return rlMine(e);
+ return !!t.outlineEdited;
+}
+// "changed 3 Dec 2026 by Josh · #7K2Q (this phone)"
+function rlEditNote(e, verb){
+ if(!e || !e.at) return "";
+ let d; try{ d=new Date(e.at).toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"}); }catch(_){ d=""; }
+ const who=[e.by, e.dev?"#"+e.dev:""].filter(Boolean).join(" · ");
+ return `${verb||"changed"} ${d}${who?" by "+who:""}${rlMine(e)?" (this phone)":""}`;
+}
+function rlSanEdit(e){
+ if(!e || typeof e!=="object") return undefined;
+ const at=+e.at; if(!(at>0 && at<4e12)) return undefined;
+ const o={at};
+ if(typeof e.by==="string" && e.by.trim()) o.by=e.by.trim().slice(0,24);
+ if(typeof e.dev==="string" && /^[A-Z0-9]{1,6}$/.test(e.dev)) o.dev=e.dev;
+ if(typeof e.how==="string") o.how=e.how.slice(0,16);
+ return o;
+}
+function rlSanEdits(x){
+ if(!x || typeof x!=="object") return undefined;
+ const o={}, l=rlSanEdit(x.lines), s=rlSanEdit(x.outline);
+ if(l) o.lines=l; if(s) o.outline=s;
+ return (l||s)?o:undefined;
+}
+
+// ---- comparing what arrived with what is here ----
+function rlGatesDiffer(a, b){
+ a=a||[]; b=b||[];
+ if(a.length!==b.length) return true;
+ const key=g=>g.role;
+ const used=new Set();
+ for(const g of a){
+  let hit=-1;
+  b.forEach((h,i)=>{ if(hit<0 && !used.has(i) && key(h)===key(g) && distM(g.la,g.lo,h.la,h.lo)<1 &&
+   Math.abs((((g.heading||0)-(h.heading||0))%180+270)%180-90)<2 && Math.abs((g.width||0)-(h.width||0))<0.5) hit=i; });
+  if(hit<0) return true;
+  used.add(hit);
+ }
+ return false;
+}
+function rlOutlineDiffers(a, b){
+ a=a||[]; b=b||[];
+ if(!a.length || !b.length) return a.length!==b.length;
+ if(Math.abs(a.length-b.length)>0) return true;
+ for(let i=0;i<a.length;i+=Math.max(1, Math.floor(a.length/400))) if(distM(a[i][0],a[i][1],b[i][0],b[i][1])>1) return true;
+ return distM(a[a.length-1][0],a[a.length-1][1],b[b.length-1][0],b[b.length-1][1])>1;
+}
+// called by importTrackBundle for an existing layout `same` and the incoming layout `nt` (bundle b).
+// Applies what may be applied, keeps what is yours, and records the rest as same.offer. Returns {lines, shape}: kept.
+function rlMergeIncoming(same, nt, b, opts){
+ const src=(opts&&opts.src)||"link";
+ const linesDiff=rlGatesDiffer(same.gates, nt.gates) || (same.mode||"loop")!==(nt.mode||"loop");
+ const shapeDiff=!!(nt.outline && rlOutlineDiffers(same.outline, nt.outline));
+ // Josh 2026-12-03 ("2, yes"): a group course ALWAYS takes the organiser's lines, even ones moved here, so everyone
+ // on the group board is timed on the same lines. Yours are not thrown away: kept on the offer to look at (SHOW),
+ // with no PUT MINE BACK (group:true). The shape is only a drawing, so it keeps the "yours win" rule.
+ const grp=src==="group";
+ const lostLines=grp && linesDiff && linesAreMine(same) && (same.gates||[]).length>0;
+ const keepLines=!grp && linesDiff && linesAreMine(same) && (same.gates||[]).length>0;
+ const keepShape=shapeDiff && shapeIsMine(same) && (same.outline||[]).length>1;
+ const inE=rlSanEdits(b&&b.edits)||{};
+ const prevLines=lostLines?{gates:same.gates, mode:same.mode, ed:same.edits&&same.edits.lines}:null; // identical lines (every value the same) are left as they are: rewriting them only reorders keys and drops local fields
+ const gk=a=>JSON.stringify((a||[]).map(g=>[g.id,g.role,g.la,g.lo,g.heading,g.width,g.dir,g.name,g.code]));
+ const exact=!linesDiff && gk(same.gates)===gk(nt.gates) && (same.mode||"loop")===(nt.mode||"loop");
+ if(!keepLines && !exact){
+  same.mode=nt.mode; same.gates=nt.gates;
+  if(linesDiff){ if(!same.edits) same.edits={}; if(inE.lines) same.edits.lines=inE.lines; else delete same.edits.lines; }
+ }
+ if(nt.outline && !keepShape){
+  same.outline=nt.outline; delete same.refLine; delete same._refTried;   // re-learn its shape from the new outline
+  if(shapeDiff){ delete same.outlineEdited; if(!same.edits) same.edits={}; if(inE.outline) same.edits.outline=inE.outline; else delete same.edits.outline; }
+ }
+ if(keepLines || keepShape){
+  same.offer={at:Date.now(), src, name:String((b&&b.track)||"").slice(0,40)||undefined,
+   gates:keepLines?nt.gates:undefined, mode:keepLines?nt.mode:undefined,
+   outline:keepShape?nt.outline:undefined,
+   edits:(inE.lines||inE.outline)?inE:undefined};
+ } else if(same.offer && same.offer.src!=="yours") delete same.offer;   // an older offer is out of date
+ if(same.offer && same.offer.src==="yours" && same.offer.gates && grp && linesDiff) delete same.offer.gates;   // no PUT MINE BACK onto a group course
+ if(same.offer && !same.offer.gates && !same.offer.outline) delete same.offer;
+ if(prevLines) same.linesWere={at:Date.now(), gates:prevLines.gates, mode:prevLines.mode, ed:prevLines.ed};
+ else if(grp && linesDiff) delete same.linesWere;
+ return {lines:keepLines, shape:keepShape, replaced:!!prevLines};
+}
+
+// ---- the offer on the track page ----
+var rlOfferLayer=null, rlOfferShownId=null;
+function rlOfferSrcText(o){
+ return o.src==="yours"?"your previous version":o.src==="group"?"the group's course":o.src==="circuit"?"the circuit list":"a shared track link";
+}
+function rlOfferDiffText(t, o){
+ const bits=[];
+ if(o.gates){
+  const mine=t.gates||[], th=o.gates;
+  const ns=a=>a.filter(g=>g.role==="split").length;
+  const prim=a=>a.find(g=>g.role==="startfinish"||g.role==="start");
+  const pm=prim(mine), pt=prim(th);
+  const Y=o.src==="yours";   // the offer is your own previous version: say what yours were
+  if(pm && pt){ const d=distM(pm.la,pm.lo,pt.la,pt.lo); if(d>=1) bits.push(`${Y?"your start was":"start"} ${d<10?d.toFixed(1):Math.round(d)} m ${Y?"away":"from yours"}`); }
+  if(ns(mine)!==ns(th)) bits.push(Y?`you had ${ns(th)} split${ns(th)===1?"":"s"}`:`${ns(th)} split${ns(th)===1?"":"s"} (yours ${ns(mine)})`);
+  if((o.mode||"loop")!==(t.mode||"loop")) bits.push(o.mode==="stage"?"point to point":"loop");
+  if(!bits.length) bits.push("lines differ");
+ }
+ if(o.outline) bits.push("track shape differs");
+ return bits.join(" · ");
+}
+// a group course replaced lines you had moved: one quiet row, yours viewable (SHOW), OK forgets them
+function rlWereHtml(t){
+ const w=t&&t.linesWere; if(!w || !(w.gates||[]).length) return "";
+ const shown=rlOfferShownId===t.id+":were";
+ const note=w.ed?" · yours "+esc(rlEditNote(w.ed)):"";
+ return `<div class="tp-offer tp-were" role="group" aria-label="Group course lines">
+  <div class="tp-ot"><b>Group course: the organiser's lines are used</b> <span class="tp-dim">so everyone is timed on the same lines${note}</span></div>
+  <div class="tp-ob">
+   <button type="button" class="tp-btn${shown?" on":""}" onclick="rlWereShow(${+t.id})" aria-pressed="${shown}">${shown?"HIDE":"SHOW MINE"}</button>
+   <button type="button" class="tp-btn" onclick="rlWereDismiss(${+t.id})">OK</button>
+  </div></div>`;
+}
+function rlDrawLines(o){
+ const ls=[], pts=[];
+ if(o.outline && o.outline.length>1){ ls.push(L.polyline(o.outline,{color:"#4fc3f7",weight:3,opacity:.95,dashArray:"6 6",interactive:false})); pts.push(...o.outline); }
+ for(const g of (o.gates||[])){
+  const [p1,p2]=gateEndpoints(g);
+  ls.push(L.polyline([p1,p2],{color:"#4fc3f7",weight:5,opacity:.95,dashArray:"4 5",interactive:false}));
+  pts.push(p1,p2);
+ }
+ rlOfferLayer=L.layerGroup(ls).addTo(map);
+ try{ if(pts.length) map.fitBounds(L.latLngBounds(pts),{padding:[30,30],maxZoom:18}); }catch(_){}
+}
+function rlWereShow(id){
+ const t=db.tracks.find(x=>x.id===id); if(!t || !t.linesWere) return;
+ const k=id+":were";
+ if(rlOfferShownId===k){ rlOfferClear(); if(typeof tpRender==="function") tpRender(); return; }
+ rlOfferClear();
+ if(typeof map==="undefined" || !map || typeof L==="undefined") return;
+ rlDrawLines({gates:t.linesWere.gates}); rlOfferShownId=k;
+ if(typeof tpRender==="function") tpRender();
+}
+function rlWereDismiss(id){
+ const t=db.tracks.find(x=>x.id===id); if(!t) return;
+ delete t.linesWere; if(rlOfferShownId===id+":were") rlOfferClear();
+ saveDb(); if(typeof tpRender==="function") tpRender();
+}
+function rlOfferHtml(t){
+ const were=rlWereHtml(t);
+ const o=t&&t.offer; if(!o || (!o.gates && !o.outline)) return were;
+ const what=[o.gates?"lines":"", o.outline?"shape":""].filter(Boolean).join(" and ");
+ const head=o.src==="yours"?`Using their ${what} — yours are saved`:`Newer ${what} from ${esc(rlOfferSrcText(o))}`;
+ const by=o.edits&&(o.edits.lines||o.edits.outline)?" · "+esc(rlEditNote(o.edits.lines||o.edits.outline)):"";
+ const shown=rlOfferShownId===t.id;
+ return `<div class="tp-offer" role="group" aria-label="Update offered for this layout">
+  <div class="tp-ot"><b>${head}</b> <span class="tp-dim">${esc(rlOfferDiffText(t,o))}${by}${o.src==="yours"?"":" · yours kept"}</span></div>
+  <div class="tp-ob">
+   <button type="button" class="tp-btn${shown?" on":""}" onclick="rlOfferShow(${+t.id})" aria-pressed="${shown}">${shown?"HIDE":"SHOW"}</button>
+   <button type="button" class="tp-btn tp-pri" onclick="rlOfferUse(${+t.id})">${o.src==="yours"?"PUT MINE BACK":"USE THEIRS"}</button>
+   <button type="button" class="tp-btn" onclick="rlOfferDismiss(${+t.id})">${o.src==="yours"?"OK":"KEEP MINE"}</button>
+  </div></div>`+were;
+}
+function rlOfferClear(){ if(rlOfferLayer && typeof map!=="undefined" && map){ try{ map.removeLayer(rlOfferLayer); }catch(_){} } rlOfferLayer=null; rlOfferShownId=null; }
+function rlOfferShow(id){
+ const t=db.tracks.find(x=>x.id===id); if(!t || !t.offer) return;
+ if(rlOfferShownId===id){ rlOfferClear(); if(typeof tpRender==="function") tpRender(); return; }
+ rlOfferClear();
+ if(typeof map==="undefined" || !map || typeof L==="undefined"){ return; }
+ rlDrawLines(t.offer); rlOfferShownId=id;
+ if(typeof tpRender==="function") tpRender();
+}
+function rlOfferUse(id){
+ const t=db.tracks.find(x=>x.id===id); if(!t || !t.offer) return;
+ const o=t.offer, back={at:Date.now(), src:o.src==="yours"?(o.was||"link"):"yours", was:o.src==="yours"?undefined:o.src, name:t.name};
+ const E=t.edits||{}, inE=o.edits||{}, backE={};
+ if(o.gates){
+  back.gates=t.gates; back.mode=t.mode; if(E.lines) backE.lines=E.lines;
+  t.gates=o.gates; t.mode=o.mode||t.mode;
+  if(inE.lines) (t.edits=t.edits||{}).lines=inE.lines; else if(t.edits) delete t.edits.lines;
+ }
+ if(o.outline){
+  back.outline=t.outline; if(E.outline) backE.outline=E.outline; back.outlineEdited=t.outlineEdited;
+  t.outline=o.outline; delete t.refLine; delete t._refTried; delete t.refSig; delete t.refLen; delete t.refSrc;
+  if(o.outlineEdited) t.outlineEdited=o.outlineEdited; else delete t.outlineEdited;
+  if(inE.outline) (t.edits=t.edits||{}).outline=inE.outline; else if(t.edits) delete t.edits.outline;
+ }
+ if(backE.lines||backE.outline) back.edits=backE;
+ t.offer=back;
+ rlOfferClear();
+ try{ renumberSplits(); }catch(_){}
+ saveDb();
+ try{ redrawMarks(); renderSplitsRow(); drawOutline(); if(t.id===tr().id) syncGate(); }catch(_){}
+ if(typeof tpRender==="function") tpRender();
+ if(typeof rlToast==="function") rlToast(back.src==="yours"?"Using theirs — PUT MINE BACK undoes it":"Yours are back", 5000);
+}
+function rlOfferDismiss(id){
+ const t=db.tracks.find(x=>x.id===id); if(!t) return;
+ delete t.offer; if(rlOfferShownId===id) rlOfferClear();
+ saveDb(); if(typeof tpRender==="function") tpRender();
+}
+// the change notes on the track page (facts → "Changes")
+function rlEditsHtml(t){
+ const E=t&&t.edits; if(!E || (!E.lines && !E.outline)) return "";
+ const r=[];
+ if(E.lines) r.push(`<div><span class="tp-k lab">Lines</span> ${esc(rlEditNote(E.lines))}</div>`);
+ if(E.outline) r.push(`<div><span class="tp-k lab">Shape</span> ${esc(rlEditNote(E.outline))}</div>`);
+ return `<div class="tp-edits">${r.join("")}</div>`;
+}
 
 </script></body></html>
