@@ -2506,8 +2506,6 @@ body:not(.ws-desk) .sd-hud .sd-row > .card > .l:first-child{text-overflow:ellips
  #tracksHome .g3-newlayout{min-height:36px;font-size:14px}
  /* boards sheet: slim filters, the empty and car lines quiet */
  .bd-wrap .bd-seg button{min-height:34px;font-size:13px;padding:0 8px}
- .bd-wrap > button.b[onclick^="bdShowMine"]{width:auto;min-height:34px;margin-left:auto;display:block;padding:0 12px;font-size:14px}
- .bd-wrap .bd-empty{padding:6px 2px;font-size:14px;color:var(--t-ink3, #888);background:none;border:0}
  .bd-wrap .bd-car{padding:4px 2px;background:none;border:0;font-size:14px;color:var(--t-ink2, #bbb)}
  .bd-wrap .bd-car .minib{min-height:30px;font-size:13px}
 }
@@ -2613,6 +2611,26 @@ body.pl-welcoming #connectRow,body.pl-welcoming #sessBtn{display:none}
 .tp-edits{display:flex;flex-wrap:wrap;gap:2px 14px;margin-top:5px;font-size:14px;color:var(--t-ink3, #888)}
 .tp-edits .tp-k{display:inline;margin-right:6px}
 .rl-ednote{color:var(--t-ink3, #888)}
+
+/* ==== Public boards sheet, dense on every screen (Josh 2026-12-03: "chunky, uninformative") ====
+   name once; board kind + filters as slim segmented rows; the car, MY ENTRIES and empty states one quiet line. */
+.bd-wrap{gap:6px}
+.bd-wrap .bd-seg button{min-height:36px;font-size:12px;padding:0 6px;white-space:nowrap}
+.bd-wrap .bd-tabs .bd-seg{width:auto}
+.bd-wrap .bd-filters{flex-direction:row;flex-wrap:nowrap;gap:6px}
+.bd-wrap .bd-filters .bd-seg{flex:3 1 0;min-width:0}
+.bd-wrap .bd-filters .bd-seg:nth-child(2){flex:2 1 0}
+.bd-wrap .bd-filters .bd-seg:nth-child(3){flex:2 1 0}
+.bd-wrap .bd-where{font-size:15px}
+.bd-wrap .bd-fine{font-size:12px;line-height:1.3}
+.bd-wrap .bd-big{min-height:44px;font-size:15px}
+.bd-wrap .bd-empty{padding:6px 2px;font-size:14px;color:var(--t-ink3, #888);background:none;border:0}
+.bd-wrap .bd-car{padding:2px 0;background:none;border:0;font-size:13px;gap:6px}
+.bd-wrap .bd-car .minib{min-height:34px;font-size:12px;padding:0 8px}
+/* the drag board has a third filter: let the rows wrap rather than squeeze */
+.bd-wrap[data-tab="drag"] .bd-filters{flex-wrap:wrap}
+.bd-wrap[data-tab="drag"] .bd-filters .bd-seg{flex:1 1 140px}
+.bd-wrap[data-tab="drag"] .bd-filters .bd-seg:first-child{flex:1 1 100%}
 
 </style></head><body>
 <!-- STATUS STRIP: link state (word + dot) · venue/layout chip · data indicator · settings.
@@ -9520,7 +9538,7 @@ function openSettings(){
   ${typeof runSelfTest==="function"?`<button class="b" id="selfTestBtn" style="margin-top:6px" onclick="runSelfTest()">RUN SELF-TEST</button>
   ${note("about 20 s: demo days, imports, exports and the board through a sealed copy of the app — your data isn't touched")}`:""}`;
  // plain words (review4 F17): no design codename, the firmware as "3 (build 6)"
- html+=`<div class="muted" style="text-align:center;margin:10px 0">App ${"2026-12-04 04:10".split(" ")[0]}${st&&st.fw?" · logger firmware "+st.fw+(st.fb?" (build "+st.fb+")":""):""}</div>`;
+ html+=`<div class="muted" style="text-align:center;margin:10px 0">App ${"2026-12-04 05:02".split(" ")[0]}${st&&st.fw?" · logger firmware "+st.fw+(st.fb?" (build "+st.fb+")":""):""}</div>`;
  document.getElementById("sheetbtns").innerHTML=html;
  // Data & storage lives in ONE place — its own sheet (MANAGE); Settings carries the one-line
  // summary (review4 F16: it used to be rendered here AND as the DATA & STORAGE sheet)
@@ -17133,7 +17151,7 @@ function stClose(){ const el=document.getElementById("stOverlay"); if(el){ el.re
 function stReportText(){
  const r=stLast; if(!r) return "";
  const lines=[`RaceLogger self-test — ${r.failed?r.failed+" of "+r.rows.length+" FAILED":"all "+r.rows.length+" passed"} in ${r.secs.toFixed(1)} s`,
-  `app build 2026-12-04 04:10`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
+  `app build 2026-12-04 05:02`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
   `browser: ${navigator.userAgent}`, `when: ${new Date(r.at).toISOString()}`, ""];
  for(const x of r.rows) lines.push(`${x.ok?"PASS":"FAIL"}  ${x.name}${x.ms?" ("+(x.ms/1000).toFixed(1)+" s)":""} — ${x.why}`);
  return lines.join("\n");
@@ -18894,7 +18912,7 @@ function dopTickFrac(u, v0, v1){
 //    may be running). Builds are compared by stamp (sw.js VERSION = rl-<build digits>).
 //  - map pictures (satellite tiles) need signal: when they fail, the map keeps the lines and
 //    trail on a plain background and says "Map pictures need signal" instead of looking broken.
-const OFF_BUILD="2026-12-04 04:10".replace(/\D/g,"");
+const OFF_BUILD="2026-12-04 05:02".replace(/\D/g,"");
 let offSwReg=null, offUpdNoted=false, offLastCheck=Date.now();
 function offSwVersion(){
  return new Promise(res=>{
@@ -28511,7 +28529,7 @@ async function backupExportToWritable(writable, opts){
  }catch(_){}
 
  const createdAt = opts.createdAt || Date.now();
- const appVersion = "2026-12-04 04:10";
+ const appVersion = "2026-12-04 05:02";
  const enc = new TextEncoder();
  const sha = new BackupSha256();
  const cs = new CompressionStream("gzip");
@@ -30750,7 +30768,7 @@ function bdRender(){
   const b=bdBoardFor(t);
   head=`<div class="bd-where">${t?esc(b?bdBoardTxt(t):t.name):"No track yet — pick one from the circuit list, or drive a run and the app makes it"}${t&&t.osm&&t.osm.cc?` · ${esc(t.osm.cc)}`:""}</div>
    ${t&&!b?`<div class="bd-note">This layout has no start line yet — set one to get a board.</div>`:""}
-   ${t&&t.osm?`<div class="bd-note">Everyone using this circuit from the track database shares this board. © OpenStreetMap contributors (ODbL)</div>`:""}`;
+   ${t&&t.osm?`<div class="bd-note bd-fine">Shared by everyone on this circuit from the track database · © OpenStreetMap contributors (ODbL)</div>`:""}`;
  } else {
   head=`${bdSegHtml(bdState.metric, BD_METRICS.map(m=>[m.key, m.short]), "bdMetric")}
    <div class="bd-note">VERIFIED runs only — 25 Hz GPS, no gaps, good accuracy, slope within ±2 %. Rollout and slope shown on every entry.</div>`;
@@ -30758,12 +30776,12 @@ function bdRender(){
  const carOpts=[["all","ALL CARS"],["cls",c?bdClassTxt(c.cls).toUpperCase():"MY CLASS"],["car","MY CAR"]];
  const cc=bdCountry();
  sb.innerHTML=`<div class="bd-wrap" id="bdRoot" data-tab="${bdState.tab}">
-  ${bdSegHtml(bdState.tab, [["lap","LAP BOARDS"],["drag","DRAG BOARD"]], "bdTab")}
+  <div class="bd-tabs">${bdSegHtml(bdState.tab, [["lap","LAP BOARDS"],["drag","DRAG BOARD"]], "bdTab")}</div>
   ${head}
   <div class="bd-filters">
    ${bdSegHtml(bdState.car, carOpts, "bdCarF")}
-   ${bdSegHtml(bdState.period, [["month","THIS MONTH"],["all","ALL TIME"]], "bdPeriod")}
-   ${bdState.tab==="drag"?bdSegHtml(bdState.cc, [["all","ALL COUNTRIES"],["mine",cc?cc:"MY COUNTRY"]], "bdCcF"):""}
+   ${bdSegHtml(bdState.period, [["month","MONTH"],["all","ALL TIME"]], "bdPeriod")}
+   ${bdState.tab==="drag"?bdSegHtml(bdState.cc, [["all","WORLD"],["mine",cc?cc:"MY COUNTRY"]], "bdCcF"):""}
   </div>
   ${!c&&bdState.car!=="all"?`<div class="bd-note">Set your car to filter by it.</div>`:""}
   ${msg}
@@ -30771,9 +30789,9 @@ function bdRender(){
   ${q.length?`<div class="bd-msg prog" id="bdQueued">${q.length} waiting to send — goes when the phone is online.
     <button class="minib" onclick="bdFlush(true).then(()=>{bdRender();bdLoad();})">SEND NOW</button></div>`:""}
   ${bdSubmitHtml(t)}
-  <div class="bd-car"><span class="bd-cartxt">${c?`Your car: <b>${esc(bdCarTxt(c))}</b> · ${esc(bdClassTxt(c.cls))}${c.drive?" · "+c.drive.toUpperCase():""}${c.kw?" · "+c.kw+" kW":""}`:"No car profile yet."}</span>
-   <button class="minib" onclick="openCarProfile(()=>openBoards())">${c?"EDIT CAR":"SET CAR"}</button></div>
-  <button class="b" onclick="bdShowMine()">MY ENTRIES (${bdMine().length})</button>
+  <div class="bd-car"><span class="bd-cartxt">${c?`Your car: <b>${esc(bdCarTxt(c))}</b> · ${esc(bdClassTxt(c.cls))}${c.drive?" · "+c.drive.toUpperCase():""}${c.kw?" · "+c.kw+" kW":""}`:"No car set"}</span>
+   <button class="minib" onclick="openCarProfile(()=>openBoards())">${c?"EDIT CAR":"SET CAR"}</button>
+   <button class="minib" onclick="bdShowMine()">MY ENTRIES ${bdMine().length}</button></div>
  </div>`;
 }
 // the submit button for what this screen was opened from (a session's best lap)
