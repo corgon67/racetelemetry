@@ -6,13 +6,23 @@
 //   GET  /api/group/:code[?layout=k]                                      -> group view (below)
 //   POST /api/group/:code/join         {driver, token, car?}              -> {ok, members, group}
 //   PUT  /api/group/:code/course       {adminToken, course:<track bundle>} -> {ok, courseKey, courseRev, courses}
-//   POST /api/group/:code/lap          {driver, token, layoutKey, time, sectors?, sid?, sess?, runs?, car?}
+//   GET  /api/group/:code?layout=k&lv=v  one line version of that board (below)
+//   POST /api/group/:code/lap          {driver, token, layoutKey, time, sectors?, sid?, sess?, runs?, car?, ls?}
 //                                                                         -> {ok, improved, best}
 //   POST /api/group/:code/leave        {token}                            -> {ok}
 // group view = {code, name, created, updated, course, courseKey, courseRev,
 //   courses:[{key, name, mode, layoutUid, setAt, rev, current}], layoutCourse,
 //   members:[{driver, car, joined, admin}], layout, layouts:[{key,n}],
-//   board:[{rank, driver, car, best, gapAhead, gapFirst, runs, updated, sid, sectors}], count}
+//   board:[{rank, driver, car, best, gapAhead, gapFirst, runs, updated, sid, sectors}], count,
+//   lv, lineVersions:[{v, n, first, last, ls, course}]}
+// LINE VERSIONS: each session's time carries the lines it was set on (ls, see leaderboard.mjs).
+// An organiser who moves a course's lines updates the course IN PLACE (same key), so a board
+// would otherwise mix times from before and after the move: the board shows one line version
+// at a time — ?lv=, else the course's own lines when anyone has a time on them, else the busiest
+// — and lists the others (n = drivers with a time on it). A post without ls on one of the group's
+// courses (an older app) gets that course's current lines. Times stored before this carry no ls:
+// set after the course's lines were last set (setAt) = on them; earlier = version "0" (lines not
+// recorded), still listed. Grouped with the same tolerance as the boards.
 // SEVERAL COURSES (an autocross event runs two layouts in a day): every SET COURSE of
 // a new layout adds it to meta.courses; the newest set is "current" (course/courseKey
 // in the view — what older phones read). Re-setting a course already on the list
@@ -35,6 +45,8 @@
 // overwrites a faster one. Tokens (install + admin) are stored only as a salted
 // SHA-256 ("h1:<hex>", hashTok) and never returned; a blob written before that
 // (raw token) still verifies once and is rewritten as the hash.
+
+import { validSig, sigDist, VID_RE } from "./leaderboard.mjs";
 
 export const CODE_ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";   // no 0/O/1/I
 export const CODE_RE = /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/;
@@ -202,19 +214,74 @@ export function validateLap(b, course, courseKey, legacyKey) {
   if (b.sess != null && !(typeof b.sess === "string" && SESS_RE.test(b.sess) && !RESERVED.has(b.sess))) return "bad session";
   if (b.runs != null && !(Number.isInteger(b.runs) && b.runs >= 0 && b.runs < 10000)) return "bad runs";
   if (!validCar(b.car)) return "bad car";
+  if (b.ls != null && !validSig(b.ls)) return "bad lines";
   return null;
 }
-const entryBest = (e) => {
+// keep(session) limits the best to one line version (default: every session)
+const entryBest = (e, keep) => {
   let best = null;
   for (const [k, s] of Object.entries((e && e.sessions && typeof e.sessions === "object" && e.sessions) || {}))
-    if (s && isNum(s.best) && (!best || s.best < best.best)) best = { ...s, sess: k };
+    if (s && isNum(s.best) && (!keep || keep(s)) && (!best || s.best < best.best)) best = { ...s, sess: k };
   return best;
 };
+// the lines of a course bundle, as the phone signs them (dashboard 63-linesig lsSigOf — keep in step)
+export function sigOfCourse(c) {
+  if (!c || !Array.isArray(c.gates)) return null;
+  const mode = c.mode === "stage" ? "stage" : "loop";
+  const sg = c.gates.find((g) => g.role === (mode === "stage" ? "start" : "startfinish")) || c.gates.find((g) => g.role === "startfinish" || g.role === "start");
+  if (!sg) return null;
+  const fg = mode === "stage" ? c.gates.find((g) => g.role === "finish") : null;
+  const ln = (g) => [g.la, g.lo, isNum(g.heading) ? g.heading : 90, isNum(g.dir) ? g.dir : null];
+  return validSig({ m: mode, s: ln(sg), ...(fg ? { f: ln(fg) } : {}), n: c.gates.filter((g) => g.role === "split").length });
+}
+// a stable short id for a version (from its first lines)
+export function vidOf(ls) {
+  const t = JSON.stringify([ls.m, ls.s.slice(0, 3), ls.f ? ls.f.slice(0, 3) : null]);
+  let h = 2166136261;
+  for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return "g" + (h >>> 0).toString(36).slice(0, 7);
+}
+// group the sessions on a board into line versions: seed = the course's own lines (when known),
+// then each session (oldest first) joins the nearest version in tolerance or starts one.
+// -> {of(session) -> version id, list:[{v, n, first, last, ls, course}]}
+// A session stored without lines (before line versions) set AFTER the course was last set (seedAt:
+// the course's setAt — moving its lines re-sets it) was on those lines: it joins the seed version.
+export function lineVersions(entries, seed, seedAt) {
+  const vers = [];
+  if (seed) vers.push({ v: vidOf(seed), ls: seed, course: true, drivers: new Set(), first: 0, last: 0 });
+  const all = [];
+  for (const e of entries) for (const s of Object.values((e && e.sessions) || {})) if (s && isNum(s.best)) all.push([e, s]);
+  all.sort((a, b) => (a[1].at || 0) - (b[1].at || 0));
+  const ofS = new Map();
+  for (const [e, s] of all) {
+    let ver = null;
+    if (!s.ls && seed && seedAt && (s.at || 0) >= seedAt) ver = vers[0];
+    else if (s.ls) {
+      let bd = Infinity;
+      for (const x of vers) { if (x.v === "0") continue; const d = sigDist(s.ls, x.ls); if (d < bd) { bd = d; ver = x; } }
+      if (!ver) { ver = { v: vidOf(s.ls), ls: s.ls, course: false, drivers: new Set(), first: 0, last: 0 }; vers.push(ver); }
+    } else {
+      ver = vers.find((x) => x.v === "0");
+      if (!ver) { ver = { v: "0", ls: null, course: false, drivers: new Set(), first: 0, last: 0 }; vers.push(ver); }
+    }
+    ofS.set(s, ver.v);
+    ver.drivers.add((e.driver || "").toLowerCase());
+    const at = s.at || 0;
+    if (!ver.first || at < ver.first) ver.first = at;
+    if (at > ver.last) ver.last = at;
+  }
+  const list = vers.map((x) => ({ v: x.v, n: x.drivers.size, first: x.first, last: x.last, ls: x.ls, course: x.course }))
+    .sort((a, b) => b.n - a.n || b.last - a.last);
+  return { of: (s) => ofS.get(s) || null, list };
+}
 // Fold one post into a driver's board entry. Same session: replace (it's a
 // correction of that session's own best). Other sessions: untouched, so the
 // fastest across sessions always stands. Returns {entry, improved, best}.
 export function mergeLap(cur, b, now) {
-  const before = entryBest(cur);
+  // improved = faster than this driver's best ON THE SAME LINES (a time on moved lines is its own)
+  const ls = b.ls != null ? validSig(b.ls) : null;
+  const sameLines = (s) => (ls ? !!s.ls && sigDist(ls, s.ls) < Infinity : !s.ls);
+  const before = entryBest(cur, sameLines);
   const e = { driver: clean(b.driver, 24), car: b.car ? clean(b.car, 24) : (cur && cur.car) || "",
     token: b.token, sessions: { ...((cur && cur.sessions) || {}) } };
   const k = b.sess && !RESERVED.has(b.sess) ? b.sess : "_";
@@ -223,7 +290,7 @@ export function mergeLap(cur, b, now) {
   const sid = b.sid || (prev && Math.abs(prev.best - time) < 0.0005 ? prev.sid : null) || null;
   e.sessions[k] = { best: time, runs: b.runs != null ? b.runs : Math.max(1, (prev && prev.runs) || 0),
     sectors: Array.isArray(b.sectors) ? b.sectors.map((x) => (x == null ? null : +x.toFixed(3))) : (prev && Math.abs(prev.best - time) < 0.0005 ? prev.sectors : []),
-    sid, at: now };
+    sid, at: now, ...(ls ? { ls } : {}) };
   // bounded history: drop the oldest sessions, never the best one
   const keys = Object.keys(e.sessions);
   if (keys.length > LIMITS.sessionsPerEntry) {
@@ -231,23 +298,26 @@ export function mergeLap(cur, b, now) {
     keys.filter((x) => x !== bestK).sort((a, c) => e.sessions[a].at - e.sessions[c].at)
       .slice(0, keys.length - LIMITS.sessionsPerEntry).forEach((x) => delete e.sessions[x]);
   }
-  const after = entryBest(e);
+  const after = entryBest(e, sameLines);
   return { entry: e, improved: !before || after.best < before.best - 0.0005, best: after.best };
 }
 // Board rows from raw entries: best per driver (case-insensitive), ranked,
 // with gap to the car ahead and to P1. Tokens never appear in the output.
-export function rankBoard(entries) {
+// nr(session) = its lines were not recorded: the row says so (nr) when its best is one (day one)
+export function rankBoard(entries, keep, nr) {
   const byName = new Map();
   for (const e of entries) {
-    const b = entryBest(e); if (!b) continue;
-    const runs = Object.values(e.sessions || {}).reduce((n, s) => n + (s.runs || 0), 0);
-    const updated = Math.max(...Object.values(e.sessions || {}).map((s) => s.at || 0));
+    const b = entryBest(e, keep); if (!b) continue;
+    const kept = Object.values(e.sessions || {}).filter((s) => s && (!keep || keep(s)));
+    const runs = kept.reduce((n, s) => n + (s.runs || 0), 0);
+    const updated = Math.max(...kept.map((s) => s.at || 0));
     const row = { driver: e.driver, car: e.car || "", best: b.best, runs, updated, sid: b.sid || null, sectors: b.sectors || [] };
+    if (nr && nr(e.sessions[b.sess])) row.nr = true;
     const k = (e.driver || "").toLowerCase();
     const have = byName.get(k);
     if (!have) byName.set(k, row);
     else { have.runs += row.runs; have.updated = Math.max(have.updated, row.updated);
-      if (row.best < have.best) Object.assign(have, { best: row.best, sid: row.sid, sectors: row.sectors, car: row.car || have.car }); }
+      if (row.best < have.best) { Object.assign(have, { best: row.best, sid: row.sid, sectors: row.sectors, car: row.car || have.car }); if (row.nr) have.nr = true; else delete have.nr; } }
   }
   const rows = [...byName.values()].sort((a, b) => a.best - b.best || a.updated - b.updated);
   return rows.map((r, i) => ({ rank: i + 1, ...r,
@@ -333,7 +403,7 @@ async function renameEntries(store, code, token, th, driver) {
     await store.delete(bl.key);
   }
 }
-async function view(store, code, meta, layoutWanted) {
+async function view(store, code, meta, layoutWanted, lvWanted) {
   const members = (await loadAll(store, code + "/m/"))
     .sort((a, b) => a.joined - b.joined)
     .map((m) => ({ driver: m.driver, car: m.car || "", joined: m.joined, admin: !!m.admin }));
@@ -350,14 +420,26 @@ async function view(store, code, meta, layoutWanted) {
   const layout = (layoutWanted && LAYOUT_RE.test(layoutWanted)) ? layoutWanted
     : ((cur && cur.key) || (layouts[0] && layouts[0].key) || null);
   const sel = cs.find((c) => c.key === layout) || null;
-  const board = rankBoard(entries.filter((e) => e.layout === layout || (sel && sel.legacyKey && e.layout === sel.legacyKey)));
+  const onBoard = entries.filter((e) => e.layout === layout || (sel && sel.legacyKey && e.layout === sel.legacyKey));
+  // one line version of it (the course's own lines first when anyone has a time on them)
+  const lvs = lineVersions(onBoard, sel ? sigOfCourse(sel.course) : null, sel ? sel.setAt : 0);
+  const withTimes = lvs.list.filter((x) => x.n > 0);
+  const courseV = lvs.list.find((x) => x.course && x.n > 0);
+  const lv = (lvWanted && VID_RE.test(lvWanted) && lvs.list.some((x) => x.v === lvWanted)) ? lvWanted
+    : courseV ? courseV.v : (withTimes[0] ? withTimes[0].v : (lvs.list[0] ? lvs.list[0].v : "0"));
+  // day one (leaderboard.mjs softMain): one recorded version → the unrecorded times ranked in it, tagged
+  const rec = lvs.list.filter((x) => x.v !== "0" && x.n > 0), z = lvs.list.find((x) => x.v === "0" && x.n > 0);
+  const main = z && rec.length === 1 && (!lvWanted || lvWanted === "0" || lvWanted === rec[0].v || lv === "0") ? rec[0].v : null;
+  const board = main ? rankBoard(onBoard, (s) => lvs.of(s) === main || lvs.of(s) === "0", (s) => lvs.of(s) === "0")
+    : rankBoard(onBoard, (s) => lvs.of(s) === lv);
+  const lineList = main ? lvs.list.filter((x) => x.v !== "0").map((x) => (x.v === main ? { ...x, n: board.length, nr: board.filter((r) => r.nr).length } : x)) : lvs.list;
   return { code, name: meta.name, created: meta.created, updated: await lastActivity(store, code, meta),
     course: cur ? cur.course : null, courseKey: cur ? cur.key : null, courseRev: meta.courseRev || 0,
     courses: cs.map((c) => ({ key: c.key, name: (c.course && c.course.track) || "", mode: (c.course && c.course.mode) || "loop",
       layoutUid: (c.course && c.course.layoutUid) || null, setAt: c.setAt || 0, rev: c.rev || 0, current: c === cur,
       n: counts[c.key] || 0 })),
     layoutCourse: sel && sel !== cur ? sel.course : null,   // the picked course's bundle (the current one is `course`)
-    members, layout, layouts, board, count: board.length };
+    members, layout, layouts, board, count: board.length, lv: main || lv, lineVersions: lineList };
 }
 
 export async function handle(req, context, getStore) {
@@ -430,7 +512,7 @@ export async function handle(req, context, getStore) {
     }
     const meta = await getGroup(store, code, now);
     if (!meta) return notFound();
-    return json(await view(store, code, meta, url.searchParams.get("layout")), 200, { "cache-control": "no-store" });
+    return json(await view(store, code, meta, url.searchParams.get("layout"), url.searchParams.get("lv")), 200, { "cache-control": "no-store" });
   }
 
   if (!["join", "course", "lap", "leave"].includes(action)) return err("not found", 404);
@@ -530,7 +612,11 @@ export async function handle(req, context, getStore) {
     if (!lay.has(j.layoutKey) && lay.size >= LIMITS.layouts) return err("too many layouts in this group", 409);
     if (blobs.filter((b) => b.key.split("/")[2] === j.layoutKey).length >= LIMITS.entriesPerLayout) return err("board is full", 409);
   }
-  const { entry, improved, best } = mergeLap(cur, { ...j, token: th, driver, car: j.car || (member && member.car) || "" }, now);
+  // the lines it was set on: the phone says (ls); a phone that doesn't (an older app) is timing on
+  // one of the group's courses, and group courses always follow the organiser's lines — so the
+  // course's lines as they are now. A layout that is no course of the group: unrecorded ("0").
+  const ls = j.ls != null ? j.ls : (lc ? sigOfCourse(lc.course) : null);
+  const { entry, improved, best } = mergeLap(cur, { ...j, ls, token: th, driver, car: j.car || (member && member.car) || "" }, now);
   entry.layout = j.layoutKey;
   await store.setJSON(lKey, entry);
   await touch(store, code, now);
