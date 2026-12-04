@@ -2705,6 +2705,16 @@ body.pl-welcoming #connectRow,body.pl-welcoming #sessBtn{display:none}
  body:has(#tab-map.act) #sheet:has(#bdRoot){width:600px}
 }
 
+/* MAP tab: the PB lap legend (99-mt-pblap) — one slim strip on the map, not a box of text */
+.mt-pblegend{position:absolute;z-index:500;left:10px;top:10px;display:flex;flex-wrap:nowrap;align-items:center;gap:10px;
+ padding:5px 9px;border-radius:4px;background:color-mix(in srgb, var(--t-surface1) 88%, transparent);color:var(--t-ink2);
+ font-size:12px;line-height:1.2;white-space:nowrap;pointer-events:none;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.mt-pblegend b{color:var(--t-ink1);font-variant-numeric:tabular-nums;font-weight:700}
+.mt-pblegend .mt-pbw{margin-left:-6px}
+.mt-pbk{display:inline-flex;align-items:center;gap:4px}
+.mt-pbk i{display:inline-block;width:14px;height:4px;border-radius:2px}
+@media (orientation: landscape){ .mt-pblegend{left:auto;top:auto;right:8px;bottom:24px} }
+
 </style></head><body>
 <!-- STATUS STRIP: link state (word + dot) · venue/layout chip · data indicator · settings.
      Always visible. Tap the link part = Connection centre. -->
@@ -9611,7 +9621,7 @@ function openSettings(){
   ${typeof runSelfTest==="function"?`<button class="b" id="selfTestBtn" style="margin-top:6px" onclick="runSelfTest()">RUN SELF-TEST</button>
   ${note("about 20 s: demo days, imports, exports and the board through a sealed copy of the app — your data isn't touched")}`:""}`;
  // plain words (review4 F17): no design codename, the firmware as "3 (build 6)"
- html+=`<div class="muted" style="text-align:center;margin:10px 0">App ${"2026-12-04 09:55".split(" ")[0]}${st&&st.fw?" · logger firmware "+st.fw+(st.fb?" (build "+st.fb+")":""):""}</div>`;
+ html+=`<div class="muted" style="text-align:center;margin:10px 0">App ${"2026-12-04 10:47".split(" ")[0]}${st&&st.fw?" · logger firmware "+st.fw+(st.fb?" (build "+st.fb+")":""):""}</div>`;
  document.getElementById("sheetbtns").innerHTML=html;
  // Data & storage lives in ONE place — its own sheet (MANAGE); Settings carries the one-line
  // summary (review4 F16: it used to be rendered here AND as the DATA & STORAGE sheet)
@@ -17224,7 +17234,7 @@ function stClose(){ const el=document.getElementById("stOverlay"); if(el){ el.re
 function stReportText(){
  const r=stLast; if(!r) return "";
  const lines=[`RaceLogger self-test — ${r.failed?r.failed+" of "+r.rows.length+" FAILED":"all "+r.rows.length+" passed"} in ${r.secs.toFixed(1)} s`,
-  `app build 2026-12-04 09:55`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
+  `app build 2026-12-04 10:47`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
   `browser: ${navigator.userAgent}`, `when: ${new Date(r.at).toISOString()}`, ""];
  for(const x of r.rows) lines.push(`${x.ok?"PASS":"FAIL"}  ${x.name}${x.ms?" ("+(x.ms/1000).toFixed(1)+" s)":""} — ${x.why}`);
  return lines.join("\n");
@@ -18985,7 +18995,7 @@ function dopTickFrac(u, v0, v1){
 //    may be running). Builds are compared by stamp (sw.js VERSION = rl-<build digits>).
 //  - map pictures (satellite tiles) need signal: when they fail, the map keeps the lines and
 //    trail on a plain background and says "Map pictures need signal" instead of looking broken.
-const OFF_BUILD="2026-12-04 09:55".replace(/\D/g,"");
+const OFF_BUILD="2026-12-04 10:47".replace(/\D/g,"");
 let offSwReg=null, offUpdNoted=false, offLastCheck=Date.now();
 function offSwVersion(){
  return new Promise(res=>{
@@ -28606,7 +28616,7 @@ async function backupExportToWritable(writable, opts){
  }catch(_){}
 
  const createdAt = opts.createdAt || Date.now();
- const appVersion = "2026-12-04 09:55";
+ const appVersion = "2026-12-04 10:47";
  const enc = new TextEncoder();
  const sha = new BackupSha256();
  const cs = new CompressionStream("gzip");
@@ -38898,5 +38908,98 @@ function tidyTrackName(t){
  }catch(_){ return t.name||""; }
 }
 try{ if(tidyOsmNames()){ saveDb(); if(typeof renderTracksView==="function") try{ renderTracksView(); }catch(_){} } }catch(e){ console.warn("name tidy", e); }
+
+// ================= MAP tab: the PB lap in the phase colours (99-mt-pblap) =================
+// Josh's rule: "the map is the biggest thing, with the coloured phase line". The MAP tab drew the selected layout as a
+// plain white outline even when he had driven it. Now, once the layout has a PB, its PB lap is drawn over the map in the
+// session map's phase colours (power green, brake red, corner amber, coast blue — phaseColor / RM_*), on a dark casing,
+// with the same zone smoothing (08 smoothPhases). The white outline steps aside while the lap is on; the start/finish and
+// split lines stay on top. While editing lines or walking a track, the lap goes and the outline is back (you edit the
+// shape, not the lap). A slim legend on the map says what it is: "PB 1:23.45 · 12 Mar" and the four colours.
+// The lap comes from the same analysis the session view uses (05 analysisLapsForStaged: the logger's recording when it
+// is on the phone, else the trail), run in yielded steps so the tab never stalls; the result is kept per layout + PB.
+let mtPbLayer=null, mtPbKey=null, mtPbLap=null, _mtPbTok=0;
+function mtPbSession(t){
+ if(!t || typeof tpSessions!=="function") return null;
+ let best=null, bt=Infinity;
+ for(const s of tpSessions(t)){ const b=sessionBest(s); if(b!=null && b<bt){ bt=b; best=s; } }
+ return best;
+}
+function mtPbWanted(){
+ return !!(map && typeof L!=="undefined" && mtTabOn() && !mtEditing && !(typeof walking!=="undefined" && walking));
+}
+function mtPbClear(){
+ if(mtPbLayer && map){ map.removeLayer(mtPbLayer); }
+ mtPbLayer=null;
+ const lg=document.getElementById("mtPbLegend"); if(lg) lg.remove();
+ // the outline comes back
+ if(map && typeof outlineLine!=="undefined" && outlineLine && !map.hasLayer(outlineLine)) outlineLine.addTo(map);
+}
+function mtDrawPbLap(){
+ if(!mtPbWanted()){ mtPbClear(); return; }
+ const t=tr(), s=mtPbSession(t);
+ if(!s){ mtPbKey=null; mtPbLap=null; mtPbClear(); return; }
+ const key=t.id+"|"+s.id+"|"+sessionBest(s)+"|"+JSON.stringify((t.gates||[]).map(g=>[g.role,g.la,g.lo,g.hd]));
+ if(key===mtPbKey && mtPbLap){ mtPbPaint(t, s); return; }
+ mtPbKey=key; mtPbLap=null;
+ const tok=++_mtPbTok;
+ // after a reopen the trail / logger copy are still in IndexedDB: load them first (an empty trail is not "no laps")
+ const ready=typeof ensureHiRes==="function"?ensureHiRes(s).catch(()=>true):Promise.resolve(true);
+ const run=ready.then(()=>typeof analysisLapsForStaged==="function"?analysisLapsForStaged(s):analysisLapsFor(s));
+ run.then(r=>{
+  if(tok!==_mtPbTok || mtPbKey!==key) return;
+  if(!r || r.err || !r.best || !r.best.rows || r.best.rows.length<10){ mtPbLap=null; mtPbClear(); return; }
+  mtPbLap={time:r.best.time, pts:r.best.rows.filter(p=>isFinite(p.lat)&&isFinite(p.lon)).map(p=>({la:p.lat, lo:p.lon, v:p.spd||0, t:p.t||0, ay:p.ay||0}))};
+  if(mtPbWanted() && tr().id===t.id) mtPbPaint(t, s); else mtPbClear();
+ }).catch(e=>{ console.warn("map tab PB lap", e); });
+}
+function mtPbPaint(t, s){
+ if(!mtPbLap || !mtPbWanted()) return;
+ if(mtPbLayer){ map.removeLayer(mtPbLayer); mtPbLayer=null; }
+ if(!map.getPane("mtPb")){ const p=map.createPane("mtPb"); p.style.zIndex=399; p.style.pointerEvents="none"; }   // under the lines (overlayPane 400)
+ const pts=mtPbLap.pts, ph=smoothPhases(pts), ls=[];
+ const step=Math.max(1, Math.ceil(pts.length/4000));
+ const all=[]; for(let i=0;i<pts.length;i+=step) all.push([pts[i].la, pts[i].lo]);
+ const casing=(typeof RM_CASING!=="undefined")?RM_CASING:"#14171B";
+ ls.push(L.polyline(all,{pane:"mtPb", color:casing, weight:9, opacity:.85, lineJoin:"round", lineCap:"round", interactive:false}));
+ let prevC=null, seg=[];
+ const flush=()=>{ if(seg.length>1) ls.push(L.polyline(seg,{pane:"mtPb", color:prevC, weight:5, lineJoin:"round", lineCap:"round", interactive:false})); };
+ for(let i=0;i<pts.length;i+=step){
+  const c=phaseColor(ph[i]), ll=[pts[i].la, pts[i].lo];
+  if(c!==prevC && seg.length){ flush(); seg=[seg[seg.length-1], ll]; } else seg.push(ll);
+  prevC=c;
+ }
+ flush();
+ mtPbLayer=L.layerGroup(ls).addTo(map);
+ mtPbLayer._mtPb={n:pts.length, phases:[...new Set(ph)], colours:[...new Set(ph.map(phaseColor))]};
+ // the PB lap IS the line now: the white outline steps aside (it is back while editing / walking)
+ if(typeof outlineLine!=="undefined" && outlineLine && map.hasLayer(outlineLine)) map.removeLayer(outlineLine);
+ mtPbLegend(s);
+}
+function mtPbLegend(s){
+ const wrap=document.getElementById("map"); if(!wrap) return;
+ let lg=document.getElementById("mtPbLegend");
+ if(!lg){ lg=document.createElement("div"); lg.id="mtPbLegend"; lg.className="mt-pblegend"; wrap.appendChild(lg); }
+ const sw=(c,l)=>`<span class="mt-pbk"><i style="background:${c}"></i>${l}</span>`;
+ const when=s.startedAt?" · "+esc(fmtDay(s.startedAt)):"";
+ // only the colours on this lap (a short autocross lap may have no coast at all)
+ const on=new Set(mtPbLayer&&mtPbLayer._mtPb?mtPbLayer._mtPb.phases:[]);
+ lg.innerHTML=`<b>PB ${fmt(mtPbLap.time)}</b><span class="mt-pbw">${when}</span>`
+  +[["accel","power"],["brake","brake"],["corner","corner"],["coast","coast"]].filter(([k])=>on.has(k)).map(([k,l])=>sw(phaseColor(k),l)).join("");
+}
+// ---- hooks: tab shown, layout picked / refreshed, editing and walking start and stop, the outline redrawn ----
+(function mtPbWire(){
+ const wrap=(name, after)=>{ if(typeof window[name]!=="function") return; const f=window[name];
+  window[name]=function(){ const r=f.apply(this, arguments); try{ after(); }catch(e){ console.warn("map tab PB lap", e); } return r; }; };
+ wrap("mtOnShow", mtDrawPbLap);
+ wrap("mtRefreshNow", mtDrawPbLap);
+ wrap("mtEditStart", mtPbClear);
+ wrap("mtEditDone", mtDrawPbLap);
+ wrap("drawOutline", ()=>{ if(mtPbLayer && map && typeof outlineLine!=="undefined" && outlineLine && map.hasLayer(outlineLine)) map.removeLayer(outlineLine); });
+ if(typeof toggleWalk==="function"){ const f=toggleWalk;
+  toggleWalk=async function(){ mtPbClear(); const r=await f.apply(this, arguments); try{ mtDrawPbLap(); }catch(_){} return r; }; }
+ // leaving the tab: nothing to do (the layer lives on the MAP tab's own map); a session saved or deleted re-checks the PB
+ document.querySelectorAll("nav button").forEach(b=>b.addEventListener("click", ()=>{ if(b.dataset.t==="map") setTimeout(()=>{ try{ mtDrawPbLap(); }catch(_){} }, 200); }));
+})();
 
 </script></body></html>
