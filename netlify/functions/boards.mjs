@@ -3,17 +3,21 @@
 // No accounts: the same anonymous per-install token the groups / venue boards use, stored
 // only as a salted hash. Every entry is opt-in from the phone (it shows exactly what is sent).
 //
-//   POST   /api/boards/lap    {board, name, car, time, lapM, trackLen?, cc?, sid?, token}
+//   POST   /api/boards/lap    {board, name, car, time, lapM, trackLen?, cc?, sid?, ls?, token}
 //   POST   /api/boards/drag   {metric, name, car, time, trap?, timeC?, rollout, slope, q, verified:true, cc?, token}
 //          -> {ok, improved, pid}      pid = this entry's public id (the phone keeps it to find / delete it)
-//   GET    /api/boards/lap/:board?cls=&make=&model=&period=month|all
+//   GET    /api/boards/lap/:board?cls=&make=&model=&period=month|all&ls=&v=
+//          -> {top, count, period, v, mine, versions:[{v,n,first,last,ls}]}   (one line version at a time)
 //   GET    /api/boards/drag/:metric?cc=&cls=&make=&model=&period=month|all
 //          -> {top:[best per driver+car], count}
 //   DELETE /api/boards        {token, pid?}   one entry (pid) or every entry of this phone
 //
 // board = "osm-<w|r|n><id>" (a layout taken from the OpenStreetMap track database: everyone on
 // that circuit lands on the same board) or the venue key "lid-<layoutUid>" (same key the venue
-// boards use). One blob per (board, phone, car): best time ever + best this month.
+// boards use). One blob per (board, phone, car, LINE VERSION): best time ever + best this month.
+// ls = the start/finish lines the lap was set on (leaderboard.mjs LINE VERSIONS): a time on lines
+// that moved is a new version, never compared with (or overwriting) one on the old lines. Slot
+// "lap/<board>/<phone>-<car>.<v>"; entries from before carry no version ("...-<car>", version "0").
 //
 // Plausibility (club-trust — the server can't see the run, it can refuse what's impossible):
 //  laps: 5 s … 1 h; average speed ≤ 70 m/s and ≥ 3 m/s over the lap length; the lap length must
@@ -25,7 +29,7 @@
 //   the level-ground time consistent with the slope.
 // Abuse: JSON only, 4 kB body cap (read capped), posts per hour per address (IPv6 /64) and per
 // phone, entries per board, cars per phone per board, strict character sets (no markup).
-import { hashTok, ipBucket } from "./leaderboard.mjs";
+import { hashTok, ipBucket, validSig, sigParam, pickVersion, newVid, versionsOf, chooseVersion, softMain, softList, bestPer, LS_MAX_VERSIONS, VID_RE } from "./leaderboard.mjs";
 import { rid, same } from "./session.mjs";
 
 export const BD_LIMITS = { body: 4 * 1024, ipPerHour: 60, tokPerHour: 20, perBoard: 2000, carsPerBoard: 3, ownMax: 200, top: 50 };
@@ -104,6 +108,7 @@ function common(b) {
 // a lap entry: null = ok, else the reason
 export function validateLap(b, medianLapM) {
   const e = common(b); if (e) return e;
+  if (b.ls != null && !validSig(b.ls)) return "bad lines";
   if (typeof b.board !== "string" || !BOARD_RE.test(b.board)) return "bad board";
   if (b.time < 5 || b.time > 3600) return "implausible time";
   if (!num(b.lapM) || b.lapM < 100 || b.lapM > 100000) return "bad lap length";
@@ -209,34 +214,44 @@ export async function handle(req, context, getStore) {
     }
 
     const car = validCar(b.car);
-    let prefix, why;
+    let prefix, why, ex = [], ls = null, ver = null;
     if (kind === "lap") {
       if (typeof b.board !== "string" || !BOARD_RE.test(b.board)) return bad("bad board");
       prefix = "lap/" + b.board + "/";
       why = validateLap(b, 0);
       if (!why) {
-        const ex = await readBoard(store, prefix);
+        ex = await readBoard(store, prefix);
         if (ex.length >= 3) why = validateLap(b, median(ex.map((e) => e.lapM).filter(num)));
+      }
+      if (!why && b.ls != null) {
+        ls = validSig(b.ls);
+        ver = pickVersion(ls, ex);
+        if (!ver) {
+          if (new Set(ex.filter((e) => e.v).map((e) => e.v)).size >= LS_MAX_VERSIONS) return bad("too many line versions on this board", 409);
+          ver = newVid();
+        }
       }
     } else {
       why = validateDrag(b);
       prefix = "drag/" + b.metric + "/" + (b.cc || "XX") + "/";
     }
     if (why) return bad(why);
-    const slot = prefix + h16 + "-" + (slug(car.make) + "-" + slug(car.model)).slice(0, 60);
+    const slot = prefix + h16 + "-" + (slug(car.make) + "-" + slug(car.model)).slice(0, 60) + (ver ? "." + ver : "");
+    const verOfKey = (k) => { const i = k.lastIndexOf("."); return i > k.lastIndexOf("/") ? k.slice(i + 1) : null; };
     const cur = await store.get(slot, { type: "json" }).catch(() => null);
     if (cur && !same(cur.tok, th)) return bad("slot taken", 409);   // a hash-prefix collision: astronomically unlikely
     if (!cur) {
       const { blobs } = await store.list({ prefix });
       if (blobs.length >= BD_LIMITS.perBoard) return bad("board is full", 409);
-      if (blobs.filter((x) => x.key.startsWith(prefix + h16 + "-")).length >= BD_LIMITS.carsPerBoard) return bad("too many cars from this phone on this board", 409);
+      // cars per phone: counted within this line version (the same car on moved lines is a new slot)
+      if (blobs.filter((x) => x.key.startsWith(prefix + h16 + "-") && verOfKey(x.key) === ver).length >= BD_LIMITS.carsPerBoard) return bad("too many cars from this phone on this board", 409);
       if (own.keys.length >= BD_LIMITS.ownMax) return bad("too many entries from this phone", 409);
     }
     const now = Date.now(), m = ym(now);
     const entry = {
       pid: cur ? cur.pid : rid(10), name: b.name.trim(), car, time: +b.time.toFixed(3), date: now, cc: b.cc || null,
     };
-    if (kind === "lap") Object.assign(entry, { lapM: Math.round(b.lapM), sid: b.sid || null });
+    if (kind === "lap") Object.assign(entry, { lapM: Math.round(b.lapM), sid: b.sid || null }, ver ? { ls, v: ver } : {});
     else Object.assign(entry, {
       metric: b.metric, trap: b.trap != null ? +b.trap.toFixed(2) : null, timeC: b.timeC != null ? +b.timeC.toFixed(3) : null,
       rollout: b.rollout, slope: +b.slope.toFixed(4), verified: true,
@@ -244,12 +259,12 @@ export async function handle(req, context, getStore) {
     });
     const better = !cur || entry.time < cur.time;
     const monBetter = !cur || !cur.mon || cur.mon.ym !== m || entry.time < cur.mon.time;
-    if (!better && !monBetter) return Response.json({ ok: true, improved: false, best: cur.time, pid: cur.pid });
+    if (!better && !monBetter) return Response.json({ ok: true, improved: false, best: cur.time, pid: cur.pid, ...(kind === "lap" ? { v: ver || "0" } : {}) });
     const base = better ? entry : pub(cur);
     const mon = monBetter ? { ...entry, ym: m } : cur.mon;
     await store.setJSON(slot, { ...base, tok: th, mon });
     if (!own.keys.includes(slot)) { own.keys.push(slot); await store.setJSON(ownK, own); }
-    return Response.json({ ok: true, improved: better, month: monBetter, pid: entry.pid });
+    return Response.json({ ok: true, improved: better, month: monBetter, pid: entry.pid, ...(kind === "lap" ? { v: ver || "0" } : {}) });
   }
 
   if (req.method === "GET") {
@@ -268,12 +283,27 @@ export async function handle(req, context, getStore) {
       prefix = "drag/" + id + "/" + (cc ? cc + "/" : "");
     }
     const m = ym(Date.now());
-    const all = (await readBoard(store, prefix))
-      .map((r) => (period === "month" ? (r.mon && r.mon.ym === m ? pub(r.mon) : null) : pub(r)))
+    const recs = await readBoard(store, prefix);
+    // laps: one line version at a time (?v=, else the phone's own lines ?ls=, else the busiest);
+    // the version list (all time, every car) keeps the others one tap away
+    let sel = null, extra = {}, soft = null;
+    if (kind === "lap") {
+      const versions = versionsOf(recs), wantV = sp.get("v");
+      const { v, mine } = chooseVersion(versions, recs, sigParam(sp), wantV && VID_RE.test(wantV) ? wantV : null);
+      sel = v; extra = { v, mine, versions };
+      // day one (leaderboard.mjs softMain): one recorded version → the unrecorded times shown in it, tagged
+      const main = softMain(versions);
+      if (main && (!wantV || wantV === "0" || wantV === main || v === "0")) { soft = main; sel = main; extra.v = main; }
+    }
+    const inSel = (r) => sel == null || (r.v || "0") === sel || (soft && !r.v);
+    const picked = soft ? bestPer(recs.filter(inSel), (r) => (r.tok || r.name || "") + "|" + slug(r.car && r.car.make) + "|" + slug(r.car && r.car.model)) : recs.filter(inSel);
+    const all = picked
+      .map((r) => { const e = period === "month" ? (r.mon && r.mon.ym === m ? pub(r.mon) : null) : pub(r); if (e && soft && !r.v) e.nr = true; return e; })
       .filter((e) => e && num(e.time) && e.car && matches(e, f));
     all.forEach((e) => { delete e.ym; });
+    if (soft) extra.versions = softList(extra.versions, soft, picked.length, picked.filter((r) => !r.v).length);
     all.sort((a, b) => a.time - b.time || a.date - b.date);
-    return Response.json({ top: all.slice(0, BD_LIMITS.top), count: all.length, period },
+    return Response.json({ top: all.slice(0, BD_LIMITS.top), count: all.length, period, ...extra },
       { headers: { "cache-control": "public, max-age=30" } });
   }
 
