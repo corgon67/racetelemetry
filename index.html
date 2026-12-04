@@ -2694,6 +2694,8 @@ body.pl-welcoming #connectRow,body.pl-welcoming #sessBtn{display:none}
  /* sheets on the MAP tab (line editor, boards) sit over the side panel, attached, never floating mid-map */
  body.mt-editing .sheet{left:0}
  body:has(#tab-map.act) #sheet:has(#bdRoot){left:0;right:auto;width:min(520px, 36vw);border-radius:0;border-left:0}
+ /* ...and end above the tab bar, so DRIVE stays reachable while a sheet is open */
+ body.mt-editing .sheet, body:has(#tab-map.act) #sheet:has(#bdRoot){bottom:var(--rl-nav-h, 64px)}
 }
 /* a wide screen: the panel a little wider, so the whole toolbar fits on one row (the map keeps 1000+ px) */
 @media (orientation: landscape) and (min-width: 1600px){
@@ -9609,7 +9611,7 @@ function openSettings(){
   ${typeof runSelfTest==="function"?`<button class="b" id="selfTestBtn" style="margin-top:6px" onclick="runSelfTest()">RUN SELF-TEST</button>
   ${note("about 20 s: demo days, imports, exports and the board through a sealed copy of the app — your data isn't touched")}`:""}`;
  // plain words (review4 F17): no design codename, the firmware as "3 (build 6)"
- html+=`<div class="muted" style="text-align:center;margin:10px 0">App ${"2026-12-04 09:07".split(" ")[0]}${st&&st.fw?" · logger firmware "+st.fw+(st.fb?" (build "+st.fb+")":""):""}</div>`;
+ html+=`<div class="muted" style="text-align:center;margin:10px 0">App ${"2026-12-04 09:55".split(" ")[0]}${st&&st.fw?" · logger firmware "+st.fw+(st.fb?" (build "+st.fb+")":""):""}</div>`;
  document.getElementById("sheetbtns").innerHTML=html;
  // Data & storage lives in ONE place — its own sheet (MANAGE); Settings carries the one-line
  // summary (review4 F16: it used to be rendered here AND as the DATA & STORAGE sheet)
@@ -17222,7 +17224,7 @@ function stClose(){ const el=document.getElementById("stOverlay"); if(el){ el.re
 function stReportText(){
  const r=stLast; if(!r) return "";
  const lines=[`RaceLogger self-test — ${r.failed?r.failed+" of "+r.rows.length+" FAILED":"all "+r.rows.length+" passed"} in ${r.secs.toFixed(1)} s`,
-  `app build 2026-12-04 09:07`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
+  `app build 2026-12-04 09:55`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
   `browser: ${navigator.userAgent}`, `when: ${new Date(r.at).toISOString()}`, ""];
  for(const x of r.rows) lines.push(`${x.ok?"PASS":"FAIL"}  ${x.name}${x.ms?" ("+(x.ms/1000).toFixed(1)+" s)":""} — ${x.why}`);
  return lines.join("\n");
@@ -18983,7 +18985,7 @@ function dopTickFrac(u, v0, v1){
 //    may be running). Builds are compared by stamp (sw.js VERSION = rl-<build digits>).
 //  - map pictures (satellite tiles) need signal: when they fail, the map keeps the lines and
 //    trail on a plain background and says "Map pictures need signal" instead of looking broken.
-const OFF_BUILD="2026-12-04 09:07".replace(/\D/g,"");
+const OFF_BUILD="2026-12-04 09:55".replace(/\D/g,"");
 let offSwReg=null, offUpdNoted=false, offLastCheck=Date.now();
 function offSwVersion(){
  return new Promise(res=>{
@@ -28604,7 +28606,7 @@ async function backupExportToWritable(writable, opts){
  }catch(_){}
 
  const createdAt = opts.createdAt || Date.now();
- const appVersion = "2026-12-04 09:07";
+ const appVersion = "2026-12-04 09:55";
  const enc = new TextEncoder();
  const sha = new BackupSha256();
  const cs = new CompressionStream("gzip");
@@ -30867,7 +30869,7 @@ function bdRender(){
   ${bdSubmitHtml(t)}
   <div class="bd-car"><span class="bd-cartxt">${c?`Your car: <b>${esc(bdCarTxt(c))}</b> · ${esc(bdClassTxt(c.cls))}${c.drive?" · "+c.drive.toUpperCase():""}${c.kw?" · "+c.kw+" kW":""}`:"No car set"}</span>
    <button class="minib" onclick="openCarProfile(()=>openBoards())">${c?"EDIT CAR":"SET CAR"}</button>
-   <button class="minib" onclick="bdShowMine()">MY ENTRIES ${bdMine().length}</button></div>
+   <button class="minib" onclick="bdShowMine()">MY ENTRIES${bdMine().length?" "+bdMine().length:""}</button></div>
  </div>`;
 }
 // the submit button for what this screen was opened from (a session's best lap)
@@ -30933,7 +30935,7 @@ function bdTime(e){
 }
 function bdListHtml(top, count){
  const mine=new Set(bdMine().map(m=>m.pid));
- if(!top.length) return `<div class="bd-empty">No entries ${bdState.period==="month"?"this month":"yet"}${bdState.car!=="all"?" for this filter":""} — be the first.</div>`;
+ if(!top.length) return `<div class="bd-empty">No times ${bdState.period==="month"?"this month":"yet"}${bdState.car!=="all"?" for this filter":""}</div>`;
  const myI=top.findIndex(e=>mine.has(e.pid));
  const rank=myI<0?"":`<div class="bd-rank">${myI===0?"You're P1":`You're P${myI+1} — ${(top[myI].time-top[0].time).toFixed(bdState.tab==="lap"?2:2)} s off P1`}</div>`;
  const rows=top.map((e,i)=>{
