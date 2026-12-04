@@ -2694,8 +2694,8 @@ body.pl-welcoming #connectRow,body.pl-welcoming #sessBtn{display:none}
  /* sheets on the MAP tab (line editor, boards) sit over the side panel, attached, never floating mid-map */
  body.mt-editing .sheet{left:0}
  body:has(#tab-map.act) #sheet:has(#bdRoot){left:0;right:auto;width:min(520px, 36vw);border-radius:0;border-left:0}
- /* ...and end above the tab bar, so DRIVE stays reachable while a sheet is open */
- body.mt-editing .sheet, body:has(#tab-map.act) #sheet:has(#bdRoot){bottom:var(--rl-nav-h, 64px)}
+ /* ...and, while open (.up), end above the tab bar so DRIVE stays reachable; a closed one stays fully below the screen */
+ body.mt-editing .sheet.up, body:has(#tab-map.act) #sheet.up:has(#bdRoot){bottom:var(--rl-nav-h, 64px)}
 }
 /* a wide screen: the panel a little wider, so the whole toolbar fits on one row (the map keeps 1000+ px) */
 @media (orientation: landscape) and (min-width: 1600px){
@@ -2714,6 +2714,14 @@ body.pl-welcoming #connectRow,body.pl-welcoming #sessBtn{display:none}
 .mt-pbk{display:inline-flex;align-items:center;gap:4px}
 .mt-pbk i{display:inline-block;width:14px;height:4px;border-radius:2px}
 @media (orientation: landscape){ .mt-pblegend{left:auto;top:auto;right:8px;bottom:24px} }
+
+/* Josh's 01:03 screen, items 1 / 4 / 7 */
+/* 1: the side panel scrolls on a thin quiet bar (Edge on Windows drew a full-width grey one inside the panel) */
+#mtBody{scrollbar-width:thin;scrollbar-color:var(--t-line) transparent;scrollbar-gutter:auto}
+/* 4: WHERE says the whole place ("Hays County, Texas · US" was "Hays Co…"): it may take a second line */
+.tp-tile.tp-wide .tp-v{white-space:normal;overflow-wrap:anywhere;text-overflow:clip}
+/* 7: editing lines — the frame round the map is a slim 2 px marker, not a 5 px band */
+body.mt-editing #mapwrap::after{border-width:2px}
 
 </style></head><body>
 <!-- STATUS STRIP: link state (word + dot) · venue/layout chip · data indicator · settings.
@@ -9621,7 +9629,7 @@ function openSettings(){
   ${typeof runSelfTest==="function"?`<button class="b" id="selfTestBtn" style="margin-top:6px" onclick="runSelfTest()">RUN SELF-TEST</button>
   ${note("about 20 s: demo days, imports, exports and the board through a sealed copy of the app — your data isn't touched")}`:""}`;
  // plain words (review4 F17): no design codename, the firmware as "3 (build 6)"
- html+=`<div class="muted" style="text-align:center;margin:10px 0">App ${"2026-12-04 10:47".split(" ")[0]}${st&&st.fw?" · logger firmware "+st.fw+(st.fb?" (build "+st.fb+")":""):""}</div>`;
+ html+=`<div class="muted" style="text-align:center;margin:10px 0">App ${"2026-12-04 11:40".split(" ")[0]}${st&&st.fw?" · logger firmware "+st.fw+(st.fb?" (build "+st.fb+")":""):""}</div>`;
  document.getElementById("sheetbtns").innerHTML=html;
  // Data & storage lives in ONE place — its own sheet (MANAGE); Settings carries the one-line
  // summary (review4 F16: it used to be rendered here AND as the DATA & STORAGE sheet)
@@ -17234,7 +17242,7 @@ function stClose(){ const el=document.getElementById("stOverlay"); if(el){ el.re
 function stReportText(){
  const r=stLast; if(!r) return "";
  const lines=[`RaceLogger self-test — ${r.failed?r.failed+" of "+r.rows.length+" FAILED":"all "+r.rows.length+" passed"} in ${r.secs.toFixed(1)} s`,
-  `app build 2026-12-04 10:47`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
+  `app build 2026-12-04 11:40`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
   `browser: ${navigator.userAgent}`, `when: ${new Date(r.at).toISOString()}`, ""];
  for(const x of r.rows) lines.push(`${x.ok?"PASS":"FAIL"}  ${x.name}${x.ms?" ("+(x.ms/1000).toFixed(1)+" s)":""} — ${x.why}`);
  return lines.join("\n");
@@ -18995,7 +19003,7 @@ function dopTickFrac(u, v0, v1){
 //    may be running). Builds are compared by stamp (sw.js VERSION = rl-<build digits>).
 //  - map pictures (satellite tiles) need signal: when they fail, the map keeps the lines and
 //    trail on a plain background and says "Map pictures need signal" instead of looking broken.
-const OFF_BUILD="2026-12-04 10:47".replace(/\D/g,"");
+const OFF_BUILD="2026-12-04 11:40".replace(/\D/g,"");
 let offSwReg=null, offUpdNoted=false, offLastCheck=Date.now();
 function offSwVersion(){
  return new Promise(res=>{
@@ -28616,7 +28624,7 @@ async function backupExportToWritable(writable, opts){
  }catch(_){}
 
  const createdAt = opts.createdAt || Date.now();
- const appVersion = "2026-12-04 10:47";
+ const appVersion = "2026-12-04 11:40";
  const enc = new TextEncoder();
  const sha = new BackupSha256();
  const cs = new CompressionStream("gzip");
