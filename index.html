@@ -2858,6 +2858,160 @@ body.night .tp-vt.on{background:var(--t-surface3)}
 #mtBody[data-view=all] .tdb-browse > .l{color:var(--t-ink1)}
 #mtBody[data-view=all] .tdb-browse{border-top:1px solid var(--t-line)}
 
+/* ==== FLARE (Josh 2026-12-04): "everything feels just a little...washed? like too clean, white boring, don't change the
+   styling too much just add a little bit of sophisticated flare". Same palette, same layout, same sizes — what changes is
+   depth and finish, after the assistant's own Paper / Moss themes: soft layered shadows instead of flat paper, a page
+   that warms toward its foot, pressable controls, instrument-style numbers, and the map's live strip in dark glass.
+   No new colours (no purple); the timing colours keep their meaning. ==== */
+:root,body{
+ --fl-shadow:0 1px 2px rgba(60,40,10,.08),0 8px 24px rgba(60,40,10,.08);
+ --fl-lift:0 2px 6px rgba(60,40,10,.08),0 14px 34px rgba(60,40,10,.10);
+ --fl-edge:rgba(60,40,10,.07);
+ --fl-press:inset 0 -1px 0 rgba(60,40,10,.12),inset 0 1px 0 rgba(255,255,255,.7);
+}
+body.night{
+ --fl-shadow:inset 0 1px 0 rgba(255,255,255,.035),0 1px 2px rgba(0,0,0,.35),0 8px 24px rgba(0,0,0,.28);
+ --fl-lift:inset 0 1px 0 rgba(255,255,255,.05),0 12px 32px rgba(0,0,0,.45);
+ --fl-edge:rgba(255,255,255,.045);
+ --fl-press:inset 0 1px 0 rgba(255,255,255,.06),inset 0 -1px 0 rgba(0,0,0,.35);
+}
+/* the page: warm paper that deepens a shade toward the foot (night: graphite, the same way) */
+:root,body{--fl-page:linear-gradient(180deg,var(--t-bg) 0%,color-mix(in srgb,var(--t-bg) 92%,#7a5a2a) 100%)}
+body.night{--fl-page:linear-gradient(180deg,color-mix(in srgb,var(--t-bg) 90%,#4a3c2c) 0%,var(--t-bg) 65%)}
+/* (each full-screen view is its own opaque layer — the gradient goes on the layer, never a see-through one) */
+body,.replaywrap{background:var(--t-bg) var(--fl-page)}
+
+/* cards and panels: lifted off the page by a soft shadow and a hairline edge, not by a hard frame */
+.card,#ws .wsp,.g3-card,#tpPage .tp-sec{box-shadow:var(--fl-shadow),0 0 0 1px var(--fl-edge)}
+body:not(.ws-desk) #ws .wsp{box-shadow:none}
+body:not(.ws-desk) #ws .wsp > .card,#ws .wsp .card .card{box-shadow:none}
+.sesscard.g3-card{transition:box-shadow .15s ease,transform .15s ease}
+@media (hover:hover){ .sesscard.g3-card:hover{box-shadow:var(--fl-lift),0 0 0 1px var(--fl-edge);transform:translateY(-1px)} }
+
+/* the header: a graphite bar in both themes (the anchor a timing screen has; the same glass as the map's live strip).
+   Its chips keep their meaning — connected green, warning amber, not connected red — as tints on the dark. */
+header#strip,.replaytop{--hd-ink:#EFEAE2;--hd-ink2:#B9B1A5;--hd-chip:rgba(255,255,255,.075);--hd-chip-h:rgba(255,255,255,.13);
+ background:linear-gradient(180deg,#2A2722,#1F1D19);color:var(--hd-ink);position:relative;z-index:5;
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 1px 0 rgba(0,0,0,.35),0 6px 18px rgba(30,20,5,.18)}
+body.night header#strip,body.night .replaytop{background:linear-gradient(180deg,#26231F,#1C1A17);box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 1px 0 rgba(0,0,0,.6),0 8px 22px rgba(0,0,0,.45)}
+#strip #layoutChip,#strip #linkPill{background:var(--hd-chip);color:var(--hd-ink);box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
+@media (hover:hover){ #strip #layoutChip:hover,#strip #linkPill:hover{background:var(--hd-chip-h)} }
+#strip #linkPill.ok{background:rgba(76,194,133,.16);color:#86DDAE}
+#strip #linkPill.ok #dot-ble{background:#4CC285;box-shadow:0 0 8px rgba(76,194,133,.7)}
+#strip #linkPill.warn,#strip #dataInd{background:rgba(242,179,0,.17);color:#F3C24F}
+#strip #linkPill.warn #dot-ble{background:#F3C24F}
+#strip #linkPill.bad{background:rgba(229,87,74,.20);color:#FF8F82}
+#strip #linkPill.bad #dot-ble{background:#FF7A6B}
+#strip #settingsBtn{color:var(--hd-ink2)}
+@media (hover:hover){ #strip #settingsBtn:hover{color:var(--hd-ink)} }
+.replaytop,.replaytop *{color:var(--hd-ink)}
+.replaytop .muted,#anaView .replaytop #anaTitle .r4-t2{color:var(--hd-ink2)}
+#anaView .replaytop #anaTitle,#anaView .replaytop #anaTitle .r4-t1{color:var(--hd-ink)}
+#anaView .replaytop #anaTitle .r4-t1::after{color:var(--hd-ink2)}
+.replaytop input,.replaytop select{color:var(--t-ink1)!important}
+.replaytop button{color:var(--hd-ink)!important;background:transparent}
+@media (hover:hover){ .replaytop button:hover{background:var(--hd-chip-h)} }
+nav#bottomNav{box-shadow:0 -1px 0 var(--fl-edge),0 -6px 18px rgba(60,40,10,.05)}
+body.night nav#bottomNav{box-shadow:0 -1px 0 rgba(255,255,255,.04),0 -8px 22px rgba(0,0,0,.35)}
+
+/* controls read as pressable keys: a light top edge, a shade underneath; ON keys sit in */
+.rp-btn,.minib,.tp-btn,.sv-tab,button.chip{box-shadow:var(--fl-press)}
+.rp-btn.on,.minib.on,.tp-btn.on,.tp-btn.tp-pri{box-shadow:inset 0 1px 2px rgba(0,0,0,.25)}
+.rp-btn:active,.minib:active,.tp-btn:active{transform:translateY(1px)}
+
+/* numbers: instrument figures — tabular, a touch tighter */
+.v,.svh-v,#anaView .replayhud .v,.tp-tile b,td{font-variant-numeric:tabular-nums}
+.card > .v,#anaView .replayhud .v{letter-spacing:-.015em}
+
+/* tables: a hairline between rows, the header quiet, the best row tinted in the best colour */
+#anaView table tbody tr{transition:background .12s}
+@media (hover:hover){ #anaView table tbody tr:hover{background:color-mix(in srgb,var(--t-surface2) 55%,transparent)} }
+#anaView table tbody tr.best,#anaView table tbody tr.pb,#anaView #svRuns tr.isbest{background:var(--t-best-tint)}
+
+/* the session map: its corners and its view switch in the same finish */
+#anaView #replayMap{border-radius:6px;box-shadow:0 0 0 1px var(--fl-edge),0 6px 22px rgba(30,20,5,.12)}
+body:not(.ws-desk) #anaView #replayMap{border-radius:0}
+
+/* coloured timing fields (PB / faster / slower): a soft sheen, light from the top — a lit timing board, not a flat swatch */
+.field.pb,.field.faster,.field.slower,.tp-chip-pb{background-image:linear-gradient(180deg,rgba(255,255,255,.22),rgba(255,255,255,0) 55%,rgba(0,0,0,.06));
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 -1px 0 rgba(0,0,0,.10)}
+body.night .field.pb,body.night .field.faster,body.night .field.slower{background-image:linear-gradient(180deg,rgba(255,255,255,.12),rgba(255,255,255,0) 55%,rgba(0,0,0,.12))}
+/* wells (number tiles, the layout preview, the readout tiles): set into their card, not flat grey patches */
+#anaView .replayhud .card,#anaView .sd-hud .card,#layoutHero canvas,#layoutHero svg,.tp-tile,#tpPage .tp-tiles > div{box-shadow:inset 0 1px 2px rgba(60,40,10,.08),inset 0 0 0 1px rgba(60,40,10,.04)}
+body.night #anaView .replayhud .card,body.night #anaView .sd-hud .card,body.night .tp-tile,body.night #tpPage .tp-tiles > div{box-shadow:inset 0 1px 2px rgba(0,0,0,.35),inset 0 0 0 1px rgba(255,255,255,.03)}
+
+/* ---- the live strip on the session map (99-sv-maphud.js): dark glass, timing colours, instrument numbers ---- */
+.sv-maphud{position:absolute;left:8px;bottom:22px;z-index:640;display:flex;align-items:stretch;max-width:calc(100% - 16px);
+ overflow:hidden;pointer-events:none;padding:6px 4px;border-radius:5px;color:#EFEAE2;
+ background:rgba(22,20,18,.80);-webkit-backdrop-filter:blur(8px) saturate(1.3);backdrop-filter:blur(8px) saturate(1.3);
+ box-shadow:0 6px 22px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.08),0 0 0 1px rgba(0,0,0,.25)}
+.sv-maphud .svh-c{display:flex;flex-direction:column;justify-content:center;padding:0 11px;min-width:0;border-left:1px solid rgba(255,255,255,.11)}
+.sv-maphud .svh-c:first-child{border-left:0}
+.sv-maphud .svh-k{font-size:10.5px;line-height:1.2;font-weight:650;letter-spacing:.1em;text-transform:uppercase;color:#B9B1A5;white-space:nowrap}
+.sv-maphud .svh-v{font-family:var(--f-num);font-size:21px;line-height:1.12;font-weight:700;white-space:nowrap;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.sv-maphud .svh-v small{font-size:11px;font-weight:600;color:#B9B1A5;margin-left:3px;letter-spacing:.04em}
+.sv-maphud .svh-st{flex-direction:row;align-items:center;gap:7px;min-width:96px}
+.sv-maphud .svh-st .svh-v{font-size:13px;letter-spacing:.08em;font-weight:700}
+.sv-maphud .svh-dot{flex:none;width:11px;height:11px;border-radius:50%;box-shadow:0 0 0 2px rgba(255,255,255,.18),0 0 10px currentColor}
+.sv-maphud .svh-dl{display:inline-block;padding:0 6px;border-radius:3px}
+.sv-maphud .svh-gain{background:var(--t-faster-fill,#4CC285);color:#141311}
+.sv-maphud .svh-lose{background:var(--t-slower-fill,#F2B300);color:#141311}
+.sv-maphud .svh-best{background:var(--t-best-fill,#4FC3E0);color:#141311}
+.sv-maphud .svh-none{color:#B9B1A5}
+body:not(.ws-desk) .sv-maphud{left:6px;right:6px;bottom:20px;padding:5px 2px;max-width:none;justify-content:space-between}
+body:not(.ws-desk) .sv-maphud .svh-c{padding:0 6px;flex:1 1 auto}
+body:not(.ws-desk) .sv-maphud .svh-k{font-size:9.5px;letter-spacing:.06em}
+body:not(.ws-desk) .sv-maphud .svh-v{font-size:16px}
+body:not(.ws-desk) .sv-maphud .svh-st{min-width:0;flex:0 0 auto;gap:5px}
+body:not(.ws-desk) .sv-maphud .svh-st .svh-v{font-size:10.5px;letter-spacing:.04em}
+@media (max-width:430px){ body:not(.ws-desk) .sv-maphud .svh-lap .svh-k{max-width:46px;overflow:hidden;text-overflow:clip} }
+
+/* ==== SESSION CARDS (Josh 2026-12-04): "the sessions cards in session feel a bit cramped with the buttons not going all
+   the way to the edge and the make a track from this button feeling too big and the same as the rest".
+   - the session's action buttons fill their card in even rows under one heading (the ⋯ sits on the heading's row,
+     so no 30 px gap down the right side), never wider than the column;
+   - on a phone each session module is its own card, a gap apart (they were flat rows on the page);
+   - MAKE A TRACK FROM THIS is the one "do this next" key on a free drive: compact, ink-filled, a + in front —
+     not another grey slab; on the Sessions list it is a small outlined key. Nothing removed or renamed. ==== */
+
+/* the action list: heading row, the first action (VIDEO OVERLAY) across, the rest two to a row when there is room */
+#ws #svActions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px;padding:0}
+#ws #svActions .sva-h{grid-column:1/-1;display:flex;align-items:center;min-height:28px;padding-right:34px;
+ font-family:var(--f-lab);font-stretch:condensed;font-weight:800;font-size:14px;letter-spacing:.05em;text-transform:uppercase;color:var(--t-ink1)}
+/* (labels stay on one line — moresplit.mjs: no module button wraps; the side padding gives way first in a narrow column) */
+#ws #svActions button.b{width:100%;min-width:0;margin:0;padding-left:8px;padding-right:8px;white-space:nowrap;text-align:center;line-height:1.15;
+ font-size:13px!important;letter-spacing:.03em}   /* (the module button size; their inline 1em cut VIDEO OVERLAY (GOPRO / PHONE) off in a 268 px column) */
+#ws #svActions .sva-h + button.b{grid-column:1/-1}
+#ws #svActions button.b:has(.b-sub){padding:4px 10px}
+/* delete: the same key, set apart by a red hairline instead of a red word on grey */
+#ws #svActions button.b.sva-del{background:transparent;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--t-brake,#C8412F) 45%,transparent)}
+
+/* phone: the modules are cards a gap apart, not flat rows run together */
+/* (More holds the Result card too, so the card goes on the action list itself, not round the whole module) */
+body:not(.ws-desk) #ws .wsp.ws-quiet{margin:0 12px 10px;background:var(--t-surface1);border-radius:8px;
+ box-shadow:var(--fl-shadow),0 0 0 1px var(--fl-edge)}
+body:not(.ws-desk) #ws #svActions{margin:2px 0 10px;padding:8px 12px 12px;background:var(--t-surface1);border-radius:8px;
+ box-shadow:var(--fl-shadow),0 0 0 1px var(--fl-edge)}
+
+/* computer: the More panel is already the card — the Result inside it was a second card (three paddings deep in a
+   268 px column); it becomes a section of the panel, with a rule under it before THIS SESSION */
+body.ws-desk #ws #wsp-more > .wsp-b > div{padding:0 2px}
+body.ws-desk #ws #wsp-more #anaResCard{background:transparent;box-shadow:none;border:0;border-radius:0;padding:4px 0 12px;margin:0 0 10px;
+ border-bottom:1px solid var(--t-line)}
+
+/* MAKE A TRACK FROM THIS — the free drive's next step */
+#ws #sdFdExtra .fd-card{background:transparent;box-shadow:none;border:0;border-top:1px solid var(--t-line);border-radius:0;padding:10px 0 2px;margin:10px 0 0}
+#ws #sdFdExtra .fd-card .fd-facts{font-size:15px;line-height:1.3}
+#ws #sdFdExtra button.b.fd-make,.sesscard.fd-scard button.fd-mkbtn{display:inline-flex;align-items:center;gap:6px;width:auto;max-width:100%;
+ font-family:var(--f-lab);font-stretch:condensed;font-weight:800;letter-spacing:.05em;text-transform:uppercase;text-align:left;line-height:1.15}
+#ws #sdFdExtra button.b.fd-make{min-height:38px!important;padding:6px 12px 6px 10px;margin:4px 0 2px;font-size:12.5px;letter-spacing:.03em;white-space:normal;border-radius:5px;
+ background:var(--t-ink1);color:var(--t-surface1);box-shadow:0 1px 0 rgba(0,0,0,.25),0 4px 12px rgba(30,20,5,.16)}
+#ws #sdFdExtra button.b.fd-make::before,.sesscard.fd-scard button.fd-mkbtn::before{content:"+";font-size:1.35em;font-weight:700;line-height:1;margin-top:-1px}
+@media (hover:hover){ #ws #sdFdExtra button.b.fd-make:hover{filter:brightness(1.15)} }
+/* on the Sessions list: one small outlined line under the DRIVE tag */
+.sesscard.fd-scard button.fd-mkbtn{min-height:28px;padding:2px 7px 2px 6px;gap:4px;font-size:11px;letter-spacing:.02em;white-space:nowrap;border-radius:4px;
+ background:transparent;color:var(--t-ink1);box-shadow:inset 0 0 0 1.5px var(--t-ink1)}
+
 </style></head><body>
 <!-- STATUS STRIP: link state (word + dot) · venue/layout chip · data indicator · settings.
      Always visible. Tap the link part = Connection centre. -->
@@ -6360,7 +6514,7 @@ function sessLabel(s){
 }
 function renderSvActions(s){
  const el=document.getElementById("svActions"); if(!el) return;
- el.innerHTML=`
+ el.innerHTML=`<div class="sva-h">This session</div>
   <button class="b" style="font-size:1em" onclick="${typeof openSessionVideo==="function"?"openSessionVideo":"openVideoView"}('${s.id}')">VIDEO OVERLAY (GOPRO / PHONE)</button>
   ${typeof openExportSheet==="function"   /* 27-data: one EXPORT sheet holds every format + share */
    ?`<button class="b" style="min-height:76px;font-size:1em" onclick="openExportSheetId('${s.id}')">EXPORT / SHARE<small class="b-sub">CSV · VBO · GPX · .BIN · LINK</small></button>`
@@ -6370,7 +6524,7 @@ function renderSvActions(s){
   <button class="b" style="font-size:.95em" onclick="exportSessionCsv('${s.id}')">EXPORT LAP TIMES (CSV)</button>`}
   <button class="b" style="font-size:.95em" onclick="lbShowInSession()">VENUE LEADERBOARD</button>
   ${typeof bdSessionBtn==="function"?bdSessionBtn(s):""}
-  <button class="b" style="font-size:.95em;color:var(--bad)" onclick="deleteSession('${s.id}')">DELETE SESSION</button>`;
+  <button class="b sva-del" style="font-size:.95em;color:var(--bad)" onclick="deleteSession('${s.id}')">DELETE SESSION</button>`;
  // leaderboards are opt-in inside the session view (boards live on the Tracks
  // tab) — only people who asked keep the card here
  const lc=document.getElementById("lbCard");
@@ -9764,7 +9918,7 @@ function openSettings(){
   ${typeof runSelfTest==="function"?`<button class="b" id="selfTestBtn" style="margin-top:6px" onclick="runSelfTest()">RUN SELF-TEST</button>
   ${note("about 20 s: demo days, imports, exports and the board through a sealed copy of the app — your data isn't touched")}`:""}`;
  // plain words (review4 F17): no design codename, the firmware as "3 (build 6)"
- html+=`<div class="muted" style="text-align:center;margin:10px 0">App ${"2026-12-04 19:04".split(" ")[0]}${st&&st.fw?" · logger firmware "+st.fw+(st.fb?" (build "+st.fb+")":""):""}</div>`;
+ html+=`<div class="muted" style="text-align:center;margin:10px 0">App ${"2026-12-04 23:05".split(" ")[0]}${st&&st.fw?" · logger firmware "+st.fw+(st.fb?" (build "+st.fb+")":""):""}</div>`;
  document.getElementById("sheetbtns").innerHTML=html;
  // Data & storage lives in ONE place — its own sheet (MANAGE); Settings carries the one-line
  // summary (review4 F16: it used to be rendered here AND as the DATA & STORAGE sheet)
@@ -17377,7 +17531,7 @@ function stClose(){ const el=document.getElementById("stOverlay"); if(el){ el.re
 function stReportText(){
  const r=stLast; if(!r) return "";
  const lines=[`RaceLogger self-test — ${r.failed?r.failed+" of "+r.rows.length+" FAILED":"all "+r.rows.length+" passed"} in ${r.secs.toFixed(1)} s`,
-  `app build 2026-12-04 19:04`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
+  `app build 2026-12-04 23:05`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
   `browser: ${navigator.userAgent}`, `when: ${new Date(r.at).toISOString()}`, ""];
  for(const x of r.rows) lines.push(`${x.ok?"PASS":"FAIL"}  ${x.name}${x.ms?" ("+(x.ms/1000).toFixed(1)+" s)":""} — ${x.why}`);
  return lines.join("\n");
@@ -19138,7 +19292,7 @@ function dopTickFrac(u, v0, v1){
 //    may be running). Builds are compared by stamp (sw.js VERSION = rl-<build digits>).
 //  - map pictures (satellite tiles) need signal: when they fail, the map keeps the lines and
 //    trail on a plain background and says "Map pictures need signal" instead of looking broken.
-const OFF_BUILD="2026-12-04 19:04".replace(/\D/g,"");
+const OFF_BUILD="2026-12-04 23:05".replace(/\D/g,"");
 let offSwReg=null, offUpdNoted=false, offLastCheck=Date.now();
 function offSwVersion(){
  return new Promise(res=>{
@@ -28759,7 +28913,7 @@ async function backupExportToWritable(writable, opts){
  }catch(_){}
 
  const createdAt = opts.createdAt || Date.now();
- const appVersion = "2026-12-04 19:04";
+ const appVersion = "2026-12-04 23:05";
  const enc = new TextEncoder();
  const sha = new BackupSha256();
  const cs = new CompressionStream("gzip");
@@ -35001,7 +35155,11 @@ function wsBalance(){
  const A=key(zones[0]), B=key(zones[1]), hs=mov.map(([,f])=>f.offsetHeight+WS_GAP), n=Math.min(mov.length,10);
  const home=mov.reduce((m,[p],i)=>m|((wsZone(p.w)[0]===A?1:0)<<i),0);
  let bestM=home, bestV=Infinity, bestD=Infinity;
+ // the session stats never move over the tables: placed ahead of the laps they push the first lap row off the first
+ // screen (a 44 px taller MORE once tipped the split that way at 1920×1080 — density.mjs)
+ const pin=mov.reduce((m,[p],i)=>m|((p.w==="stats"?1:0)<<i),0);
  for(let m=0;m<(1<<n);m++){
+  if(((m^home)&pin)!==0) continue;
   let a=hgt[A], b=hgt[B]; for(let i=0;i<n;i++) if(m>>i&1) a+=hs[i]; else b+=hs[i];
   const v=Math.max(a,b), d=((m^home)>>>0).toString(2).replace(/0/g,"").length;
   if(v<bestV-1 || (Math.abs(v-bestV)<=1 && d<bestD)){ bestV=v; bestD=d; bestM=m; }
@@ -39209,5 +39367,78 @@ function mtPbLegend(s){
  // leaving the tab: nothing to do (the layer lives on the MAP tab's own map); a session saved or deleted re-checks the PB
  document.querySelectorAll("nav button").forEach(b=>b.addEventListener("click", ()=>{ if(b.dataset.t==="map") setTimeout(()=>{ try{ mtDrawPbLap(); }catch(_){} }, 200); }));
 })();
+
+// ================= SESSION VIEW: the cursor's numbers ON the map (99-sv-maphud) =================
+// Josh 2026-12-04: "it's difficult to see the live data while scrolling through the run and also seeing the map".
+// On a phone the readout panel sits under the scrubber and the buttons (off screen while you scrub); on a computer it
+// is in another column. So the key numbers at the cursor also ride on the map itself, in a slim strip along its foot:
+// driving state (with its line colour), lap and lap time, speed, delta, lat g, long g. The readout panel stays as it was
+// (nothing removed) — this strip only mirrors it. VIEW → LIVE ON MAP turns it off (kept in settings.svMapHud).
+function svHudOn(){ return !(typeof settings!=="undefined" && settings.svMapHud===false); }
+function svHudPhase(label){
+ const s=String(label||"").toUpperCase();
+ return s.startsWith("ACCEL")?"accel":s.startsWith("BRAKE")?"brake":s.startsWith("CORNER")?"corner":s.startsWith("COAST")?"coast":null;
+}
+function svHudPhaseCol(ph){
+ try{
+  if(ph==="accel") return phaseColor("accel");
+  if(ph==="brake") return tk("brakeFill");
+  if(ph==="corner") return typeof RM_CORNER!=="undefined"?RM_CORNER:"#F2A900";
+  if(ph==="coast") return typeof RM_COAST!=="undefined"?RM_COAST:"#4C8FE0";
+ }catch(_){}
+ return "transparent";
+}
+// delta reads as a chip in the timing colours: gaining green, losing amber, best petrol blue, out / none quiet
+function svHudDeltaKind(txt){
+ const s=String(txt||"").trim();
+ if(!s || s==="--" || s==="–") return "none";
+ if(/^BEST/i.test(s)) return "best";
+ if(/^OUT/i.test(s)) return "none";
+ if(/^[-−]/.test(s)) return "gain";
+ if(/^\+/.test(s)) return "lose";
+ return /^0\.00/.test(s)?"gain":"none";
+}
+function svHudText(id){ const e=document.getElementById(id); return e?e.textContent.trim():""; }
+function svHudDraw(){
+ const map=document.getElementById("replayMap");
+ if(!map) return;
+ let h=map.querySelector(":scope > .sv-maphud");
+ if(!svHudOn() || !document.getElementById("anaView") || !map.closest("#anaView")){ if(h) h.remove(); return; }
+ if(!h){ h=document.createElement("div"); h.className="sv-maphud"; h.setAttribute("aria-live","off"); map.appendChild(h); }
+ const st=svHudText("replayState"), ph=svHudPhase(st);
+ const lapEl=document.getElementById("sdLap"), lapK=lapEl&&lapEl.parentElement?(lapEl.parentElement.querySelector(".l")||{}).textContent||"":"";
+ const lapV=lapEl?lapEl.textContent.trim():"";
+ const spd=svHudText("replaySpd"), dl=svHudText("replayDelta"), dk=svHudDeltaKind(dl);
+ const lat=svHudText("sdLat"), lon=svHudText("sdLon");
+ const lonK=(()=>{ const e=document.getElementById("sdLon"); const l=e&&e.parentElement&&e.parentElement.querySelector(".l"); return l?l.textContent.trim():"Long g"; })();
+ const [sv, su]=(()=>{ const m=spd.match(/^([\d.–-]+)\s*(.*)$/); return m?[m[1], m[2]]:[spd||"–", ""]; })();
+ const cell=(k,v,cls)=>`<span class="svh-c${cls?" "+cls:""}"><span class="svh-k">${esc(k)}</span><span class="svh-v">${v}</span></span>`;
+ h.innerHTML=
+  `<span class="svh-c svh-st"><span class="svh-dot" style="background:${svHudPhaseCol(ph)}"></span><span class="svh-v">${esc(st||"–")}</span></span>`
+  +(lapV?cell(lapK||"Lap", esc(lapV), "svh-lap"):"")
+  +cell("Speed", `${esc(sv)}<small>${esc(su)}</small>`, "svh-spd")
+  +(dk!=="none"||dl?cell("Delta", `<span class="svh-dl svh-${dk}">${esc(dl||"–")}</span>`, "svh-delta"):"")
+  +cell("Lat g", esc(lat||"–"), "svh-g")
+  +cell(lonK.replace(/\s*g$/i," g"), esc(lon||"–"), "svh-g");
+}
+function svHudToggle(){ settings.svMapHud=!svHudOn(); try{ saveSettings(); }catch(_){} svHudDraw(); renderReplayBar(); }
+// every cursor move redraws the readout (63's sdHudDraw); the strip follows it
+if(typeof sdHudDraw==="function"){ const _svhHud=sdHudDraw; sdHudDraw=function(){ const r=_svhHud.apply(this, arguments); try{ svHudDraw(); }catch(e){ console.warn("map hud", e); } return r; }; }
+// VIEW lists the strip's switch with the other map options
+if(typeof renderReplayBar==="function"){
+ const _svhBar=renderReplayBar;
+ renderReplayBar=function(){
+  const r=_svhBar.apply(this, arguments);
+  try{
+   const bar=document.getElementById("replaybar");
+   if(bar && typeof rpOptsOpen!=="undefined" && rpOptsOpen && !bar.querySelector(".svh-opt")){
+    const b=document.createElement("button"); b.className="rp-btn svh-opt"+(svHudOn()?" on":""); b.textContent="LIVE ON MAP";
+    b.setAttribute("onclick","svHudToggle()");
+    const chips=bar.querySelector(".rp-chip"); if(chips) bar.insertBefore(b, chips); else bar.appendChild(b);
+   }
+  }catch(_){}
+  return r;
+ };
+}
 
 </script></body></html>
