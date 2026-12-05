@@ -2966,6 +2966,52 @@ body:not(.ws-desk) .sv-maphud .svh-st{min-width:0;flex:0 0 auto;gap:5px}
 body:not(.ws-desk) .sv-maphud .svh-st .svh-v{font-size:10.5px;letter-spacing:.04em}
 @media (max-width:430px){ body:not(.ws-desk) .sv-maphud .svh-lap .svh-k{max-width:46px;overflow:hidden;text-overflow:clip} }
 
+/* ==== SESSION CARDS (Josh 2026-12-04): "the sessions cards in session feel a bit cramped with the buttons not going all
+   the way to the edge and the make a track from this button feeling too big and the same as the rest".
+   - the session's action buttons fill their card in even rows under one heading (the ⋯ sits on the heading's row,
+     so no 30 px gap down the right side), never wider than the column;
+   - on a phone each session module is its own card, a gap apart (they were flat rows on the page);
+   - MAKE A TRACK FROM THIS is the one "do this next" key on a free drive: compact, ink-filled, a + in front —
+     not another grey slab; on the Sessions list it is a small outlined key. Nothing removed or renamed. ==== */
+
+/* the action list: heading row, the first action (VIDEO OVERLAY) across, the rest two to a row when there is room */
+#ws #svActions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px;padding:0}
+#ws #svActions .sva-h{grid-column:1/-1;display:flex;align-items:center;min-height:28px;padding-right:34px;
+ font-family:var(--f-lab);font-stretch:condensed;font-weight:800;font-size:14px;letter-spacing:.05em;text-transform:uppercase;color:var(--t-ink1)}
+/* (labels stay on one line — moresplit.mjs: no module button wraps; the side padding gives way first in a narrow column) */
+#ws #svActions button.b{width:100%;min-width:0;margin:0;padding-left:8px;padding-right:8px;white-space:nowrap;text-align:center;line-height:1.15;
+ font-size:13px!important;letter-spacing:.03em}   /* (the module button size; their inline 1em cut VIDEO OVERLAY (GOPRO / PHONE) off in a 268 px column) */
+#ws #svActions .sva-h + button.b{grid-column:1/-1}
+#ws #svActions button.b:has(.b-sub){padding:4px 10px}
+/* delete: the same key, set apart by a red hairline instead of a red word on grey */
+#ws #svActions button.b.sva-del{background:transparent;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--t-brake,#C8412F) 45%,transparent)}
+
+/* phone: the modules are cards a gap apart, not flat rows run together */
+/* (More holds the Result card too, so the card goes on the action list itself, not round the whole module) */
+body:not(.ws-desk) #ws .wsp.ws-quiet{margin:0 12px 10px;background:var(--t-surface1);border-radius:8px;
+ box-shadow:var(--fl-shadow),0 0 0 1px var(--fl-edge)}
+body:not(.ws-desk) #ws #svActions{margin:2px 0 10px;padding:8px 12px 12px;background:var(--t-surface1);border-radius:8px;
+ box-shadow:var(--fl-shadow),0 0 0 1px var(--fl-edge)}
+
+/* computer: the More panel is already the card — the Result inside it was a second card (three paddings deep in a
+   268 px column); it becomes a section of the panel, with a rule under it before THIS SESSION */
+body.ws-desk #ws #wsp-more > .wsp-b > div{padding:0 2px}
+body.ws-desk #ws #wsp-more #anaResCard{background:transparent;box-shadow:none;border:0;border-radius:0;padding:4px 0 12px;margin:0 0 10px;
+ border-bottom:1px solid var(--t-line)}
+
+/* MAKE A TRACK FROM THIS — the free drive's next step */
+#ws #sdFdExtra .fd-card{background:transparent;box-shadow:none;border:0;border-top:1px solid var(--t-line);border-radius:0;padding:10px 0 2px;margin:10px 0 0}
+#ws #sdFdExtra .fd-card .fd-facts{font-size:15px;line-height:1.3}
+#ws #sdFdExtra button.b.fd-make,.sesscard.fd-scard button.fd-mkbtn{display:inline-flex;align-items:center;gap:6px;width:auto;max-width:100%;
+ font-family:var(--f-lab);font-stretch:condensed;font-weight:800;letter-spacing:.05em;text-transform:uppercase;text-align:left;line-height:1.15}
+#ws #sdFdExtra button.b.fd-make{min-height:38px!important;padding:6px 12px 6px 10px;margin:4px 0 2px;font-size:12.5px;letter-spacing:.03em;white-space:normal;border-radius:5px;
+ background:var(--t-ink1);color:var(--t-surface1);box-shadow:0 1px 0 rgba(0,0,0,.25),0 4px 12px rgba(30,20,5,.16)}
+#ws #sdFdExtra button.b.fd-make::before,.sesscard.fd-scard button.fd-mkbtn::before{content:"+";font-size:1.35em;font-weight:700;line-height:1;margin-top:-1px}
+@media (hover:hover){ #ws #sdFdExtra button.b.fd-make:hover{filter:brightness(1.15)} }
+/* on the Sessions list: one small outlined line under the DRIVE tag */
+.sesscard.fd-scard button.fd-mkbtn{min-height:28px;padding:2px 7px 2px 6px;gap:4px;font-size:11px;letter-spacing:.02em;white-space:nowrap;border-radius:4px;
+ background:transparent;color:var(--t-ink1);box-shadow:inset 0 0 0 1.5px var(--t-ink1)}
+
 </style></head><body>
 <!-- STATUS STRIP: link state (word + dot) · venue/layout chip · data indicator · settings.
      Always visible. Tap the link part = Connection centre. -->
@@ -6468,7 +6514,7 @@ function sessLabel(s){
 }
 function renderSvActions(s){
  const el=document.getElementById("svActions"); if(!el) return;
- el.innerHTML=`
+ el.innerHTML=`<div class="sva-h">This session</div>
   <button class="b" style="font-size:1em" onclick="${typeof openSessionVideo==="function"?"openSessionVideo":"openVideoView"}('${s.id}')">VIDEO OVERLAY (GOPRO / PHONE)</button>
   ${typeof openExportSheet==="function"   /* 27-data: one EXPORT sheet holds every format + share */
    ?`<button class="b" style="min-height:76px;font-size:1em" onclick="openExportSheetId('${s.id}')">EXPORT / SHARE<small class="b-sub">CSV · VBO · GPX · .BIN · LINK</small></button>`
@@ -6478,7 +6524,7 @@ function renderSvActions(s){
   <button class="b" style="font-size:.95em" onclick="exportSessionCsv('${s.id}')">EXPORT LAP TIMES (CSV)</button>`}
   <button class="b" style="font-size:.95em" onclick="lbShowInSession()">VENUE LEADERBOARD</button>
   ${typeof bdSessionBtn==="function"?bdSessionBtn(s):""}
-  <button class="b" style="font-size:.95em;color:var(--bad)" onclick="deleteSession('${s.id}')">DELETE SESSION</button>`;
+  <button class="b sva-del" style="font-size:.95em;color:var(--bad)" onclick="deleteSession('${s.id}')">DELETE SESSION</button>`;
  // leaderboards are opt-in inside the session view (boards live on the Tracks
  // tab) — only people who asked keep the card here
  const lc=document.getElementById("lbCard");
@@ -9872,7 +9918,7 @@ function openSettings(){
   ${typeof runSelfTest==="function"?`<button class="b" id="selfTestBtn" style="margin-top:6px" onclick="runSelfTest()">RUN SELF-TEST</button>
   ${note("about 20 s: demo days, imports, exports and the board through a sealed copy of the app — your data isn't touched")}`:""}`;
  // plain words (review4 F17): no design codename, the firmware as "3 (build 6)"
- html+=`<div class="muted" style="text-align:center;margin:10px 0">App ${"2026-12-04 20:26".split(" ")[0]}${st&&st.fw?" · logger firmware "+st.fw+(st.fb?" (build "+st.fb+")":""):""}</div>`;
+ html+=`<div class="muted" style="text-align:center;margin:10px 0">App ${"2026-12-04 23:05".split(" ")[0]}${st&&st.fw?" · logger firmware "+st.fw+(st.fb?" (build "+st.fb+")":""):""}</div>`;
  document.getElementById("sheetbtns").innerHTML=html;
  // Data & storage lives in ONE place — its own sheet (MANAGE); Settings carries the one-line
  // summary (review4 F16: it used to be rendered here AND as the DATA & STORAGE sheet)
@@ -17485,7 +17531,7 @@ function stClose(){ const el=document.getElementById("stOverlay"); if(el){ el.re
 function stReportText(){
  const r=stLast; if(!r) return "";
  const lines=[`RaceLogger self-test — ${r.failed?r.failed+" of "+r.rows.length+" FAILED":"all "+r.rows.length+" passed"} in ${r.secs.toFixed(1)} s`,
-  `app build 2026-12-04 20:26`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
+  `app build 2026-12-04 23:05`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
   `browser: ${navigator.userAgent}`, `when: ${new Date(r.at).toISOString()}`, ""];
  for(const x of r.rows) lines.push(`${x.ok?"PASS":"FAIL"}  ${x.name}${x.ms?" ("+(x.ms/1000).toFixed(1)+" s)":""} — ${x.why}`);
  return lines.join("\n");
@@ -19246,7 +19292,7 @@ function dopTickFrac(u, v0, v1){
 //    may be running). Builds are compared by stamp (sw.js VERSION = rl-<build digits>).
 //  - map pictures (satellite tiles) need signal: when they fail, the map keeps the lines and
 //    trail on a plain background and says "Map pictures need signal" instead of looking broken.
-const OFF_BUILD="2026-12-04 20:26".replace(/\D/g,"");
+const OFF_BUILD="2026-12-04 23:05".replace(/\D/g,"");
 let offSwReg=null, offUpdNoted=false, offLastCheck=Date.now();
 function offSwVersion(){
  return new Promise(res=>{
@@ -28867,7 +28913,7 @@ async function backupExportToWritable(writable, opts){
  }catch(_){}
 
  const createdAt = opts.createdAt || Date.now();
- const appVersion = "2026-12-04 20:26";
+ const appVersion = "2026-12-04 23:05";
  const enc = new TextEncoder();
  const sha = new BackupSha256();
  const cs = new CompressionStream("gzip");
@@ -35109,7 +35155,11 @@ function wsBalance(){
  const A=key(zones[0]), B=key(zones[1]), hs=mov.map(([,f])=>f.offsetHeight+WS_GAP), n=Math.min(mov.length,10);
  const home=mov.reduce((m,[p],i)=>m|((wsZone(p.w)[0]===A?1:0)<<i),0);
  let bestM=home, bestV=Infinity, bestD=Infinity;
+ // the session stats never move over the tables: placed ahead of the laps they push the first lap row off the first
+ // screen (a 44 px taller MORE once tipped the split that way at 1920×1080 — density.mjs)
+ const pin=mov.reduce((m,[p],i)=>m|((p.w==="stats"?1:0)<<i),0);
  for(let m=0;m<(1<<n);m++){
+  if(((m^home)&pin)!==0) continue;
   let a=hgt[A], b=hgt[B]; for(let i=0;i<n;i++) if(m>>i&1) a+=hs[i]; else b+=hs[i];
   const v=Math.max(a,b), d=((m^home)>>>0).toString(2).replace(/0/g,"").length;
   if(v<bestV-1 || (Math.abs(v-bestV)<=1 && d<bestD)){ bestV=v; bestD=d; bestM=m; }
