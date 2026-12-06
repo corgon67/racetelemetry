@@ -3045,6 +3045,128 @@ body.ws-desk #ws #wsp-more #anaResCard{background:transparent;box-shadow:none;bo
 .lk-pb{right:5px;top:13px;width:16px;height:7px}
 .lk-name{font-size:12px;font-weight:650;line-height:1.15;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
+/* ==== sheets as menus (99-sheetdress.js; Josh 2026-12-05: "the settings menu and all menus that look like this need
+   help … the same visual heirearchy and color fix … simple classy line style icons") ====
+   Hierarchy, top to bottom: the sheet title · a SECTION title (normal case, its icon in the accent, a rule) · the
+   section's CARD of ROWS (icon well · label in the app's 13 px caps · value / switch / ›) · a NOTE tucked under its row.
+   Page-tone sheet behind lifted cards, the same depth language as the MAP panel and the session screen. Squarer shapes
+   (4–8 px), no pills, no purple, timing colours untouched. Day and night from the same tokens. */
+
+/* the old heading band (ink on paper — a cream band at night) is gone everywhere, menu or not */
+.sh-h{background:transparent;color:var(--t-ink3);margin:18px 0 8px;padding:0;font-size:12px;letter-spacing:.09em;font-weight:700}
+
+/* the menu sheet: page tone behind the cards */
+.sheet:has(#sheetbtns.shx){background:var(--t-bg)}
+.sheet:has(#sheetbtns.shx)>.l:first-child{background:var(--t-surface1);box-shadow:0 1px 0 var(--t-line),0 6px 16px rgba(0,0,0,.05)}
+.sheet:has(#sheetbtns.shx) .sheetback{background:var(--t-surface1)}
+
+/* line icons: currentColor strokes, one detail in the look's accent */
+.rl-ic{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block}
+.rl-ic .a{stroke:var(--t-accent)}
+.rl-ic .af{fill:var(--t-accent);stroke:none}
+.rl-ic circle.a,.rl-ic rect.a,.rl-ic ellipse.a{fill:none}
+
+/* sections */
+#sheetbtns.shx .shx-sec{margin:0 0 16px}
+#sheetbtns.shx .shx-sec:first-child{margin-top:2px}
+#sheetbtns.shx .shx-h{display:flex;align-items:center;gap:9px;margin:20px 2px 8px;padding:0;background:none;
+ color:var(--t-ink1);font-size:16px;font-weight:700;letter-spacing:0;text-transform:none;line-height:1.2}
+#sheetbtns.shx .shx-h .shx-hic{display:inline-flex;color:var(--t-ink2)}
+#sheetbtns.shx .shx-h .shx-hic .rl-ic{width:18px;height:18px}
+#sheetbtns.shx .shx-h::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--t-line),transparent);margin-left:4px}
+#sheetbtns.shx .shx-card{background:var(--t-surface1);border-radius:8px;padding:4px 0;
+ box-shadow:var(--fl-shadow,0 1px 2px rgba(0,0,0,.06)),0 0 0 1px var(--fl-edge,var(--t-line))}
+#sheetbtns.shx .shx-card:empty{display:none}
+
+/* rows: one line, icon well · label · value / › — a hairline between rows, inset past the icon */
+#sheetbtns.shx .shx-card button.b.rw{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;margin:0;padding:8px 14px 8px 12px;
+ background:transparent;color:var(--t-ink1);border-radius:0;box-shadow:none;text-align:left;font-size:13px;font-weight:650;letter-spacing:.05em;
+ line-height:1.25;position:relative}
+#sheetbtns.shx .shx-card > :is(button.b.rw,.rw-lab,.stepper,.h3-pages,.r4-dsum,.st-color,.b1-sub):not(:first-child){border-top:1px solid color-mix(in srgb,var(--t-line) 70%,transparent)}
+#sheetbtns.shx .shx-card > .rw-lab + .seg3,#sheetbtns.shx .shx-card > .rw-lab + .lk-pick{border-top:0}
+@media (hover:hover){ #sheetbtns.shx .shx-card button.b.rw:hover{background:color-mix(in srgb,var(--t-surface2) 60%,transparent)} }
+#sheetbtns.shx .shx-card button.b.rw:active{background:var(--t-surface2)!important;color:var(--t-ink1)!important}
+#sheetbtns.shx .rw-ic{width:32px;height:32px;flex:none;display:inline-flex;align-items:center;justify-content:center;border-radius:7px;
+ background:var(--t-surface2);color:var(--t-ink2);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--t-line) 60%,transparent)}
+#sheetbtns.shx .rw-ic:empty{background:transparent;box-shadow:none}
+#sheetbtns.shx button.b.rw > span:not(.rw-ic):not(.st):not(.rw-go){flex:1;min-width:0}
+#sheetbtns.shx button.b.rw:not(.tg){justify-content:flex-start}
+#sheetbtns.shx .rw-go{margin-left:auto;flex:none;width:8px;height:8px;border-top:1.6px solid var(--t-ink3);border-right:1.6px solid var(--t-ink3);transform:rotate(45deg);margin-right:3px}
+#sheetbtns.shx .rw-disc .rw-go{transform:rotate(135deg);margin-top:-4px}
+#sheetbtns.shx .rw-disc.rw-open .rw-go{transform:rotate(-45deg);margin-top:4px}
+#sheetbtns.shx button.b.rw small,#sheetbtns.shx button.b.rw .pb-cap{display:block;font-size:11.5px;font-weight:500;letter-spacing:.03em;color:var(--t-ink2);margin-top:1px}
+
+/* the one main action of a section (FULL BACKUP, UPDATE LOGGER): the row in ink, its icon light */
+#sheetbtns.shx .shx-card button.b.rw.primary,#sheetbtns.shx .shx-card button.b.rw.inv{background:var(--t-ink1);color:var(--t-surface1);margin:6px 8px;width:calc(100% - 16px);border-radius:6px;min-height:48px}
+#sheetbtns.shx .shx-card button.b.rw.primary .rw-ic,#sheetbtns.shx .shx-card button.b.rw.inv .rw-ic{background:transparent;color:var(--t-surface1);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--t-surface1) 25%,transparent)}
+#sheetbtns.shx .shx-card button.b.rw.primary .rw-go,#sheetbtns.shx .shx-card button.b.rw.inv .rw-go{border-color:var(--t-surface1)}
+#sheetbtns.shx .shx-card > button.b.rw.primary + *,#sheetbtns.shx .shx-card > button.b.rw.inv + *{border-top:0}
+#sheetbtns.shx .shx-card > :is(button.b.rw.primary,button.b.rw.inv):not(:first-child){border-top:0}
+#sheetbtns.shx .shx-card button.b.big.rw{font-size:14.5px;min-height:52px}
+
+/* toggles: a square-cornered switch on the right (the ON / OFF word stays for screen readers and the tests) */
+#sheetbtns.shx button.b.tg.rw .st{position:relative;flex:none;width:40px;height:24px;padding:0;border:0;border-radius:6px;font-size:0;color:transparent;
+ background:var(--t-surface3);box-shadow:inset 0 1px 2px rgba(0,0,0,.18);transition:background .15s}
+#sheetbtns.shx button.b.tg.rw .st::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:4px;background:var(--t-surface1);
+ box-shadow:0 1px 2px rgba(0,0,0,.3);transition:transform .15s}
+#sheetbtns.shx button.b.tg.rw.on .st{background:var(--t-faster-fill)}
+#sheetbtns.shx button.b.tg.rw.on .st::after{transform:translateX(16px)}
+body.night #sheetbtns.shx button.b.tg.rw .st::after{background:var(--t-ink1)}
+body.night #sheetbtns.shx button.b.tg.rw.on .st{background:var(--t-faster-fill)}
+body.night #sheetbtns.shx button.b.tg.rw.on .st::after{background:#141311}
+
+/* notes: under their row, past the icon, smaller and quieter */
+#sheetbtns.shx .shx-card .sh-note{margin:-6px 14px 10px 56px;font-size:12.5px;line-height:1.35;color:var(--t-ink2)}
+#sheetbtns.shx .shx-card > .sh-note:first-child{margin-top:8px}
+
+/* label rows heading a switch or a stepper */
+#sheetbtns.shx .rw-lab{display:flex;align-items:center;gap:12px;margin:0;padding:10px 14px 6px 12px;font-size:13px;font-weight:650;letter-spacing:.05em;
+ color:var(--t-ink1);text-transform:uppercase;background:none;min-height:0}
+#sheetbtns.shx .stepper .rw-lab,#sheetbtns.shx .h3-pages .rw-lab{padding:0;display:inline-flex}
+
+/* switches (SUN / NIGHT / AUTO, units, cues): one compact track, the chosen key raised — like THIS TRACK / ALL TRACKS */
+#sheetbtns.shx .shx-card .seg3{margin:2px 14px 10px 56px;padding:3px;gap:3px;background:var(--t-surface2);border-radius:7px;
+ box-shadow:inset 0 1px 2px rgba(0,0,0,.08)}
+#sheetbtns.shx .shx-card .seg3 button{min-height:44px;border:0!important;border-radius:5px;background:transparent;color:var(--t-ink2);
+ font-size:12.5px;font-weight:650;letter-spacing:.06em;box-shadow:none;padding:0 6px;white-space:nowrap}
+#sheetbtns.shx .shx-card .seg3 button.sel{background:var(--t-surface1);color:var(--t-ink1);box-shadow:0 1px 2px rgba(0,0,0,.14),0 0 0 1px var(--t-line)}
+body.night #sheetbtns.shx .shx-card .seg3 button.sel{background:var(--t-surface3)}
+#sheetbtns.shx .shx-card .seg3 + .sh-note{margin-top:-4px}
+#sheetbtns.shx .shx-card .lk-pick{margin:0 14px 10px 56px}
+@media (max-width:560px){ #sheetbtns.shx .shx-card .lk-pick{margin-left:12px;margin-right:12px} }
+#sheetbtns.shx .shx-card .lk-row{background:var(--t-bg)}
+
+/* steppers and value rows */
+#sheetbtns.shx .shx-card .stepper{margin:0;padding:8px 14px 8px 12px;gap:8px;min-height:52px}
+#sheetbtns.shx .shx-card .stepper .lab{display:flex;align-items:center;gap:12px;font-size:13px;font-weight:650;letter-spacing:.05em;text-transform:uppercase;color:var(--t-ink1)}
+#sheetbtns.shx .shx-card .stepper .lab b{margin-left:auto;font-family:var(--f-num);font-size:16px;letter-spacing:0;color:var(--t-ink1);font-variant-numeric:tabular-nums;text-transform:none}
+#sheetbtns.shx .shx-card .stepper .minib{width:36px;min-height:34px;height:34px;font-size:18px;border-radius:5px}
+#sheetbtns.shx .shx-card .h3-pages{margin:0;padding:8px 14px 8px 12px;min-height:52px}
+#sheetbtns.shx .shx-card .r4-dsum{margin:0;padding:10px 14px 10px 56px;font-size:13px}
+#sheetbtns.shx .shx-card .st-color{padding:4px 14px 4px 56px;min-height:44px!important;font-size:13px}
+#sheetbtns.shx .shx-card .st-color input[type=color]{width:40px!important;height:30px!important;border-radius:5px!important}
+#sheetbtns.shx .shx-card .b1-sub{padding:0 0 6px}
+#sheetbtns.shx .shx-card .b1-sub > .muted{margin:2px 14px 6px 56px!important}
+#sheetbtns.shx .shx-card .b1-sub > .minib{margin:0 14px 6px 56px}
+#sheetbtns.shx .shx-card .segrow{display:flex;gap:8px;padding:8px 14px}
+#sheetbtns.shx .shx-card .segrow button.b{margin:0;min-height:44px;font-size:13px}
+/* the footer line under the cards */
+#sheetbtns.shx .sh-foot{font-size:12px;color:var(--t-ink3)}
+
+/* sentence-case labels: a little larger, no tracking — titles above, notes below, values right */
+#sheetbtns.shx .shx-card button.b.rw,#sheetbtns.shx .rw-lab,#sheetbtns.shx .shx-card .stepper .lab{font-size:14.5px;font-weight:600;letter-spacing:0;text-transform:none}
+/* driving-screen pages: label over a quiet value, a compact EDIT on the right */
+#sheetbtns.shx .shx-card .h3-pages-v{font-size:13px;font-weight:500;color:var(--t-ink2);padding-left:44px;line-height:1.3}
+#sheetbtns.shx .shx-card .h3-pages .minib.h3-edit{min-width:64px;min-height:34px;height:34px;font-size:12.5px;padding:0 12px;border-radius:5px}
+
+/* anything in a card that is not a row (status boxes, summaries, notes, text) keeps the card's inner margin */
+#sheetbtns.shx .shx-card > :not(button.b.rw):not(.rw-lab):not(.stepper):not(.h3-pages):not(.seg3):not(.lk-pick):not(.sh-note):not(.r4-dsum):not(.st-color):not(.b1-sub):not(.segrow){margin-left:14px;margin-right:14px}
+#sheetbtns.shx .shx-card > :first-child:not(button.b.rw):not(.rw-lab):not(.stepper){margin-top:10px}
+#sheetbtns.shx .shx-card > :last-child:not(button.b.rw):not(.stepper){margin-bottom:10px}
+#sheetbtns.shx .shx-card > button.b:not(.rw){width:calc(100% - 28px);margin-top:4px;margin-bottom:8px}
+@media (max-width:560px){ #sheetbtns.shx .shx-card .lk-row{padding:7px 6px 8px} #sheetbtns.shx .shx-card .lk-tiles{grid-template-columns:repeat(auto-fill,minmax(56px,1fr));gap:5px}
+ #sheetbtns.shx .shx-card .lk-name{font-size:11.5px} }
+
 </style></head><body>
 <!-- STATUS STRIP: link state (word + dot) · venue/layout chip · data indicator · settings.
      Always visible. Tap the link part = Connection centre. -->
@@ -9882,6 +10004,7 @@ function openSettings(){
  let html=`
   ${typeof openGuide==="function"?`<button class="b" onclick="openGuide()">FIELD GUIDE — HOW TO USE RACELOGGER</button>`:""}
   ${H("Display")}
+  <div class="l st-lab">Theme</div>
   <div class="seg3">
    <button class="${th==="sun"?"sel":""}" onclick="setTheme('sun')">SUN</button>
    <button class="${th==="night"?"sel":""}" onclick="setTheme('night')">NIGHT</button>
@@ -9889,6 +10012,7 @@ function openSettings(){
   </div>
   ${note("AUTO switches to night after sunset where you are")}
   ${typeof lookPickerHtml==="function"?lookPickerHtml():""}
+  <div class="l st-lab">Units</div>
   <div class="seg3">
    <button class="${!settings.imperial?"sel":""}" onclick="setUnits(false)">KM/H · M</button>
    <button class="${settings.imperial?"sel":""}" onclick="setUnits(true)">MPH · FT</button>
@@ -9944,7 +10068,7 @@ function openSettings(){
    <button class="b" onclick="backupTracks()">BACKUP TRACKS</button>
    <button class="b" onclick="document.getElementById('impfile').click()">IMPORT TRACKS</button>
   </div>`}
-  <button class="b" style="margin-top:6px" onclick="settingsAdv=!settingsAdv;openSettings()">${settingsAdv?"▾":"▸"} ADVANCED</button>`;
+  <button class="b" onclick="settingsAdv=!settingsAdv;openSettings()">${settingsAdv?"▾":"▸"} ADVANCED</button>`;
  if(settingsAdv) html+=`
   ${H("Advanced")}
   <button class="b" onclick="hideSheet();showPerfMode()">PERFORMANCE<small class="pb-cap">0–100 · ¼ MILE · BRAKING</small></button>
@@ -9952,18 +10076,18 @@ function openSettings(){
   <button class="b" onclick="hideSheet();showAccelTab()">ACCELERATION TIMER (0–100 ETC.)</button>
   <button class="b" onclick="openVideoMenu()">VIDEO &amp; CAMERAS (PHONE / GOPRO)</button>
   <button class="b" onclick="openCamView()">CAMERA RECORDER (HUD BURNED IN)</button>
-  <div class="l" style="margin:10px 0 6px">Colours</div>
-  ${CUSTOM_COLORS.map(([k,label])=>`<div style="display:flex;align-items:center;gap:8px;min-height:48px">
+  <div class="l st-lab">Colours</div>
+  ${CUSTOM_COLORS.map(([k,label])=>`<div class="st-color" style="display:flex;align-items:center;gap:8px;min-height:48px">
     <span style="flex:1">${label}</span>
     <input type="color" value="${(settings.colors&&settings.colors[k])||COLOR_DEFAULTS[k]}"
      style="width:56px;height:48px;border:1px solid var(--t-line);border-radius:0;background:none;padding:0"
      onchange="setCustomColor('${k}',this.value)">
    </div>`).join("")}
-  <button class="b" style="margin-top:6px" onclick="resetColors()">RESET COLOURS</button>
-  ${typeof runSelfTest==="function"?`<button class="b" id="selfTestBtn" style="margin-top:6px" onclick="runSelfTest()">RUN SELF-TEST</button>
+  <button class="b" onclick="resetColors()">RESET COLOURS</button>
+  ${typeof runSelfTest==="function"?`<button class="b" id="selfTestBtn" onclick="runSelfTest()">RUN SELF-TEST</button>
   ${note("about 20 s: demo days, imports, exports and the board through a sealed copy of the app — your data isn't touched")}`:""}`;
  // plain words (review4 F17): no design codename, the firmware as "3 (build 6)"
- html+=`<div class="muted" style="text-align:center;margin:10px 0">App ${"2026-12-05 16:07".split(" ")[0]}${st&&st.fw?" · logger firmware "+st.fw+(st.fb?" (build "+st.fb+")":""):""}</div>`;
+ html+=`<div class="muted sh-foot" style="text-align:center;margin:10px 0">App ${"2026-12-06 03:46".split(" ")[0]}${st&&st.fw?" · logger firmware "+st.fw+(st.fb?" (build "+st.fb+")":""):""}</div>`;
  document.getElementById("sheetbtns").innerHTML=html;
  // Data & storage lives in ONE place — its own sheet (MANAGE); Settings carries the one-line
  // summary (review4 F16: it used to be rendered here AND as the DATA & STORAGE sheet)
@@ -17576,7 +17700,7 @@ function stClose(){ const el=document.getElementById("stOverlay"); if(el){ el.re
 function stReportText(){
  const r=stLast; if(!r) return "";
  const lines=[`RaceLogger self-test — ${r.failed?r.failed+" of "+r.rows.length+" FAILED":"all "+r.rows.length+" passed"} in ${r.secs.toFixed(1)} s`,
-  `app build 2026-12-05 16:07`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
+  `app build 2026-12-06 03:46`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
   `browser: ${navigator.userAgent}`, `when: ${new Date(r.at).toISOString()}`, ""];
  for(const x of r.rows) lines.push(`${x.ok?"PASS":"FAIL"}  ${x.name}${x.ms?" ("+(x.ms/1000).toFixed(1)+" s)":""} — ${x.why}`);
  return lines.join("\n");
@@ -19337,7 +19461,7 @@ function dopTickFrac(u, v0, v1){
 //    may be running). Builds are compared by stamp (sw.js VERSION = rl-<build digits>).
 //  - map pictures (satellite tiles) need signal: when they fail, the map keeps the lines and
 //    trail on a plain background and says "Map pictures need signal" instead of looking broken.
-const OFF_BUILD="2026-12-05 16:07".replace(/\D/g,"");
+const OFF_BUILD="2026-12-06 03:46".replace(/\D/g,"");
 let offSwReg=null, offUpdNoted=false, offLastCheck=Date.now();
 function offSwVersion(){
  return new Promise(res=>{
@@ -28958,7 +29082,7 @@ async function backupExportToWritable(writable, opts){
  }catch(_){}
 
  const createdAt = opts.createdAt || Date.now();
- const appVersion = "2026-12-05 16:07";
+ const appVersion = "2026-12-06 03:46";
  const enc = new TextEncoder();
  const sha = new BackupSha256();
  const cs = new CompressionStream("gzip");
@@ -39454,6 +39578,171 @@ function mtPbLegend(s){
   toggleWalk=async function(){ mtPbClear(); const r=await f.apply(this, arguments); try{ mtDrawPbLap(); }catch(_){} return r; }; }
  // leaving the tab: nothing to do (the layer lives on the MAP tab's own map); a session saved or deleted re-checks the PB
  document.querySelectorAll("nav button").forEach(b=>b.addEventListener("click", ()=>{ if(b.dataset.t==="map") setTimeout(()=>{ try{ mtDrawPbLap(); }catch(_){} }, 200); }));
+})();
+
+// ================= sheets as menus: sections, rows, line icons (Josh 2026-12-05) =================
+// "the settings menu and all menus that look like this need help, they need the same visual heirearchy and color fix,
+// and i'd like things to be more visual, not super basic icons, more elevated, simple classy line style icons that
+// aren't your typical low hanging fruit".
+// Every list-style sheet (Settings and the sheets built the same way: .sh-h headings, .b slab buttons, .tg toggles,
+// .seg3 switches, .sh-note notes) is dressed after it is drawn, without changing what it says or does:
+//   - each .sh-h heading starts a SECTION: a title in normal case with its icon, the section's rows on one card
+//   - each slab button becomes a ROW: an icon in a small well, the label, a › (or a switch for a toggle)
+//   - a note under a row sits tucked under that row's label
+// Button texts, handlers and ids are untouched (the tests and the field guide read them). Icons are drawn here:
+// 24-unit line drawings, 1.5 stroke, each with one detail in the look's accent (--t-accent).
+const RL_IC={
+ guide:'<path d="M3.5 5.6c2.7-.9 5.5-.6 8.5 1.1v12.6c-3-1.7-5.8-2-8.5-1.1z"/><path d="M20.5 5.6c-2.7-.9-5.5-.6-8.5 1.1v12.6c3-1.7 5.8-2 8.5-1.1z"/><path class="a" d="M14.4 14.6c1.1-2.6 2.3-3.6 4-3.9"/><circle class="af" cx="7.6" cy="10.4" r="1.1"/>',
+ theme:'<circle cx="12" cy="12" r="7.2"/><path class="af" d="M12 4.8a7.2 7.2 0 0 0 0 14.4z"/><path d="M12 1.8v1.4M12 20.8v1.4M1.8 12h1.4M20.8 12h1.4"/>',
+ look:'<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 8.5h17"/><rect class="a" x="6.5" y="11.5" width="6" height="5" rx="1"/><path d="M15 12.5h3M15 15.5h2"/>',
+ units:'<path d="M4.2 17.2a8.6 8.6 0 1 1 15.6 0"/><path d="M12 6.4v1.5M6.8 8.6l1 1M17.2 8.6l-1 1M4.6 13h1.4M18 13h1.4"/><path class="a" d="M12 14.6l3.7-3.6"/><circle cx="12" cy="14.6" r="1.4"/>',
+ driver:'<path d="M4.4 14.8c0-5.2 3.7-8.8 8.4-8.8 4.2 0 7.3 3 7.3 7.1v3.4c0 1.1-.9 2-2 2H8.4c-2.2 0-4-1.6-4-3.7z"/><path class="a" d="M12.6 10.3h7.4v3.4h-5.9c-.8 0-1.5-.7-1.5-1.5z"/><path d="M7.2 18.5l-1.2 2"/>',
+ car:'<path d="M3 15.6v-2.3c0-.8.5-1.5 1.3-1.7l3.2-.9 2.7-2.6c.4-.4.9-.6 1.4-.6h3.6c.6 0 1.2.3 1.6.8l2.1 2.6 1.7.5c.8.2 1.4 1 1.4 1.8v2.4"/><circle cx="7.6" cy="16.2" r="1.9"/><circle cx="16.4" cy="16.2" r="1.9"/><path d="M9.5 16.2h5M3 16.2h2.7M18.3 16.2H21"/><path class="a" d="M10.2 10.9h7.2"/>',
+ voice:'<path d="M3.5 10.6v2.8M7 8.2v7.6M14 6.8v10.4M17.5 9.4v5.2M21 11v2"/><path class="a" d="M10.5 4.6v14.8"/>',
+ cues:'<path d="M5 20.5v-7a6.5 6.5 0 0 1 6.5-6.5h8"/><path d="M16.8 4.2l2.7 2.8-2.7 2.8"/><circle class="af" cx="7.3" cy="9.3" r="1.5"/>',
+ vibrate:'<rect x="8" y="3.8" width="8" height="16.4" rx="1.8"/><path d="M11 17.2h2"/><path d="M4.8 9v6M19.2 9v6"/><path class="a" d="M2 10.6v2.8M22 10.6v2.8"/>',
+ layout:'<rect x="3.5" y="4.5" width="10" height="8" rx="1.2"/><rect x="15.5" y="4.5" width="5" height="8" rx="1.2"/><rect x="3.5" y="14.5" width="5" height="5" rx="1.2"/><rect class="a" x="10.5" y="14.5" width="10" height="5" rx="1.2"/>',
+ wheel:'<circle cx="12" cy="12" r="8.6"/><path d="M3.6 10.6c2.6-.9 5.4-1.4 8.4-1.4s5.8.5 8.4 1.4M12 15.4v5.2"/><circle class="a" cx="12" cy="13" r="2.3"/>',
+ pages:'<rect x="6.5" y="3.5" width="11" height="17" rx="2"/><path d="M3.5 6.5v11M20.5 6.5v11"/><path class="a" d="M10 16.8h.01M12 16.8h.01M14 16.8h.01" stroke-width="2.2"/>',
+ reset:'<path d="M5 12a7 7 0 1 0 2.1-5"/><path d="M4.6 3.8v3.6h3.6"/><circle class="af" cx="12" cy="12" r="1.4"/>',
+ watch:'<circle cx="12" cy="13.5" r="7"/><path d="M9.8 3.5h4.4M12 3.5v3M18.1 7.4l1.3-1.3"/><path class="a" d="M12 13.5l3-3"/>',
+ flag:'<path d="M5.5 21V3.8"/><path d="M5.5 4.4c2.4-1.2 4.4 1.2 6.8 0s4.4 1.2 6.8 0v8.2c-2.4 1.2-4.4-1.2-6.8 0s-4.4-1.2-6.8 0"/><path class="af" d="M9 5.2c1.1.3 2.2.4 3.3-.8v4.1c-1.1 1.2-2.2 1.1-3.3.8zM12.3 8.5c1.1-.6 2.2-.3 3.4 0v4.1c-1.2-.3-2.3-.6-3.4 0z"/>',
+ hourglass:'<path d="M7 3.5h10M7 20.5h10"/><path d="M8.2 3.5c0 4 3.8 5 3.8 8.5s-3.8 4.5-3.8 8.5M15.8 3.5c0 4-3.8 5-3.8 8.5s3.8 4.5 3.8 8.5"/><path class="af" d="M9.8 19h4.4L12 16.6z"/>',
+ launch:'<path d="M9.5 12h11M16.6 8l4 4-4 4"/><path class="a" d="M3 8.6h4.2M2 12h4.6M3 15.4h4.2"/>',
+ gate:'<path d="M4 5.5v13M20 5.5v13"/><path class="a" d="M7.2 12h9.6M9.2 10l-2 2 2 2M14.8 10l2 2-2 2"/>',
+ radio:'<rect x="3.5" y="8.5" width="9" height="9" rx="2"/><circle class="af" cx="8" cy="13" r="1.4"/><path d="M15.4 9.6a4.6 4.6 0 0 1 0 6.8"/><path class="a" d="M18 7.2a8 8 0 0 1 0 11.6"/>',
+ chip:'<rect x="7" y="7" width="10" height="10" rx="1.6"/><path d="M10 3.5V7M14 3.5V7M10 17v3.5M14 17v3.5M3.5 10H7M3.5 14H7M17 10h3.5M17 14h3.5"/><rect class="a" x="10" y="10" width="4" height="4" rx=".6"/>',
+ screenoff:'<rect x="6.5" y="3" width="11" height="18" rx="2.2"/><path d="M10.6 18h2.8"/><path class="a" d="M13.6 8.4a3.2 3.2 0 1 0 0 5.6 3.8 3.8 0 0 1 0-5.6z"/>',
+ link:'<path d="M9.2 14.8l5.6-5.6"/><path d="M8.6 11.4l-2.1 2.1a3.3 3.3 0 0 0 4.7 4.7l2.1-2.1"/><path class="a" d="M15.4 12.6l2.1-2.1a3.3 3.3 0 0 0-4.7-4.7l-2.1 2.1"/>',
+ level:'<rect x="2.5" y="8.8" width="19" height="6.4" rx="3.2"/><path d="M8.8 8.8v6.4M15.2 8.8v6.4"/><ellipse class="af" cx="12" cy="12" rx="1.9" ry="1.2"/>',
+ pin:'<path d="M12 21s-6.2-5.4-6.2-10.2a6.2 6.2 0 0 1 12.4 0C18.2 15.6 12 21 12 21z"/><circle class="a" cx="12" cy="10.8" r="2.2"/>',
+ obd:'<path d="M3.5 8.2h17l-2.2 7.6H5.7z"/><path class="a" d="M7.8 11h.01M10.6 11h.01M13.4 11h.01M16.2 11h.01M9.2 13.4h.01M12 13.4h.01M14.8 13.4h.01" stroke-width="2"/><path d="M9 15.8v2.7M15 15.8v2.7"/>',
+ data:'<ellipse cx="12" cy="6" rx="7" ry="2.6"/><path d="M5 6v12c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6V6"/><path class="a" d="M5 12c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6"/>',
+ shield:'<path d="M12 3.4l7 2.8v5.3c0 4.3-3 7.6-7 9-4-1.4-7-4.7-7-9V6.2z"/><path class="a" d="M12 8.4v6.2M9.4 12l2.6 2.6 2.6-2.6"/>',
+ check:'<path d="M12 3.4l7 2.8v5.3c0 4.3-3 7.6-7 9-4-1.4-7-4.7-7-9V6.2z"/><path class="a" d="M8.8 12.2l2.2 2.2 4.2-4.4"/>',
+ file:'<path d="M6.5 3.5h7l4 4v13h-11z"/><path d="M13.5 3.5v4h4"/><path class="a" d="M9.2 14.2l2 2 3.6-3.8"/>',
+ export:'<path d="M4 14v4.6c0 .8.7 1.4 1.5 1.4h13c.8 0 1.5-.6 1.5-1.4V14"/><path class="a" d="M12 15V4M8 8l4-4 4 4"/>',
+ import:'<path d="M4 14v4.6c0 .8.7 1.4 1.5 1.4h13c.8 0 1.5-.6 1.5-1.4V14"/><path class="a" d="M12 4v11M8 11l4 4 4-4"/>',
+ route:'<path d="M6 18.5h9.5a3.2 3.2 0 0 0 0-6.4h-7a3.2 3.2 0 0 1 0-6.4H18"/><circle cx="4.6" cy="18.5" r="1.4"/><circle class="af" cx="19.4" cy="5.7" r="1.6"/>',
+ sliders:'<path d="M4 7h8.6M17.4 7H20M4 17h2.6M11.4 17H20"/><circle class="a" cx="15" cy="7" r="2.3"/><circle class="a" cx="9" cy="17" r="2.3"/>',
+ tree:'<rect x="8.5" y="2.6" width="7" height="15.4" rx="3.5"/><circle class="af" cx="12" cy="6.6" r="1.6"/><circle class="af" cx="12" cy="10.6" r="1.6"/><circle cx="12" cy="14.6" r="1.6"/><path d="M12 18v3.2M8 21.2h8"/>',
+ wave:'<path d="M3 20.5h18"/><path d="M3 14.8c2.4 0 3-6.3 6-6.3s3.4 8.3 6.3 8.3c2.2 0 3.3-4.6 5.7-4.6"/><circle class="af" cx="9" cy="8.5" r="1.3"/>',
+ speedo:'<path d="M3.6 17.4a8.4 8.4 0 0 1 16.8 0"/><path d="M6.2 11.4l1 .8M12 8.6V10M17.8 11.4l-1 .8"/><path class="a" d="M12 17.4l5-6"/>',
+ camera:'<rect x="3" y="6.6" width="12.6" height="10.8" rx="2"/><path d="M15.6 10.4l5.4-3v9.2l-5.4-3"/><circle class="a" cx="9.3" cy="12" r="2.3"/>',
+ rec:'<circle cx="12" cy="12" r="8.2"/><circle class="af" cx="12" cy="12" r="3.4"/>',
+ palette:'<path d="M12 3.5a8.5 8.5 0 1 0 0 17c1 0 1.6-.7 1.6-1.5 0-1.2-.9-1.5-.9-2.5 0-.9.7-1.6 1.6-1.6h2.4c2 0 3.8-1.6 3.8-3.6 0-4.3-3.8-7.8-8.5-7.8z"/><circle class="af" cx="7.6" cy="11.4" r="1.2"/><circle class="af" cx="10.4" cy="7.6" r="1.2"/><circle cx="15" cy="7.8" r="1.2"/>',
+ trash:'<path d="M4.5 6.6h15M9.6 6.6V4.4h4.8v2.2M6.6 6.6l1 13.2h8.8l1-13.2"/><path class="a" d="M10.4 10.4v5.8M13.6 10.4v5.8"/>',
+ people:'<circle cx="9" cy="8.4" r="3.2"/><path d="M3.4 19.6c.6-3.3 2.8-5.2 5.6-5.2s5 1.9 5.6 5.2"/><path class="a" d="M15.6 5.6a3 3 0 0 1 0 5.8M17.4 14.6c1.8.6 2.9 2.4 3.2 5"/>',
+ podium:'<path d="M3 20.5h18M9 20.5v-10h6v10M3.5 20.5v-6H9M15 15.5h5.5v5"/><path class="a" d="M12 3.6l.9 1.8 2 .3-1.5 1.4.4 2-1.8-1-1.8 1 .4-2-1.5-1.4 2-.3z"/>',
+ share:'<circle cx="6.5" cy="12" r="2.3"/><circle cx="17.5" cy="6" r="2.3"/><circle class="a" cx="17.5" cy="18" r="2.3"/><path d="M8.5 10.9l6.9-3.8M8.5 13.1l6.9 3.8"/>',
+ pen:'<path d="M4 20l1-4.4L15.6 5a2 2 0 0 1 2.8 0l.6.6a2 2 0 0 1 0 2.8L8.4 19z"/><path class="a" d="M13.6 7l3.4 3.4"/>',
+ qr:'<rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1"/><path class="a" d="M14 14h2.6v2.6H14zM18 18h2.5v2.5H18zM14 19.6h1.4M19.6 14v1.4"/>',
+ map:'<path d="M3.5 6.4l5.2-2 6.6 2.4 5.2-2v13.8l-5.2 2-6.6-2.4-5.2 2z"/><path d="M8.7 4.4v13.8M15.3 6.8v13.8"/><path class="a" d="M5.6 13.4c1.4-2 2.4-.6 3.8-1.6s2.6-2.8 4.4-1.6 2.6.4 3.8-.8"/>',
+ weather:'<path d="M7.4 18.5h9.4a3.7 3.7 0 0 0 .3-7.4 5.2 5.2 0 0 0-10-.8 4.1 4.1 0 0 0 .3 8.2z"/><path class="a" d="M16.6 4v1.6M20.8 6l-1.1 1.1M22 10.4h-1.6"/>',
+ info:'<circle cx="12" cy="12" r="8.6"/><path d="M12 11v5.4"/><circle class="af" cx="12" cy="7.8" r="1.1"/>',
+ lap:'<circle cx="12" cy="12" r="8.4"/><path class="a" d="M12 3.6a8.4 8.4 0 0 1 8.4 8.4"/><path d="M12 7.6V12l3 1.8"/>',
+};
+function rlIcon(name, cls){
+ const d=RL_IC[name]; if(!d) return "";
+ return `<svg class="rl-ic${cls?" "+cls:""}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${d}</svg>`;
+}
+// label → icon (first match wins; the labels are the buttons' own texts, any case)
+const RL_IC_RULES=[
+ [/field guide|how to use/i,"guide"],[/^theme$|sun.*night|display$/i,"theme"],[/look/i,"look"],[/^units|km\/h|mph/i,"units"],
+ [/driver name|driver$/i,"driver"],[/car profile|^car\b|car mass/i,"car"],[/voice|call-out|speak/i,"voice"],[/corner cue/i,"cues"],
+ [/vibrat/i,"vibrate"],[/paddock layout|layout of|live view layout/i,"layout"],[/driving screen at speed|driving screen pages|^driving screen/i,"wheel"],
+ [/^loop$|point-to-point|pages/i,"pages"],[/reset/i,"reset"],[/find runs/i,"flag"],[/cooldown/i,"hourglass"],[/min lap/i,"watch"],
+ [/start speed|launch/i,"launch"],[/line width|gate width/i,"gate"],[/^timing$|lap tim|timer$/i,"watch"],
+ [/update logger|firmware|dfu|update guide/i,"chip"],[/connection cent|logger &|^logger|bluetooth|connect to logger/i,"radio"],
+ [/screen off|keep timing/i,"screenoff"],[/auto-connect|auto connect|link/i,"link"],[/re-level|g-sensor|level/i,"level"],
+ [/phone gps|gps/i,"pin"],[/obd/i,"obd"],[/data &|storage|sessions on this phone/i,"data"],[/self-test/i,"check"],
+ [/backup|restore/i,"shield"],[/save a file|end of each day/i,"file"],[/import/i,"import"],[/export|csv|vbo|gpx/i,"export"],
+ [/tracks|track map|walked/i,"route"],[/advanced/i,"sliders"],[/performance|drag|tree|¼ mile|quarter/i,"tree"],
+ [/math channel|channel/i,"wave"],[/acceleration|0–100|0-100/i,"speedo"],[/camera recorder|record/i,"rec"],[/video|camera|gopro/i,"camera"],
+ [/colou?r/i,"palette"],[/delete|remove|forget/i,"trash"],[/group|friends|members/i,"people"],[/board|leaderboard|ranking/i,"podium"],
+ [/share|send/i,"share"],[/rename|edit name/i,"pen"],[/qr/i,"qr"],[/map|venue|circuit/i,"map"],[/weather|density|air/i,"weather"],
+ [/shift light|shift flash/i,"tree"],[/shift rpm|rpm/i,"units"],[/coolant|temp/i,"weather"],
+ [/\blap|best|time/i,"lap"],
+];
+function rlIconFor(label){ const t=String(label||"").replace(/\s+/g," ").trim(); for(const [re,n] of RL_IC_RULES) if(re.test(t)) return n; return ""; }
+const SHX_LEAF=new Set(["b","primary","inv","big","tg","on"]);
+function shxIsRow(b){ return b.tagName==="BUTTON" && b.classList.contains("b") && [...b.classList].every(c=>SHX_LEAF.has(c)||/^(rw|shx-)/.test(c)) && !b.closest(".segrow"); }
+function shxLabel(el){ const f=el.querySelector(":scope > span:not(.st):not(.rw-ic)"); return (f?f.textContent:el.textContent)||""; }
+// row labels in sentence case: the main lever for hierarchy (section titles stand above, notes below).
+// Only text that is all caps is changed; short codes keep their caps (GPS, USB, OBD ...), units read as units.
+const SHX_KEEP=new Set(["GPS","USB","OBD","OBD-II","PB","CSV","VBO","GPX","QR","IMU","BLE","DFU","MPH","FT","OK","RPM","ID","UTC","SD","AIM","G","ALL"]);
+function shxSentenceText(t){
+ if(!/[A-Z]/.test(t)||/[a-z]/.test(t)) return t;
+ let first=true;
+ return t.replace(/[A-Z0-9][A-Z0-9\-'’\/.&]*/g,w=>{
+  const keep=SHX_KEEP.has(w.replace(/[.]$/,""))&&w!=="ALL"; let o=keep?w:w.toLowerCase();
+  if(w==="KM/H") o="km/h"; if(w==="RACELOGGER") o="RaceLogger"; if(/^G-/.test(w)) o="G-"+w.slice(2).toLowerCase();
+  if(first&&!keep&&/^[a-z]/.test(o)) o=o[0].toUpperCase()+o.slice(1);
+  first=false; return o; });
+}
+function shxSentence(el){
+ if(!el) return;
+ for(const n of [...el.childNodes]){
+  if(n.nodeType===3) n.textContent=shxSentenceText(n.textContent);
+  else if(n.nodeType===1&&n.tagName==="SPAN"&&!n.matches(".rw-ic,.st,.rw-go,.pb-cap")&&!n.querySelector("svg,b,input")) n.textContent=shxSentenceText(n.textContent);
+ }
+}
+function shxDressRow(b){
+ if(b.dataset.shx) return; b.dataset.shx="1";
+ b.classList.add("rw");
+ const n=rlIconFor(shxLabel(b));
+ b.insertAdjacentHTML("afterbegin",`<span class="rw-ic">${n?rlIcon(n):""}</span>`);
+ // a ▸ / ▾ disclosure glyph at the start of the label becomes the row's own turning chevron
+ const tn=[...b.childNodes].find(x=>x.nodeType===3&&x.textContent.trim());
+ if(tn&&/^\s*[▸▾]\s*/.test(tn.textContent)){ const open=/^\s*▾/.test(tn.textContent);
+  tn.textContent=tn.textContent.replace(/^\s*[▸▾]\s*/,""); b.classList.add("rw-disc"); b.classList.toggle("rw-open",open); }
+ shxSentence(b);
+ if(b.classList.contains("tg")){ b.setAttribute("aria-pressed",b.classList.contains("on")?"true":"false"); }
+ else if(!b.querySelector(".rw-go")) b.insertAdjacentHTML("beforeend",`<span class="rw-go" aria-hidden="true"></span>`);
+ // a note right under the row belongs to it
+ const nx=b.nextElementSibling; if(nx&&nx.classList.contains("sh-note")) nx.classList.add("rw-note");
+}
+function shxDressLabelRow(el, icon){   // a label that heads a switch (.seg3) or a stepper: icon + label on one line
+ if(el.dataset.shx) return; el.dataset.shx="1"; el.classList.add("rw-lab"); shxSentence(el);
+ const n=icon||rlIconFor(el.textContent);
+ el.insertAdjacentHTML("afterbegin",`<span class="rw-ic">${n?rlIcon(n):""}</span>`);
+}
+// which sheets are menus: headed sections, or three or more plain slab rows at the top level
+function shxIsMenu(root){
+ if(root.querySelector(":scope > :is(.sh-h,.bk-sec)")) return true;
+ return [...root.children].filter(shxIsRow).length>=3;
+}
+function sheetDress(){
+ const sb=document.getElementById("sheetbtns"); if(!sb) return;
+ // sheets that draw everything inside one wrapper (OBD, Data & storage, Backup) are dressed inside that wrapper
+ let root=sb; while(root.children.length===1&&root.firstElementChild.tagName==="DIV"&&!root.firstElementChild.classList.contains("shx-sec")) root=root.firstElementChild;
+ if(root.querySelector(":scope > .shx-sec")) return;
+ if(!shxIsMenu(root)) { sb.classList.remove("shx"); return; }
+ sb.classList.add("shx");
+ let body=null;
+ const open=h=>{ const sec=document.createElement("section"); sec.className="shx-sec";
+  if(h){ h.classList.add("shx-h"); const n=rlIconFor(h.textContent); h.insertAdjacentHTML("afterbegin",`<span class="shx-hic">${n?rlIcon(n):""}</span>`); sec.appendChild(h); }
+  body=document.createElement("div"); body.className="shx-card"; sec.appendChild(body); return sec; };
+ const frag=document.createDocumentFragment();
+ for(const n of [...root.childNodes]){
+  if(n.nodeType===3 && !n.textContent.trim()) continue;
+  if(n.nodeType===1 && (n.classList.contains("sh-h")||n.classList.contains("bk-sec"))){ n.removeAttribute("style"); frag.appendChild(open(n)); continue; }
+  if(n.nodeType===1 && n.classList.contains("sh-foot")){ frag.appendChild(n); body=null; continue; }
+  if(!body) frag.appendChild(open(null));
+  body.appendChild(n);
+ }
+ root.textContent=""; root.appendChild(frag);
+ root.querySelectorAll(".shx-card button.b").forEach(b=>{ if(shxIsRow(b)) shxDressRow(b); });
+ root.querySelectorAll(".shx-card .cl-set-h").forEach(el=>shxDressLabelRow(el,"cues"));
+ root.querySelectorAll(".shx-card > .st-lab").forEach(el=>shxDressLabelRow(el));
+ root.querySelectorAll(".shx-card .stepper > .lab, .shx-card .h3-pages > .h3-pages-t > .lab").forEach(el=>{ if(!el.closest(".rw-lab")) shxDressLabelRow(el); });
+}
+// dress after every redraw of the sheet: at once when it is raised (sheetUp), and on any later redraw
+if(typeof sheetUp==="function"){ const _shxUp=sheetUp; sheetUp=function(){ try{ sheetDress(); }catch(e){ console.warn("sheetDress",e); } return _shxUp.apply(this,arguments); }; }
+(function(){
+ const go=()=>{ const root=document.getElementById("sheetbtns"); if(!root) return;
+  new MutationObserver(()=>{ try{ sheetDress(); }catch(e){ console.warn("sheetDress",e); } }).observe(root,{childList:true,subtree:true}); };
+ if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",go); else go();
 })();
 
 // ================= SESSION VIEW: the cursor's numbers ON the map (99-sv-maphud) =================
