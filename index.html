@@ -10057,6 +10057,7 @@ function openSettings(){
   ${note("parked and still, after mounting or if the logger shifts")}
   <button class="b" onclick="hideSheet();startPhoneGps()">USE PHONE GPS (NO LOGGER)</button>
   <button class="b" onclick="typeof openObdSheet==='function'?openObdSheet():(hideSheet(),connectObd())">${typeof obd!=="undefined"&&obd.connected?`OBD-II DONGLE · CONNECTED (${esc(obd.name||"BLE")})`:"OBD-II DONGLE &amp; ALERTS (BLE)"}</button>
+  <button class="b" onclick="openHrSheet()">${hrm.connected?"HEART RATE · CONNECTED":"HEART RATE (WATCH OR STRAP)"}</button>
   ${H("Data &amp; storage")}
   <div id="dataSummary">${typeof dataSummaryHtml==="function"?dataSummaryHtml():""}</div>
   ${typeof openBackupSheet==="function"?`<button class="b primary" onclick="openBackupSheet()">FULL BACKUP &amp; RESTORE</button>`:""}
@@ -10087,7 +10088,7 @@ function openSettings(){
   ${typeof runSelfTest==="function"?`<button class="b" id="selfTestBtn" onclick="runSelfTest()">RUN SELF-TEST</button>
   ${note("about 20 s: demo days, imports, exports and the board through a sealed copy of the app — your data isn't touched")}`:""}`;
  // plain words (review4 F17): no design codename, the firmware as "3 (build 6)"
- html+=`<div class="muted sh-foot" style="text-align:center;margin:10px 0">App ${"2026-12-06 03:46".split(" ")[0]}${st&&st.fw?" · logger firmware "+st.fw+(st.fb?" (build "+st.fb+")":""):""}</div>`;
+ html+=`<div class="muted sh-foot" style="text-align:center;margin:10px 0">App ${"2026-12-06 16:20".split(" ")[0]}${st&&st.fw?" · logger firmware "+st.fw+(st.fb?" (build "+st.fb+")":""):""}</div>`;
  document.getElementById("sheetbtns").innerHTML=html;
  // Data & storage lives in ONE place — its own sheet (MANAGE); Settings carries the one-line
  // summary (review4 F16: it used to be rendered here AND as the DATA & STORAGE sheet)
@@ -16589,15 +16590,16 @@ function dataDopCols(r){
 }
 function buildCsv(s, src){
  src=src||dataSource(s);
- const out=[DATA_CSV_HEADER];
+ const hasHr=src.rows.some(r=>r.hr!=null), hr=r=>hasHr?","+(r.hr!=null?Math.round(r.hr):""):"";   // heart rate: an extra last column, only when recorded
+ const out=[hasHr?DATA_CSV_HEADER.replace(/\n$/,",hr_bpm\n"):DATA_CSV_HEADER];
  for(const r of src.rows){
   const ms=r.ms!=null?r.ms:Math.round(r.t*1000);
   const imu=`${dataF(r.ax,4)},${dataF(r.ay,4)},${dataF(r.az,4)},${dataF(r.gx,2)},${dataF(r.gy,2)},${dataF(r.gz,2)}`;
   if(r.g) out.push(`G,${ms},${r.tw!=null?r.tw:""},${r.utc!=null?new Date(r.utc).toISOString():""},`
    +`${dataF(r.la,7)},${dataF(r.lo,7)},${dataF(r.alt,1)},${dataF(r.v,3)},${dataF(r.hd,2)},`
    +`${r.fix!=null?r.fix:""},${r.sv!=null?r.sv:""},${dataF(r.ha,2)},${imu},`
-   +`${r.rpm!=null?Math.round(r.rpm):""},${dataF(r.th,1)},,${dataDopCols(r)}\n`);
-  else out.push(`I,${ms},,,,,,,,,,,${imu},,,,,,,,,,\n`);
+   +`${r.rpm!=null?Math.round(r.rpm):""},${dataF(r.th,1)},,${dataDopCols(r)}${hr(r)}\n`);
+  else out.push(`I,${ms},,,,,,,,,,,${imu},,,,,,,,,,${hr(r)}\n`);
  }
  return out.join("");
 }
@@ -17700,7 +17702,7 @@ function stClose(){ const el=document.getElementById("stOverlay"); if(el){ el.re
 function stReportText(){
  const r=stLast; if(!r) return "";
  const lines=[`RaceLogger self-test — ${r.failed?r.failed+" of "+r.rows.length+" FAILED":"all "+r.rows.length+" passed"} in ${r.secs.toFixed(1)} s`,
-  `app build 2026-12-06 03:46`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
+  `app build 2026-12-06 16:20`, `logger: ${typeof st!=="undefined"&&st&&st.fw?"firmware v"+st.fw+(rxChar?" (connected)":""):(typeof rxChar!=="undefined"&&rxChar?"connected, firmware unknown":"not connected")}`,
   `browser: ${navigator.userAgent}`, `when: ${new Date(r.at).toISOString()}`, ""];
  for(const x of r.rows) lines.push(`${x.ok?"PASS":"FAIL"}  ${x.name}${x.ms?" ("+(x.ms/1000).toFixed(1)+" s)":""} — ${x.why}`);
  return lines.join("\n");
@@ -19461,7 +19463,7 @@ function dopTickFrac(u, v0, v1){
 //    may be running). Builds are compared by stamp (sw.js VERSION = rl-<build digits>).
 //  - map pictures (satellite tiles) need signal: when they fail, the map keeps the lines and
 //    trail on a plain background and says "Map pictures need signal" instead of looking broken.
-const OFF_BUILD="2026-12-06 03:46".replace(/\D/g,"");
+const OFF_BUILD="2026-12-06 16:20".replace(/\D/g,"");
 let offSwReg=null, offUpdNoted=false, offLastCheck=Date.now();
 function offSwVersion(){
  return new Promise(res=>{
@@ -22791,7 +22793,8 @@ async function gpmfReadMoov(file){
 }
 
 // Parse sample tables of the 'gpmd' timed-metadata track inside moov.
-function gpmfParseGpmdTrack(moovBuf, moovHdr){
+function gpmfParseGpmdTrack(moovBuf, moovHdr, kind){
+ kind = kind || "gpmd";
  const dv = new DataView(moovBuf.buffer, moovBuf.byteOffset, moovBuf.byteLength);
  const traks = gpmfFind(moovBuf, moovHdr, moovBuf.length, ["trak"]);
  for(const trk of traks){
@@ -22801,8 +22804,8 @@ function gpmfParseGpmdTrack(moovBuf, moovHdr){
   // Check sample entries inside stsd (full box: 4 B version/flags + 4 B entry_count + boxes)
   let isGpmd = false;
   const entries = gpmfBoxes(moovBuf, sd.start + 8, sd.end);
-  for(const e of entries) if(e.type === "gpmd"){ isGpmd = true; break; }
-  if(!isGpmd && gpmf4cc(moovBuf, sd.start + 12) === "gpmd") isGpmd = true;
+  for(const e of entries) if(e.type === kind){ isGpmd = true; break; }
+  if(!isGpmd && gpmf4cc(moovBuf, sd.start + 12) === kind) isGpmd = true;
   if(!isGpmd) continue;
 
   const md = gpmfFirst(moovBuf, trk.start, trk.end, ["mdia", "mdhd"]);
@@ -23527,7 +23530,7 @@ async function vvRunAutoSync(file, opts){
  const rb = document.getElementById("vvResyncBtn");
  if(rb) rb.style.display = "";
  if(ask) ask.style.display = "none";
- if(st) st.textContent = "Reading GoPro GPS from video…";
+ if(st) st.textContent = "Reading the video's GPS…";
 
  const res = await gpmfAutoSync(file, vv.samples, vv.sess, opts);
  if(tok !== vv.syncTok) return res;   // user picked another clip or closed view
@@ -23540,7 +23543,7 @@ async function vvRunAutoSync(file, opts){
  const manual = !opts.force && vvHasManualOffset(vv.sess);
  if(manual){
   // Never overwrite an offset the driver already set by hand without asking
-  if(st) st.textContent = `Kept your manual offset (${vv.offset.toFixed(2)}s) — GoPro GPS found ${res.offset.toFixed(2)}s (±${res.errS.toFixed(2)} s).`;
+  if(st) st.textContent = `Kept your manual offset (${vv.offset.toFixed(2)}s) — auto-sync found ${res.offset.toFixed(2)}s (±${res.errS.toFixed(2)} s).`;
   const btn = document.getElementById("vvApplyAutoBtn");
   if(btn) btn.textContent = `USE AUTO-SYNC (${res.offset.toFixed(2)}s)`;
   if(ask) ask.style.display = "";
@@ -26565,7 +26568,7 @@ function svVidEnsurePanel(){
  el.id = "svVideoPanel";
  el.className = "sv-vid";
  el.innerHTML = `
-  <input type="file" id="svVidFileIn" accept="video/*" style="display:none" onchange="svVidOnInput(this)">
+  <input type="file" id="svVidFileIn" accept="video/*,.insv" style="display:none" onchange="svVidOnInput(this)">
   <div id="svVidEmpty" class="sv-vid-bar">
    <span class="sv-vid-tag">VIDEO</span>
    <span class="sv-vid-hint">Sync a GoPro or phone clip to the map and charts</span>
@@ -26850,7 +26853,7 @@ async function svVidPickFile(trySavedHandle){
   try{
    const [handle] = await window.showOpenFilePicker({
     multiple: false,
-    types: [{ description: "Video files", accept: { "video/*": [".mp4", ".mov", ".webm", ".mkv", ".m4v"] } }]
+    types: [{ description: "Video files", accept: { "video/*": [".mp4", ".mov", ".webm", ".mkv", ".m4v", ".insv"] } }]
    });
    if(!handle) return;
    const file = await handle.getFile();
@@ -26915,7 +26918,7 @@ async function svVidAttachFile(file, opts){
  if(ask) ask.style.display = "none";
 
  if(opts.skipAutoSync || (opts.fromReopen && sameAsSaved && s.videoOffset != null)){
-  if(st) st.textContent = `Using saved offset (${svVid.offset.toFixed(2)}s). Tap RE-SYNC to re-read GoPro GPS.`;
+  if(st) st.textContent = `Using saved offset (${svVid.offset.toFixed(2)}s). Tap RE-SYNC to re-read the video.`;
  } else if(typeof gpmfAutoSync === "function"){
   await svVidRunAutoSync(file, {});
  }
@@ -26955,19 +26958,19 @@ async function svVidRunAutoSync(file, opts){
  const st = document.getElementById("svVidSyncStatus");
  const ask = document.getElementById("svVidSyncAsk");
  if(ask) ask.style.display = "none";
- if(st) st.textContent = "Reading GoPro GPS from video…";
+ if(st) st.textContent = "Reading the video's GPS…";
 
  const res = await gpmfAutoSync(file, samples.filter(p => p.la && p.lo), s, opts);
  if(tok !== svVid.syncTok || svVid.sessId !== s.id) return res;
  svVid.lastSync = res;
 
  if(!res.ok){
-  if(st) st.textContent = "No GoPro GPS sync: " + res.reason + " Adjust offset below if needed.";
+  if(st) st.textContent = "Couldn't auto-sync: " + res.reason + " Adjust offset below if needed.";
   return res;
  }
  const manual = !opts.force && typeof vvHasManualOffset === "function" && vvHasManualOffset(s);
  if(manual){
-  if(st) st.textContent = `Kept manual offset (${svVid.offset.toFixed(2)}s) — GoPro GPS found ${res.offset.toFixed(2)}s (±${res.errS.toFixed(2)} s).`;
+  if(st) st.textContent = `Kept manual offset (${svVid.offset.toFixed(2)}s) — auto-sync found ${res.offset.toFixed(2)}s (±${res.errS.toFixed(2)} s).`;
   const btn = document.getElementById("svVidApplyAutoBtn");
   if(btn) btn.textContent = `USE AUTO-SYNC (${res.offset.toFixed(2)}s)`;
   if(ask) ask.style.display = "";
@@ -29082,7 +29085,7 @@ async function backupExportToWritable(writable, opts){
  }catch(_){}
 
  const createdAt = opts.createdAt || Date.now();
- const appVersion = "2026-12-06 03:46";
+ const appVersion = "2026-12-06 16:20";
  const enc = new TextEncoder();
  const sha = new BackupSha256();
  const cs = new CompressionStream("gzip");
@@ -30239,7 +30242,7 @@ var OBD_PID_SPECS = [
  { pid: "0B", cmd: "010B", key: "map",  bytes: 1, parse: a => a,                                  name: "MAP" },
  { pid: "0D", cmd: "010D", key: "vss",  bytes: 1, parse: a => a,                                  name: "OBD speed" },
 ];
-var OBD_KEYS = ["rpm", "th", "clt", "iat", "load", "map", "vss"];
+var OBD_KEYS = ["rpm", "th", "clt", "iat", "load", "map", "vss", "hr"];   // hr: heart rate (62-heart.js) travels in the same stream
 var OBD_DEFAULT_COOLANT_C = 105;
 var OBD_DEFAULT_SHIFT_RPM = 6500;
 var OBD_DEFAULT_BARO_KPA = 101.325;
@@ -31632,6 +31635,274 @@ function bdSessionBtn(s){
  return `<button class="b" style="font-size:.95em" onclick="openBoards({tab:'lap',trackId:${+s.trackId||0},sessId:'${esc(s.id)}'})">PUBLIC LAP BOARD (BY CAR)</button>`;
 }
 function bdPerfHtml(){ return `<button class="b bd-perfb" onclick="openBoards({tab:'drag'})">DRAG BOARD — VERIFIED RUNS BY CAR</button>`; }
+
+// ================= Video auto-sync for cameras other than GoPro (62) =================
+// gpmfAutoSync (49-gpmf.js) reads a GoPro's GPS. When the clip has none, in this order:
+//   DJI       Osmo Action 4 and newer with the GPS remote: the "djmd" track, protobuf, one message per frame
+//             (layout: ExifTool DJI.pm — 3-4-2-1 GPSInfo {1 units, 2 lat, 3 lon}, 3-4-2-6-1 date and time)
+//   Insta360  GPS records (id 0x700) in the block at the end of the file (layout: ExifTool ProcessInsta360)
+//   any other camera or phone: the clip's own recording time — only close, so it says so
+// Built from the published layouts and tested on made-up files; no clip from a real camera has been through it yet.
+var CAM_INSTA_MAGIC="8db42d694ccc418790edff439fe026bf";
+const camDv=u=>new DataView(u.buffer,u.byteOffset,u.byteLength);
+
+// every field of a protobuf message as [number, wire type, value], or null if it isn't one
+function camPb(u){
+ const dv=camDv(u), out=[]; let p=0;
+ const vint=()=>{ let v=0, m=1; for(let k=0;k<10;k++){ if(p>=u.length) return null; const b=u[p++]; v+=(b&127)*m; if(b<128) return v; m*=128; } return null; };
+ while(p<u.length){
+  const k=vint(); if(k==null) return null;
+  const n=Math.floor(k/8), w=k%8; let v;
+  if(!n) return null;
+  if(w===0){ v=vint(); if(v==null) return null; }
+  else if(w===1){ if(p+8>u.length) return null; v=dv.getFloat64(p,true); p+=8; }
+  else if(w===5){ if(p+4>u.length) return null; v=dv.getFloat32(p,true); p+=4; }
+  else if(w===2){ const l=vint(); if(l==null||p+l>u.length) return null; v=u.subarray(p,p+l); p+=l; }
+  else return null;
+  out.push([n,w,v]);
+ }
+ return out;
+}
+function camPbAt(u, path){   // the length-delimited field at a path, or null
+ for(const n of path){ const f=camPb(u), x=f&&f.find(q=>q[0]===n&&q[1]===2); if(!x) return null; u=x[2]; }
+ return u;
+}
+function camDjiFix(u){
+ const g=camPbAt(u,[3,4,2,1]), f=g&&camPb(g); if(!f) return null;
+ const num=(n,w)=>{ const x=f.find(q=>q[0]===n&&q[1]===w); return x?x[2]:null; };
+ let lat=num(2,1), lon=num(3,1); if(lat==null||lon==null) return null;
+ if(!num(1,0)){ lat*=180/Math.PI; lon*=180/Math.PI; }
+ if(!(Math.abs(lat)<=90&&Math.abs(lon)<=180) || (Math.abs(lat)<0.001&&Math.abs(lon)<0.001)) return null;
+ const d=camPbAt(u,[3,4,2,6,1]), m=d&&/(\d{4})\D(\d\d)\D(\d\d)\D(\d\d):(\d\d):(\d\d)/.exec(new TextDecoder().decode(d));
+ return {lat, lon, utc:m?Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5],+m[6])/1000:null};
+}
+// speed from positions about 1 s apart
+function camSpeeds(a){
+ const K=Math.PI/180*6371000; let i=0, j=0;
+ for(let k=0;k<a.length;k++){
+  while(i<k && a[k].t-a[i].t>0.5) i++;
+  while(j<a.length-1 && a[j].t-a[k].t<0.5) j++;
+  const A=a[i], B=a[j], dt=B.t-A.t;
+  a[k].speed=dt>0.2 && dt<3 ? Math.hypot((B.lat-A.lat)*K,(B.lon-A.lon)*K*Math.cos(A.lat*Math.PI/180))/dt : NaN;
+ }
+ return a.filter(s=>isFinite(s.speed));
+}
+async function camReadDji(file, mv){
+ const tr=gpmfParseGpmdTrack(mv.buf,mv.hdr,"djmd"); if(!tr) return null;
+ const out=[]; let last=-1, seen="", sec=null, bad=0;
+ for(let i=0;i<tr.offs.length && i<tr.times.length;i++){
+  if(tr.times[i]-last<0.1) continue;       // the GPS is 10 Hz at most; the track has one message per video frame
+  last=tr.times[i];
+  const f=camDjiFix(await gpmfSlice(file,tr.offs[i],tr.offs[i]+tr.sizes[i]));
+  if(!f){ if(!out.length && ++bad>600) break; continue; }
+  const key=f.lat+","+f.lon;
+  // whole-second time: only the moment it ticks over says exactly when it is
+  const tick=f.utc!=null && sec!=null && f.utc===sec+1; if(f.utc!=null) sec=f.utc;
+  if(key===seen && !tick && out.length && tr.times[i]-out[out.length-1].t<1) continue;
+  seen=key; out.push({t:tr.times[i], lat:f.lat, lon:f.lon, utc:tick?f.utc:null, fix:3});
+ }
+ return out.length?{brand:"DJI", samples:camSpeeds(out)}:null;
+}
+async function camReadInsta(file){
+ if(file.size<78) return null;
+ const foot=await gpmfSlice(file,file.size-78,file.size);
+ if(new TextDecoder("latin1").decode(foot.subarray(46))!==CAM_INSTA_MAGIC) return null;
+ const len=camDv(foot).getUint32(38,true), start=file.size-len; if(start<0) return null;
+ // newest-style files carry a table of records; older ones are walked back from the end
+ let end=file.size-78, hd=foot.subarray(0,6), rec=null;
+ for(let g=0; g<200 && !rec; g++){
+  const id=camDv(hd).getUint16(0,true), n=camDv(hd).getUint32(2,true), a=end-n; if(a<start) break;
+  if(id===0x700) rec=[a,n];
+  else if(id===0 && n>=10){
+   const d=await gpmfSlice(file,a,end), dv=camDv(d);
+   for(let p=0;p+10<=d.length;p+=10) if(dv.getUint16(p,true)===0x700) rec=[start+dv.getUint32(p+6,true),dv.getUint32(p+2,true)];
+   break;
+  }
+  else { end=a-6; if(end<start) break; hd=await gpmfSlice(file,end,a); }
+ }
+ if(!rec) return null;
+ const d=await gpmfSlice(file,rec[0],rec[0]+rec[1]), dv=camDv(d), out=[];
+ for(let p=0;p+53<=d.length;p+=53){
+  if(d[p+10]!==65) continue;              // 'A' = a valid fix
+  const utc=dv.getUint32(p,true)+dv.getUint16(p+8,true)/1000;
+  out.push({t:utc-(out.length?out[0].utc:utc), utc, fix:3, speed:dv.getFloat64(p+29,true),
+   lat:Math.abs(dv.getFloat64(p+11,true))*(d[p+19]===83?-1:1), lon:Math.abs(dv.getFloat64(p+20,true))*(d[p+28]===69?1:-1)});
+ }
+ return out.length?{brand:"Insta360", samples:out}:null;
+}
+// when the clip was recorded (its own clock) and how long it is
+function camClipTime(mv){
+ const m=gpmfFirst(mv.buf,mv.hdr,mv.buf.length,["mvhd"]); if(!m) return null;
+ const dv=camDv(mv.buf), v1=mv.buf[m.start]===1;
+ const at=(v1?gpmfU64(dv,m.start+4):dv.getUint32(m.start+4,false))-2082844800;
+ const ts=dv.getUint32(m.start+(v1?20:12),false), dur=(v1?gpmfU64(dv,m.start+24):dv.getUint32(m.start+16,false))/(ts||1000);
+ return at>1262304000 && dur>0 ? {at,dur} : null;
+}
+function camTz(utcS){ return -new Date(utcS*1000).getTimezoneOffset()*60; }
+function camByClock(file, clip, rows, sess, toT){
+ if(!clip || !sess || !sess.startedAt || !rows.length) return null;
+ const s0=sess.startedAt/1000, tA=rows[0].t, tB=rows[rows.length-1].t;
+ const place=u=>toT && Math.abs(u-s0)<2*86400 ? toT(gpmfUtcToItowMs(u)) : u-s0;
+ // some phones stamp the end of the recording: then it matches when the file was saved
+ const mod=(file.lastModified||0)/1000;
+ for(const u of [clip.at, clip.at-camTz(clip.at)]){          // real UTC, then a camera that writes local time as if it were
+  const ended=Math.abs(u-mod)<6 && clip.dur>12;
+  const off=place(ended?u-clip.dur:u);
+  if(Math.min(tB,off+clip.dur)-Math.max(tA,off)>=Math.min(10,clip.dur/2))
+   return {ok:true, offset:off, method:"clock", nudge:0, errS:5, rms:null, gpsCount:0, videoDuration:clip.dur,
+    label:"Placed by the camera's clock: could be several seconds out. Line it up with the nudge buttons."};
+ }
+ return null;
+}
+// the GPS found in the clip → the sync, or null
+function camByGps(cam, rows, sess, toT, opts){
+ const at=dt=>gpmfFindOffset(cam.samples.map(s=>Object.assign({},s,{utc:s.utc==null||dt==null?null:s.utc-dt})), rows, Object.assign({},opts,{sess,toT}));
+ let r;
+ if(cam.brand==="DJI"){
+  // its clock may be local time: take whichever reading fits the speeds, else match on speed alone
+  const tz=camTz((sess&&sess.startedAt||Date.now())/1000), fits=x=>x.ok && x.rms<3;
+  r=(toT?[0,tz]:[]).map(at).filter(fits).sort((a,b)=>a.rms-b.rms)[0] || at(null);
+ } else r=at(0);
+ if(!r.ok) return Object.assign({},r,{reason:String(r.reason).replace(/GoPro GPS/g,cam.brand+" GPS")});
+ if(cam.brand==="Insta360"){
+  // its GPS says when, but not exactly which video frame
+  r.errS=Math.max(1,r.errS); r.label="Synced from the Insta360's GPS (about ±1 s): check it, and nudge if needed";
+ } else r.label=`Synced from the ${cam.brand}'s GPS (±${r.errS.toFixed(2)} s)`;
+ return r;
+}
+(function(){
+ const _gopro=gpmfAutoSync;
+ gpmfAutoSync=async function(file, samples, sess, opts){
+  const r=await _gopro(file,samples,sess,opts);
+  if(r.ok || r.method!=="no-gps") return r;
+  try{
+   const mv=await gpmfReadMoov(file), cam=await camReadDji(file,mv) || await camReadInsta(file);
+   const rows=(samples||[]).filter(p=>p&&isFinite(p.t)).sort((a,b)=>a.t-b.t), toT=(opts&&opts.toT)||gpmfSessionClock(samples,sess);
+   const g=cam && cam.samples.length>=20 ? camByGps(cam,rows,sess,toT,opts) : null;
+   if(g && (g.ok || g.method==="no-overlap")) return g;
+   return camByClock(file,camClipTime(mv),rows,sess,toT) || g || Object.assign({},r,{reason:"This video has no GPS, and its recording time doesn't fall in this session."});
+  }catch(e){ console.warn("camsync",e); return r; }
+ };
+})();
+
+// ================= Heart rate: a watch or chest strap over Bluetooth (62) =================
+// The standard Bluetooth Heart Rate service (0x180D, measurement 0x2A37): chest straps, and watches that
+// broadcast heart rate (Garmin: Broadcast Heart Rate). Readings go into the same per-session stream as the
+// OBD ones (key "hr", 61-obd.js), so time-alignment, crash recovery, backup, sharing and UNDO come with it.
+// Josh 2026-12-06: "Sure I have a garmin. Get to working on that".
+var hrm={dev:null, name:"", connected:false, connecting:false, bpm:null, at:0, err:"", want:false, tries:0, timer:null};
+var HR_STALE_MS=6000;
+
+// one Heart Rate Measurement → bpm, or null (no skin contact, zero, impossible)
+function hrParse(dv){
+ if(!dv || dv.byteLength<2) return null;
+ const f=dv.getUint8(0);
+ if((f&4) && !(f&2)) return null;                    // the sensor can tell, and says it isn't on skin
+ if((f&1) && dv.byteLength<3) return null;
+ const v=(f&1)?dv.getUint16(1,true):dv.getUint8(1);
+ return v>=25 && v<=250 ? v : null;
+}
+function hrNow(){ return hrm.connected && hrm.bpm!=null && performance.now()-hrm.at<HR_STALE_MS ? hrm.bpm : null; }
+function hrOnData(dv){
+ const v=hrParse(dv); if(v==null) return;
+ hrm.bpm=v; hrm.at=performance.now();
+ obdRecordReading("hr", v);
+ hrUi();
+}
+function hrUi(){
+ const n=document.getElementById("hrBig"); if(n) n.textContent=hrNow()!=null?String(hrNow()):"--";
+ try{ if(typeof dpFill==="function") dpFill(); }catch(_){}
+}
+function hrSheetRedraw(){ if(document.getElementById("hrSheetWrap")) renderHrSheet(); }
+
+async function hrWire(dev){
+ if(hrm.dev!==dev){ hrm.dev=dev; dev.addEventListener("gattserverdisconnected",()=>hrOnDrop(dev)); }
+ hrm.name=dev.name||"Heart rate sensor";
+ const srv=await dev.gatt.connect();
+ const ch=await (await srv.getPrimaryService(0x180D)).getCharacteristic(0x2A37);
+ if(hrm.ch!==ch){ hrm.ch=ch; ch.addEventListener("characteristicvaluechanged",e=>{ if(hrm.ch===ch && hrm.want) hrOnData(e.target.value); }); }
+ await ch.startNotifications();
+ if(!hrm.want){ try{ dev.gatt.disconnect(); }catch(_){} return; }   // DISCONNECT was tapped meanwhile
+ hrm.connected=true; hrm.tries=0; hrm.err="";
+}
+// any=true lists every Bluetooth device: some watches leave the service out of their advert
+async function hrConnect(any){
+ if(hrm.connecting) return false;
+ if(!navigator.bluetooth || !navigator.bluetooth.requestDevice){
+  hrm.err="This browser can't connect to a heart rate sensor. Open the app in Chrome on an Android phone or a computer."; hrSheetRedraw(); return false; }
+ hrm.connecting=true; hrm.err=""; clearTimeout(hrm.timer);
+ try{
+  const dev=await navigator.bluetooth.requestDevice(any?{acceptAllDevices:true, optionalServices:[0x180D]}:{filters:[{services:[0x180D]}]});
+  hrSheetRedraw();
+  hrm.want=true; await hrWire(dev);
+  settings.hrDevId=dev.id||""; saveSettings();
+ }catch(e){
+  hrm.want=false; try{ if(hrm.dev && hrm.dev.gatt.connected) hrm.dev.gatt.disconnect(); }catch(_){}
+  if(!e || e.name!=="NotFoundError") hrm.err="Couldn't read heart rate from that device. Check it is broadcasting heart rate, then try again.";
+ }
+ hrm.connecting=false; hrSheetRedraw();
+ return hrm.connected;
+}
+// the link dropped by itself: keep trying, quickly at first, then once a minute
+function hrOnDrop(dev){
+ if(dev!==hrm.dev) return;
+ hrm.connected=false; hrm.bpm=null; hrUi(); hrSheetRedraw();
+ if(hrm.want) hrRetry();
+}
+function hrRetry(){
+ clearTimeout(hrm.timer);
+ hrm.timer=setTimeout(async()=>{
+  if(!hrm.want || hrm.connected || hrm.connecting || !hrm.dev) return;
+  hrm.connecting=true;
+  try{ await hrWire(hrm.dev); }catch(_){}
+  hrm.connecting=false; hrSheetRedraw();
+  if(hrm.want && !hrm.connected) hrRetry();
+ }, Math.min(60000, 2000*Math.pow(2, hrm.tries++)));
+}
+function hrDisconnect(){
+ hrm.want=false; clearTimeout(hrm.timer); settings.hrDevId=""; saveSettings();
+ try{ if(hrm.dev) hrm.dev.gatt.disconnect(); }catch(_){}
+ hrm.connected=false; hrm.bpm=null; hrm.err=""; hrUi(); hrSheetRedraw();
+}
+// next time the app opens: the sensor used last, without the picker (where Chrome allows it), after the logger had its turn
+setTimeout(async()=>{
+ if(!settings.hrDevId || settings.autoConnect===false || hrm.want || !navigator.bluetooth || !navigator.bluetooth.getDevices) return;
+ try{
+  const dev=(await navigator.bluetooth.getDevices()).find(d=>d.id===settings.hrDevId);
+  if(!dev || hrm.want) return;
+  hrm.dev=dev; dev.addEventListener("gattserverdisconnected",()=>hrOnDrop(dev)); hrm.want=true; hrRetry();
+ }catch(_){}
+}, 8000);
+
+// ---- the sheet ----
+function openHrSheet(){ renderHrSheet(); sheetUp(); }
+function renderHrSheet(){
+ const t=document.getElementById("sheettrack"), sb=document.getElementById("sheetbtns"); if(!t||!sb) return;
+ t.textContent="Heart rate";
+ const H=x=>`<div class="l sh-h">${x}</div>`, waiting=hrm.want&&!hrm.connected;
+ sb.innerHTML=`<div id="hrSheetWrap">${H("Sensor")}
+  <div class="obd-status ${hrm.connected?"ok":""}"><b>${hrm.connected?"CONNECTED · "+esc(hrm.name):hrm.connecting||waiting?"CONNECTING…":"NOT CONNECTED"}</b>
+   ${hrm.connected?`<span><b id="hrBig" style="font-size:24px">${hrNow()!=null?hrNow():"--"}</b> bpm</span>`:""}</div>
+  ${hrm.err?`<div class="bk-msg bad">${esc(hrm.err)}</div>`:""}
+  ${hrm.connected||waiting?`<button class="b" onclick="hrDisconnect()">DISCONNECT HEART RATE</button>`
+   :`<button class="b primary" onclick="hrConnect()">CONNECT HEART RATE</button>
+  <button class="b" onclick="hrConnect(true)">NOT LISTED? SHOW ALL BLUETOOTH DEVICES</button>`}
+  ${H("Using a watch")}
+  <div class="muted" style="font-size:14px;line-height:1.45"><b>Garmin:</b> turn on Broadcast Heart Rate on the watch (hold the menu button, then look under Wrist Heart Rate or Sensors), leave it on that screen and tap CONNECT. Some older models only broadcast over ANT+, which phones can't hear.<br><br><b>Other watches and straps:</b> anything that broadcasts standard Bluetooth heart rate. A strap reads more steadily than a wrist.</div>
+  ${H("Where it shows")}
+  <div class="muted" style="font-size:14px;line-height:1.45">Recorded with every session: the numbers under the session map, graphs, lap compare and the CSV file. For the driving screen, add HEART RATE in Settings → Driving screen pages.</div></div>`;
+}
+
+// ---- drive tile + channel ----
+DP_CH.push(["hr","HEART RATE"]);
+(function(){ const _v=dpValue; dpValue=function(ch){
+ if(ch!=="hr") return _v.apply(this,arguments);
+ const v=hrNow(); return {txt:v!=null?String(v):"--", lab:hrm.connected?"HEART RATE":"HEART RATE · NO SENSOR"}; }; })();
+setInterval(()=>{ if(hrm.connected && hrm.bpm!=null && hrNow()==null){ hrm.bpm=null; hrUi(); } }, 2000);   // a silent sensor shows "--", never an old number
+CH_BUILTIN.push({ id:"hr", key:"heart_rate", aliases:["hr","bpm"], name:"Heart rate", shortName:"Heart", group:"recorded",
+ unit:()=>"bpm", signed:false, minZero:false, decimals:0,
+ avail:lap=>lap&&lap.rows&&lap.rows.length>=2&&lap.rows.some(r=>r.hr!=null&&isFinite(r.hr))?{ok:true}:{ok:false, reason:"Heart rate was not recorded (no watch or strap connected)."},
+ sample:lap=>{ const f=chInterpField(lap.rows,"hr",false); return f.count?f.vals.slice():null; } });
 
 // ================= LINE VERSIONS — which lines a shared time was set on =================
 // Every time posted to a shared board (venue board 06, public lap board 62, group board 26) carries
@@ -39595,6 +39866,7 @@ const RL_IC={
  guide:'<path d="M3.5 5.6c2.7-.9 5.5-.6 8.5 1.1v12.6c-3-1.7-5.8-2-8.5-1.1z"/><path d="M20.5 5.6c-2.7-.9-5.5-.6-8.5 1.1v12.6c3-1.7 5.8-2 8.5-1.1z"/><path class="a" d="M14.4 14.6c1.1-2.6 2.3-3.6 4-3.9"/><circle class="af" cx="7.6" cy="10.4" r="1.1"/>',
  theme:'<circle cx="12" cy="12" r="7.2"/><path class="af" d="M12 4.8a7.2 7.2 0 0 0 0 14.4z"/><path d="M12 1.8v1.4M12 20.8v1.4M1.8 12h1.4M20.8 12h1.4"/>',
  look:'<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 8.5h17"/><rect class="a" x="6.5" y="11.5" width="6" height="5" rx="1"/><path d="M15 12.5h3M15 15.5h2"/>',
+ heart:'<path d="M12 20.2S3.8 15.4 3.8 9.4A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 8.2 1.8c0 6-8.2 10.8-8.2 10.8z"/><path class="a" d="M6.6 12.4h3l1.4-2.8 2 5 1.3-2.2h3.1"/>',
  units:'<path d="M4.2 17.2a8.6 8.6 0 1 1 15.6 0"/><path d="M12 6.4v1.5M6.8 8.6l1 1M17.2 8.6l-1 1M4.6 13h1.4M18 13h1.4"/><path class="a" d="M12 14.6l3.7-3.6"/><circle cx="12" cy="14.6" r="1.4"/>',
  driver:'<path d="M4.4 14.8c0-5.2 3.7-8.8 8.4-8.8 4.2 0 7.3 3 7.3 7.1v3.4c0 1.1-.9 2-2 2H8.4c-2.2 0-4-1.6-4-3.7z"/><path class="a" d="M12.6 10.3h7.4v3.4h-5.9c-.8 0-1.5-.7-1.5-1.5z"/><path d="M7.2 18.5l-1.2 2"/>',
  car:'<path d="M3 15.6v-2.3c0-.8.5-1.5 1.3-1.7l3.2-.9 2.7-2.6c.4-.4.9-.6 1.4-.6h3.6c.6 0 1.2.3 1.6.8l2.1 2.6 1.7.5c.8.2 1.4 1 1.4 1.8v2.4"/><circle cx="7.6" cy="16.2" r="1.9"/><circle cx="16.4" cy="16.2" r="1.9"/><path d="M9.5 16.2h5M3 16.2h2.7M18.3 16.2H21"/><path class="a" d="M10.2 10.9h7.2"/>',
@@ -39648,6 +39920,7 @@ function rlIcon(name, cls){
 }
 // label → icon (first match wins; the labels are the buttons' own texts, any case)
 const RL_IC_RULES=[
+ [/heart|watch or strap|bluetooth devices/i,"heart"],
  [/field guide|how to use/i,"guide"],[/^theme$|sun.*night|display$/i,"theme"],[/look/i,"look"],[/^units|km\/h|mph/i,"units"],
  [/driver name|driver$/i,"driver"],[/car profile|^car\b|car mass/i,"car"],[/voice|call-out|speak/i,"voice"],[/corner cue/i,"cues"],
  [/vibrat/i,"vibrate"],[/paddock layout|layout of|live view layout/i,"layout"],[/driving screen at speed|driving screen pages|^driving screen/i,"wheel"],
